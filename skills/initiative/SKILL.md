@@ -1,27 +1,6 @@
 ---
 name: initiative
 description: Initiative planning, status reporting, and KPI-based performance reports with trend analysis
-user-invocable: true
-help:
-  purpose: |
-    Comprehensive initiative management with three distinct modes: planning new initiatives with milestones and risk analysis, tracking status from memory and project tracker, and generating performance reports with KPI analysis and trends.
-  use_cases:
-    - "When you need to scope a new initiative with business case and risk assessment"
-    - "When you want to check current project health and blockers"
-    - "When you need KPI-based performance reports with trend analysis"
-  invoke_examples:
-    - natural: "plan initiative X"
-    - natural: "initiative status"
-    - natural: "performance report"
-    - slash: "/initiative plan"
-    - slash: "/initiative status"
-    - slash: "/initiative performance"
-  common_questions:
-    - q: "What's the difference between status and performance modes?"
-      a: "Status mode gives holistic project health (progress, blockers, milestones). Performance mode focuses on operational metrics and KPI trends."
-    - q: "Can you estimate hours or create sprint tasks?"
-      a: "No. Initiative skill only does planning, status, and performance analysis. Use tasks skill for sprint planning."
-  related_skills: [think, briefing, tasks]
 ---
 
 # Initiative skill: planning, status, and performance

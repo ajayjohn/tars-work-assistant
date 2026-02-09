@@ -1,26 +1,17 @@
 ---
 name: answer
-description: Fast factual response using full search hierarchy with index-first pattern
+description: Calendar queries, schedule questions, meeting history, task queries, people profiles, initiative status, and organizational context. Handles "When did I meet X?", "What's my schedule?", "Am I free?", "What do I know about X?" Fast lookups with index-first pattern.
 user-invocable: true
 help:
-  purpose: |
-    Fast factual lookups using a full search hierarchy: memory first, then tasks, journal, contexts, MCP tools, and finally web. Uses index-first pattern for efficient searching. Handles scheduling queries via calendar integration for calendar, agenda, and availability questions.
+  purpose: |-
+    Fast factual lookups for calendar, schedule, tasks, people, and organizational context.
   use_cases:
-    - "When you want to quickly look up a fact or person from your memory"
-    - "When you need to check your schedule or availability"
-    - "When you want to find what you've decided about something in the past"
-    - "When you need to search across tasks, journal, and external sources"
-  invoke_examples:
-    - natural: "what do I know about X?"
-    - natural: "what's on my calendar?"
-    - natural: "any factual question"
-    - slash: "/answer <question>"
-  common_questions:
-    - q: "What's the search order?"
-      a: "Memory (index-first), Tasks, Journal, Contexts, MCP tools, then Web. Always search internal sources before web."
-    - q: "What's index-first pattern?"
-      a: "Always read _index.md before opening individual files. This scales efficiently to large workspaces."
-  related_skills: [briefing, learn, maintain]
+    - "When did I last meet [person]?"
+    - "What's on my calendar [today/tomorrow/this week]?"
+    - "Am I free [time/date]?"
+    - "What meetings do I have?"
+    - "What do I know about [person/initiative]?"
+  scope: calendar,schedule,tasks,people,context
 ---
 
 # Search protocol
@@ -71,11 +62,25 @@ Recent discussions, who said what, decisions from meetings, prior briefings.
 ### Contexts
 Deep detail beyond memory: full product docs, schemas, org charts, specs.
 
-### Calendar (via integration registry)
-Schedule, availability, agenda, meetings, "am I free", "what do I have." TARS has calendar access via the configured calendar integration. Read `reference/integrations.md` Calendar section for provider details. Always resolve dates to `YYYY-MM-DD` format before querying. Any question about schedule, agenda, meetings, or availability MUST query the calendar integration.
+### Calendar (via MCP or legacy integration)
 
-### Tasks (via integration registry)
-What needs to be done, deadlines, assignments, follow-ups. Read `reference/integrations.md` Tasks section. Execute the `list` operation for the relevant list.
+**Priority flow**:
+1. Check `<mcp_servers>` context for calendar MCP server (preferred)
+2. If found, use MCP tools (`list_events`, `get_event`, `create_event`)
+3. If not found, check `reference/integrations.md` for legacy provider (eventlink)
+4. If legacy configured, execute HTTP API calls
+5. If neither exists, note unavailable and suggest: "Run /welcome to configure calendar integration"
+
+Always resolve dates to YYYY-MM-DD before querying.
+
+### Tasks (via MCP or legacy integration)
+
+**Priority flow**:
+1. Check `<mcp_servers>` context for reminders/tasks MCP server (preferred)
+2. If found, use MCP tools (`list_reminders`, `create_reminder`, `complete_reminder`)
+3. If not found, check `reference/integrations.md` for legacy provider (remindctl)
+4. If legacy configured, execute CLI commands
+5. If neither exists, fall back to workspace file data (Active/Delegated/Backlog folders)
 
 ### MCP tools
 - **~~project tracker:** Issue status, sprint data, initiative metrics

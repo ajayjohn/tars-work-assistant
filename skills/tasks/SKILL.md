@@ -1,30 +1,16 @@
 ---
 name: tasks
-description: Extract tasks from input or manage existing tasks with duplicate checking, accountability test, and triage
+description: Extract tasks from input or manage existing tasks. Handles "Extract tasks", "What's on my plate?", "Show my tasks", "Mark [task] as done". Duplicate checking, accountability test, and triage.
 user-invocable: true
 help:
-  purpose: |
-    Two complementary modes for task management. Extract mode converts loose commitments and action items into accountable, tracked tasks with duplicate checking and proper list placement. Manage mode reviews existing tasks, handles completion, reprioritization, and backlog pruning with age detection.
+  purpose: |-
+    Task extraction from conversations and task management workflows.
   use_cases:
-    - "When user wants to extract tasks from input (transcript, email, notes)"
-    - "When user says 'extract tasks from this' or 'what are my tasks'"
-    - "When user needs to review, prioritize, or complete existing tasks"
-    - "When user says 'show me my tasks' or 'what's overdue'"
-    - "When backlog needs pruning or reprioritization"
-  invoke_examples:
-    - natural: "Extract tasks from this transcript"
-    - natural: "Show me my tasks"
-    - natural: "What's overdue?"
-    - slash: "/tasks extract"
-    - slash: "/tasks manage"
-  common_questions:
-    - q: "Does this create tasks without asking?"
-      a: "In extract mode, yes. The accountability test filters out vague commitments. Manage mode asks before marking tasks complete."
-    - q: "What is the accountability test?"
-      a: "ALL three criteria must pass: concrete action (not 'think about'), clear owner, and verifiable completion. Tasks without owners are discarded."
-    - q: "Can you delete tasks?"
-      a: "No. The skill archives stale tasks instead and asks for your confirmation. Only you can delete tasks."
-  related_skills: [meeting, learn, maintain]
+    - "Extract tasks from this"
+    - "What's on my plate?"
+    - "Show my tasks"
+    - "Mark [task] as done"
+  scope: tasks,action-items,commitments
 ---
 
 # Tasks skill

@@ -1,4 +1,12 @@
-# Getting started with TARS
+# Getting Started (Internal Quick Reference)
+
+> **User-facing guide**: See `/GETTING-STARTED.md` in the repository root for the comprehensive getting started guide with habit-building and maturity progression.
+
+This document is an internal quick reference for skill developers.
+
+---
+
+# Getting started (internal) with TARS
 
 Welcome! TARS is your knowledge work assistant. It maintains a persistent knowledge base of your people, initiatives, decisions, and organizational context -- so you can focus on leading rather than remembering.
 

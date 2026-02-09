@@ -1,30 +1,16 @@
 ---
 name: briefing
-description: Daily and weekly briefings with calendar, tasks, and people context
+description: Daily and weekly briefings with calendar, tasks, and people context. Handles "Daily briefing", "What's my day look like?", "Weekly planning", "Plan my week". Morning and weekly planning workflows.
 user-invocable: true
 help:
-  purpose: |
-    Unified briefing protocol with two modes for scheduling and prioritization. Daily mode generates a focused morning briefing showing today's schedule, priority tasks, people context, and focus opportunities. Weekly mode provides strategic overview with last week summary, full week meetings, milestones, initiative status, and backlog review.
+  purpose: |-
+    Daily and weekly briefings with calendar, tasks, and context.
   use_cases:
-    - "When user wants to start the day with context: 'daily briefing'"
-    - "When user says 'what's on my plate today'"
-    - "When user needs weekly planning: 'weekly briefing' or 'plan my week'"
-    - "When user wants to review week milestones and priorities"
-  invoke_examples:
-    - natural: "Daily briefing"
-    - natural: "What's on my plate today?"
-    - natural: "Weekly briefing"
-    - natural: "Plan my week"
-    - slash: "/briefing daily"
-    - slash: "/briefing weekly"
-  common_questions:
-    - q: "What data sources does briefing use?"
-      a: "Calendar integration, task integration, memory (people and initiatives), scheduled items from reference/schedule.md, and inbox count."
-    - q: "How does it gather data so fast?"
-      a: "Calendar, tasks, and memory lookups run as three parallel sub-agents. This reduces wait time by 30-40% vs. sequential queries."
-    - q: "Does it save the briefing?"
-      a: "Yes. Daily briefing saves to journal/YYYY-MM/YYYY-MM-DD-daily-briefing.md. Weekly briefing saves to journal/YYYY-MM/YYYY-MM-DD-weekly-briefing.md."
-  related_skills: [tasks, meeting, initiative]
+    - "Daily briefing"
+    - "What's my day look like?"
+    - "Weekly briefing"
+    - "Plan my week"
+  scope: briefing,calendar,tasks,planning
 ---
 
 # Briefing protocol

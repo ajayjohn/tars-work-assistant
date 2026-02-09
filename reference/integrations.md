@@ -2,7 +2,13 @@
 
 Provider-agnostic integration configuration. Skills reference integration **categories** (calendar, tasks), not specific tools. The registry tells each skill how to execute operations for the configured provider.
 
-Run `scripts/verify-integrations.py` to check integration health. Run `/welcome` to configure integrations.
+**v2.1+ Recommended**: MCP (Model Context Protocol) servers for all integrations.
+
+**Integration tiers**:
+- **Mandatory**: Calendar, Tasks/Reminders (core TARS functionality)
+- **Optional**: Project tracker, Documentation (enhanced functionality)
+
+Run `/welcome` to configure integrations. Run `scripts/verify-integrations.py` to check health.
 
 ---
 
@@ -10,6 +16,51 @@ Run `scripts/verify-integrations.py` to check integration health. Run `/welcome`
 
 category: calendar
 required: true
+recommended_provider: mcp
+legacy_providers: eventlink (HTTP)
+
+### Provider: MCP (Recommended for v2.1+)
+
+**Configuration**: Add calendar MCP server to `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "calendar": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/your/calendar-mcp-server/index.js"],
+      "env": {
+        "CALENDAR_PROVIDER": "apple"
+      }
+    }
+  }
+}
+```
+
+**Note for user**: Replace `/path/to/your/calendar-mcp-server/index.js` with actual path to your built calendar MCP server.
+
+**Operations**: TARS uses MCP server's native tools:
+- `list_events` → Fetch events for date range
+- `create_event` → Create new calendar event
+- `get_event` → Get event details
+
+**Skills usage**: Check `<mcp_servers>` context for calendar MCP server first. If found, use MCP tools directly. If not found, check for legacy eventlink configuration.
+
+**Constraints**:
+- Date format MUST be YYYY-MM-DD
+- Always resolve relative dates before querying
+- Only create events with no attendees
+- Never update/delete events not created by TARS
+- "Focus time" blocks count as available
+
+### Provider: eventlink (Legacy - v2.0)
+
+Eventlink is a local HTTP API for Apple Calendar.
+
+**Configuration**:
+
+```yaml
 status: configured
 provider: eventlink
 type: http-api
@@ -20,18 +71,7 @@ config:
   base_url: http://localhost:PORT
   calendar: Calendar
   auth: "Bearer TOKEN"
-constraints:
-  - Date format MUST be YYYY-MM-DD
-  - Always resolve relative dates before querying
-  - Use date + offset params for fetching, never startDate/endDate
-  - Only create events with no attendees
-  - Never update/delete events not created by TARS
-  - "Focus time" blocks count as available
-  - If unreachable, fall back to tasks-only mode and note the gap
-
-### Provider: eventlink (Apple Calendar via HTTP API)
-
-Eventlink is a local HTTP API for Apple Calendar.
+```
 
 #### Fetching events
 
@@ -56,16 +96,54 @@ Content-Type: application/json
 {"title": "Event title", "startDate": "YYYY-MM-DD HH:MM", "endDate": "YYYY-MM-DD HH:MM", "notes": "Created by TARS"}
 ```
 
-### Provider: mcp (any MCP calendar connector)
-
-If provider is `mcp`, check `<mcp_servers>` at runtime for a calendar connector (e.g., Microsoft365, Google Calendar). Use the MCP tool's native operations. Map MCP operations to the category operations above.
-
 ---
 
 ## Tasks
 
 category: tasks
 required: true
+recommended_provider: mcp
+legacy_providers: remindctl (CLI)
+
+### Provider: MCP (Recommended for v2.1+)
+
+**Configuration**: Add reminders MCP server to `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "reminders": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/your/reminders-mcp-server/index.js"],
+      "env": {
+        "REMINDERS_PROVIDER": "apple"
+      }
+    }
+  }
+}
+```
+
+**Note for user**: Replace `/path/to/your/reminders-mcp-server/index.js` with actual path to your built reminders MCP server.
+
+**Operations**: TARS uses MCP server's native tools:
+- `list_reminders` → Fetch tasks from list
+- `create_reminder` → Create new task
+- `complete_reminder` → Mark task complete
+
+**Skills usage**: Check `<mcp_servers>` context for reminders MCP server first. If found, use MCP tools. If not found, check for legacy remindctl.
+
+**Constraints**:
+- Parse notes defensively: missing fields = unknown, not error
+- Only create/edit/delete in allowed lists
+
+### Provider: remindctl (Legacy - v2.0)
+
+remindctl is a CLI tool for Apple Reminders.
+
+**Configuration**:
+
+```yaml
 status: configured
 provider: remindctl
 type: cli
@@ -78,14 +156,7 @@ operations:
   overdue: "remindctl overdue --json"
 config:
   lists: [Active, Delegated, Backlog]
-constraints:
-  - Person-named lists are read-only
-  - Only create/edit/delete in Active, Delegated, Backlog
-  - Parse notes defensively: missing fields = unknown, not error
-
-### Provider: remindctl (Apple Reminders via CLI)
-
-remindctl is a CLI tool for Apple Reminders.
+```
 
 #### List mapping
 
@@ -106,9 +177,71 @@ initiative: [[Initiative Name]]
 owner: Name
 ```
 
-### Provider: mcp (any MCP task connector)
+---
 
-If provider is `mcp`, check `<mcp_servers>` at runtime for a task connector (e.g., Todoist, Things, Microsoft To Do). Use the MCP tool's native operations. Map MCP operations to the category operations above.
+## Migration Guide: HTTP/CLI → MCP
+
+### For Calendar (eventlink → MCP)
+
+**Step 1**: Locate your calendar MCP server (already built)
+
+**Step 2**: Update `.mcp.json` in your workspace:
+
+```json
+{
+  "mcpServers": {
+    "calendar": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/your/calendar-mcp-server/index.js"],
+      "env": {
+        "CALENDAR_PROVIDER": "apple"
+      }
+    }
+  }
+}
+```
+
+**Step 3**: Restart Claude Desktop / Cowork
+
+**Step 4**: Test: "What's on my calendar today?"
+
+**Step 5**: Remove eventlink configuration from integrations.md once MCP works
+
+### For Tasks (remindctl → MCP)
+
+**Step 1**: Locate your reminders MCP server (already built)
+
+**Step 2**: Update `.mcp.json` in your workspace:
+
+```json
+{
+  "mcpServers": {
+    "reminders": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/your/reminders-mcp-server/index.js"],
+      "env": {
+        "REMINDERS_PROVIDER": "apple"
+      }
+    }
+  }
+}
+```
+
+**Step 3**: Restart Claude Desktop / Cowork
+
+**Step 4**: Test: "What's on my plate?" or "Create task: Review Q3 roadmap by Friday"
+
+**Step 5**: Remove remindctl configuration from integrations.md once MCP works
+
+### Testing Migration
+
+After migration, test:
+- **Calendar**: "What's on my calendar today?", "Am I free tomorrow?", "When did I last meet Sarah?"
+- **Tasks**: "What's on my plate?", "Create task: Review Q3 roadmap by Friday"
+
+All should work identically to HTTP/CLI integrations.
 
 ---
 
@@ -191,22 +324,23 @@ note: "Future integration for infrastructure health, pipeline reliability, alert
 
 ## How skills use integrations
 
-Skills reference integration categories, not specific tools:
+Skills reference integration categories, not specific tools. **v2.1+ Priority**: Check for MCP servers first, then fall back to legacy providers.
 
-1. Read `reference/integrations.md`, find the relevant category section
-2. Check `status` field:
-   - `configured` → execute the operation using the provider's type (http-api, cli, or mcp)
-   - `not_configured` → skip and note gap: "[Category] not configured. Run /welcome to set up."
-   - `error` → report the specific error
-3. For `mcp` type providers, check `<mcp_servers>` at runtime for available MCP tools
-4. If a configured integration fails at runtime, fall back to workspace-only data and report the gap
+### Priority flow (v2.1+)
+
+1. **Check MCP first**: Look in `<mcp_servers>` context for relevant MCP server (calendar, reminders, etc.)
+2. **Use MCP if found**: Use MCP server's native tools directly
+3. **Fall back to legacy**: If MCP not found, read `reference/integrations.md` for legacy provider config
+4. **Execute or skip**: If legacy configured, execute. If neither exists, note: "[Category] not configured. Run /welcome to set up."
+5. **Handle errors**: If configured integration fails, fall back to workspace-only data and report the gap
 
 ### MCP discovery at runtime
 
-For any category with `status: not_configured` or `type: mcp`:
-1. Check `<mcp_servers>` context for matching MCP tools
-2. If found, use the MCP tool's native operations
-3. Map results to the category's expected output format
+For any category:
+1. Check `<mcp_servers>` context for matching MCP server (preferred)
+2. If found, use the MCP server's native operations
+3. If not found, check `reference/integrations.md` for legacy provider
+4. Map MCP results to the category's expected output format
 
 ---
 
