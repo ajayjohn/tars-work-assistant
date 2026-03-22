@@ -92,4 +92,4 @@ Start here depending on what you need:
 
 ## License
 
-This repository is licensed under PolyForm Noncommercial 1.0.0. See [LICENSE](/Users/you/Sync/Applications/Library/tars/LICENSE).
+This repository is licensed under PolyForm Noncommercial 1.0.0. See [LICENSE](LICENSE).

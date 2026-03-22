@@ -8,7 +8,7 @@ Use this checklist whenever you change the framework. TARS is opinionated and th
 - Update or add the matching file in `commands/` if the skill is user-invocable
 - Update routing or protocol references in `skills/core/SKILL.md` and affected skills
 - Update [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) if the public surface changed
-- Update [reference/workflows.md](workflows.md) if the workflow model changed
+- Update [reference/workflows.md](reference/workflows.md) if the workflow model changed
 - Update [CHANGELOG.md](CHANGELOG.md)
 - Run `python3 tests/validate-routing.py`
 - Run `python3 tests/validate-docs.py`
@@ -26,7 +26,7 @@ Use this checklist whenever you change the framework. TARS is opinionated and th
 
 - Update the script under `scripts/`
 - Update any skills that invoke or depend on that script
-- Update [BUILD.md](BUILD.md) or [reference/shortcuts.md](shortcuts.md) when packaging or scheduled behavior changes
+- Update [BUILD.md](BUILD.md) or [reference/shortcuts.md](reference/shortcuts.md) when packaging or scheduled behavior changes
 - Update [CHANGELOG.md](CHANGELOG.md)
 - Run `python3 tests/validate-scripts.py`
 - Run `python3 tests/validate-docs.py`
