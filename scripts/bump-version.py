@@ -18,7 +18,9 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PLUGIN_ROOT = os.path.dirname(SCRIPT_DIR)
 PLUGIN_JSON = os.path.join(PLUGIN_ROOT, ".claude-plugin", "plugin.json")
 CHANGELOG = os.path.join(PLUGIN_ROOT, "CHANGELOG.md")
-ARCHITECTURE = os.path.join(PLUGIN_ROOT, "ARCHITECTURE.md")
+ARCHITECTURE = os.path.join(PLUGIN_ROOT, "docs", "ARCHITECTURE.md")
+HELPER_INIT = os.path.join(PLUGIN_ROOT, "mcp", "tars-vault", "src", "tars_vault", "__init__.py")
+HELPER_PYPROJECT = os.path.join(PLUGIN_ROOT, "mcp", "tars-vault", "pyproject.toml")
 
 
 def read_version():
@@ -60,14 +62,17 @@ def update_plugin_json(new_version):
     """Update version in plugin.json."""
     try:
         with open(PLUGIN_JSON) as f:
-            manifest = json.load(f)
+            text = f.read()
+        old_version = json.loads(text).get("version", "unknown")
 
-        old_version = manifest.get("version", "unknown")
-        manifest["version"] = new_version
+        # Replace only the version value so the file's formatting is kept.
+        updated, n = re.subn(r'("version"\s*:\s*")[^"]*(")', rf"\g<1>{new_version}\g<2>", text, count=1)
+        if n == 0:
+            raise ValueError('no "version" key')
+        json.loads(updated)
 
         with open(PLUGIN_JSON, "w") as f:
-            json.dump(manifest, f, indent=2)
-            f.write("\n")
+            f.write(updated)
 
         print(f"  plugin.json: {old_version} -> {new_version}")
     except Exception as e:
@@ -84,6 +89,10 @@ def update_changelog(old_version, new_version):
     try:
         with open(CHANGELOG) as f:
             content = f.read()
+
+        if re.search(rf"^## v{re.escape(new_version)}\b", content, re.M):
+            print(f"  CHANGELOG.md: v{new_version} entry already present (kept)")
+            return
 
         today = datetime.date.today().strftime("%Y-%m-%d")
         new_entry = f"\n## v{new_version} ({today})\n\n> Bumped from v{old_version}\n\n"
@@ -136,6 +145,28 @@ def update_architecture(old_version, new_version):
         print(f"  ARCHITECTURE.md: Error updating — {e}")
 
 
+def update_helper(new_version):
+    """Keep the tars-vault helper version equal to the plugin version."""
+    targets = (
+        (HELPER_INIT, r'^__version__ = "[^"]*"', f'__version__ = "{new_version}"'),
+        (HELPER_PYPROJECT, r'^version = "[^"]*"', f'version = "{new_version}"'),
+    )
+    for path, pattern, repl in targets:
+        name = os.path.relpath(path, PLUGIN_ROOT)
+        try:
+            with open(path) as f:
+                content = f.read()
+            updated, n = re.subn(pattern, repl, content, count=1, flags=re.M)
+            if n == 0:
+                print(f"  {name}: version line not found (skipped)")
+                continue
+            with open(path, "w") as f:
+                f.write(updated)
+            print(f"  {name}: -> {new_version}")
+        except Exception as e:
+            print(f"  {name}: Error updating — {e}")
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: bump-version.py <patch|minor|major|set VERSION>")
@@ -170,6 +201,7 @@ def main():
     update_plugin_json(new_version)
     update_changelog(current, new_version)
     update_architecture(current, new_version)
+    update_helper(new_version)
 
     print(f"\nVersion bumped to {new_version}")
     print(f"Remember to review and commit the changes.")
