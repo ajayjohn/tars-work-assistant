@@ -81,12 +81,16 @@ It must not rely on extensions being present under the plugin root.
 
 ## Versioning
 
-The version source of truth is `.claude-plugin/plugin.json`.
+The version source of truth is `.claude-plugin/plugin.json`. The helper's
+version (`mcp/tars-vault/src/tars_vault/__init__.py`, `mcp/tars-vault/pyproject.toml`)
+must match it; `bump-version.py` updates all three, keeps `plugin.json`'s
+formatting, and adds a changelog heading only when the version has none yet.
+`build-plugin.sh` syncs `marketplace.json`.
 
 Helpful utilities:
 
 ```bash
-python3 scripts/bump-version.py X.Y.Z
+python3 scripts/bump-version.py set X.Y.Z   # or: patch | minor | major
 python3 tests/validate-harness-budget.py
 python3 tests/validate-framework-contracts.py
 ./build-plugin.sh
