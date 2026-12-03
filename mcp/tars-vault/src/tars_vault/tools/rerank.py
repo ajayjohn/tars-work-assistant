@@ -1,7 +1,6 @@
 """rerank — deterministic score-based rerank of merged hybrid results.
 
-Phase 4 implementation (PRD §6.5). PRD §6.5 notes an optional Haiku-backed
-LLM rerank. Running that from inside the MCP server means calling the
+A model-backed rerank is optional. Running it from inside the MCP server means calling the
 Anthropic API with a key provisioned on the user's machine; until that wiring
 lands we ship a deterministic score-based rerank with recency and tier boosts.
 The orchestrating skill (`/answer`, `/meeting`) can still layer an LLM rerank
@@ -15,11 +14,14 @@ Arguments:
   top_k:        optional. Default 10. Hard-capped to 50.
   today:        optional "YYYY-MM-DD" for deterministic recency in tests.
 
-Boosts (all applied multiplicatively over the hybrid score):
-  * +1.15  same-day (date == today)
-  * +1.10  within 7 days
-  * +1.05  within 30 days
-  * +1.10  source_type in {"transcript", "journal"} (evidence trail)
+Base score: ``hybrid_score`` when present; otherwise a keyword ``score`` from
+fts_search, which is SQLite bm25 (lower is better) and is negated so better
+matches rank higher.
+
+Boosts (multiplicative; living notes above records by default):
+  * x1.30  living note (current truth)
+  * records only: x1.15 same day, x1.10 within 7 days, x1.05 within 30 days
+Superseded records are dropped unless ``include_superseded`` is true.
 
 Returns:
   {"status": "ok", "results": [...ranked...], "count": N, "mode": "deterministic"}
@@ -50,12 +52,16 @@ def rerank(**kwargs: Any) -> dict:
     today_str = kwargs.get("today")
     today = _parse_date(today_str) if today_str else date.today()
 
+    include_superseded = bool(kwargs.get("include_superseded"))
     enriched: list[dict] = []
     for row in candidates:
         if not isinstance(row, dict):
             continue
+        if row.get("superseded") and not include_superseded:
+            continue
         base = _base_score(row)
-        boost = _recency_boost(row.get("date"), today) * _source_boost(row.get("source_type"))
+        living = _is_living(row)
+        boost = LIVING_BOOST if living else _recency_boost(row.get("date") or row.get("as_of"), today)
         final = base * boost
         entry = dict(row)
         entry["rerank_score"] = final
@@ -72,11 +78,25 @@ def rerank(**kwargs: Any) -> dict:
     }
 
 
+LIVING_BOOST = 1.30
+
+
+def _is_living(row: dict) -> bool:
+    nature = row.get("nature")
+    if nature in ("living", "record"):
+        return nature == "living"
+    path = str(row.get("path") or "")
+    return path.startswith("memory/") and not path.startswith("memory/decisions/")
+
+
 def _base_score(row: dict) -> float:
-    for key in ("hybrid_score", "score"):
-        value = row.get(key)
-        if isinstance(value, (int, float)):
-            return float(value)
+    value = row.get("hybrid_score")
+    if isinstance(value, (int, float)):
+        return float(value)
+    value = row.get("score")
+    if isinstance(value, (int, float)):
+        # fts_search returns bm25, where lower (more negative) is better.
+        return -float(value)
     distance = row.get("distance")
     if isinstance(distance, (int, float)):
         return 1.0 - float(distance)
@@ -107,7 +127,4 @@ def _recency_boost(date_str: str | None, today: date) -> float:
     return 1.0
 
 
-def _source_boost(source_type: str | None) -> float:
-    if source_type in ("transcript", "journal"):
-        return 1.10
-    return 1.0
+

@@ -1,11 +1,11 @@
 """semantic_search — hybrid retrieval over long prose (Tier B).
 
-Phase 4 implementation (PRD §6.1, §6.5, §26.12).
+Phase 4 implementation.
 
 Runs FastEmbed (``BAAI/bge-small-en-v1.5`` by default, fallback
 ``sentence-transformers/all-MiniLM-L6-v2``) on the query, KNN-searches
 ``vec_chunks``, and linearly merges those hits with FTS5 results from the same
-scope using the hybrid 0.7 × semantic + 0.3 × FTS weighting specified in §6.1.
+scope using the hybrid 0.7 × semantic + 0.3 × FTS weighting.
 
 Arguments:
   query:        required. Natural-language query.
@@ -108,7 +108,11 @@ def semantic_search(**kwargs: Any) -> dict:
         fts_rows = _filter_date(fts_rows, date_range)
         sem_rows = _filter_date(sem_rows, date_range)
 
-    merged = _merge(sem_rows, fts_rows, top_k)
+    merged = si.annotate(
+        vault_path, _merge(sem_rows, fts_rows, top_k * 3),
+        include_superseded=bool(kwargs.get("include_superseded")),
+        include_archive=bool(kwargs.get("include_archive")),
+    )[:top_k]
     if fallback == "fts_only":
         return {
             "status": "fts_only",
@@ -163,7 +167,7 @@ def _filter_date(rows: list[dict], date_range: dict) -> list[dict]:
 
 
 def _merge(sem: list[dict], fts: list[dict], top_k: int) -> list[dict]:
-    """Hybrid merge per PRD §6.1 (0.7 semantic + 0.3 FTS).
+    """Hybrid merge (0.7 semantic + 0.3 FTS).
 
     FTS5 bm25 is lower = better (we negate and min-max normalise). sqlite-vec
     distance is lower = better (likewise). Chunked Tier-B FTS may match a whole

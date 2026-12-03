@@ -1,4 +1,4 @@
-"""Local helper bootstrap for tars-vault (v3.6.0).
+"""Local helper bootstrap for tars-vault.
 
 Wires list_tools + call_tool handlers against the tool modules under `tools/`.
 Each handler is a synchronous `(**kwargs) -> dict` function; this module
@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from . import tools as _tools
 from . import _common
 
@@ -40,6 +41,238 @@ _COMMON_VAULT = {"vault": {"type": "string", "description": "Absolute workspace 
 
 
 TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
+    "update_section": {
+        "description": "Replace one '## heading' section of a note in place (the write for living notes: state the current truth, no dated blocks). Stamps tars-last-confirmed and adds the source to ## Sources.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "file": {"type": "string", "description": "Vault-relative note path."},
+                "heading": {"type": "string"},
+                "content": {"type": "string"},
+                "source": {"type": "string", "description": "Wikilink or short citation for the fact."},
+                "tier": {"type": "string", "enum": ["silent", "confirmed"]},
+            },
+            "required": ["file", "heading", "content"],
+        },
+    },
+    "replace_text": {
+        "description": "Replace an exact passage in a note (must occur once unless all=true). Living notes are stamped tars-last-confirmed.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "file": {"type": "string", "description": "Vault-relative note path."},
+                "old": {"type": "string"},
+                "new": {"type": "string"},
+                "all": {"type": "boolean"},
+                "source": {"type": "string"},
+                "tier": {"type": "string", "enum": ["silent", "confirmed"]},
+            },
+            "required": ["file", "old", "new"],
+        },
+    },
+    "rename_note": {
+        "description": "Rename a subject's note in its folder, keep the old title as an alias, and rewrite links.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "file": {"type": "string", "description": "Vault-relative note path."},
+                "new_title": {"type": "string"},
+            },
+            "required": ["file", "new_title"],
+        },
+    },
+    "merge_notes": {
+        "description": "Merge duplicate living notes into a target: copy missing sections, add aliases, rewrite links, archive sources with tars-superseded-by, refresh the hub. Confirm-tier: approved must be true.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "sources": {"type": "array", "items": {"type": "string"}},
+                "target": {"type": "string"},
+                "approved": {"type": "boolean"},
+                "copy_missing_sections": {"type": "boolean"},
+            },
+            "required": ["sources", "target", "approved"],
+        },
+    },
+    "refresh_hub": {
+        "description": "Rebuild a hub note's generated block of what links to it (decisions in force, people, focus areas, subjects, recent records, artifacts).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "file": {"type": "string", "description": "Vault-relative note path."},
+            },
+            "required": ["file"],
+        },
+    },
+    "supersede_note": {
+        "description": "Mark a record (usually a decision) superseded by a newer one: links both ends and repoints living notes to the new record. Confirm-tier: approved must be true.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "old": {"type": "string"},
+                "new": {"type": "string"},
+                "approved": {"type": "boolean"},
+            },
+            "required": ["old", "new", "approved"],
+        },
+    },
+    "detect_overlap": {
+        "description": "Cluster living notes that look like the same subject (shared names or aliases, similar titles, overlapping content), worst first.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "folder": {"type": "string"},
+                "threshold": {"type": "number"},
+                "limit": {"type": "integer"},
+            },
+        },
+    },
+    "plan_note_migration": {
+        "description": "Read-only plan for folding an append-log living note into its type's fixed sections: template sections, mapped sections, dated blocks newest first, keys outside the schema.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "file": {"type": "string", "description": "Vault-relative note path."},
+            },
+            "required": ["file"],
+        },
+    },
+    "migrate_keys": {
+        "description": "Bring typed notes' frontmatter onto their schema in bulk: plan by default; apply renames synonyms, folds name/related keys, and applies keep/drop/rename decisions for the rest (snapshot first, approved=true).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "apply": {"type": "boolean"},
+                "approved": {"type": "boolean"},
+                "decisions": {"type": "object", "description": "{'type.key' or 'key': 'keep' | 'drop' | 'rename:<schema key>'}"},
+                "accept_recommended": {"type": "boolean"},
+            },
+        },
+    },
+    "session_digest": {
+        "description": "Sessions source for the sweep: list unread session markers, read one session's conversation text (paged), or record it as digested in the day's session-digest record. Each session is read once.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["list", "read", "record"]},
+                "session_id": {"type": "string"},
+                "offset": {"type": "integer"},
+                "max_chars": {"type": "integer"},
+                "outcome": {"type": "string", "enum": ["digested", "nothing-durable", "skipped"]},
+                "summary": {"type": "string"},
+                "applied": {"type": "array", "items": {"type": "string"}},
+                "proposals": {"type": "array", "items": {"type": "string"}},
+                "held": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+    "sweep_state": {
+        "description": "Sweep plumbing: start a run (watermarks, caps, read budget, message scopes), triage messages or intake items, spend one body read from the hard budget (call before every read; obey allowed=false), finish a run (watermarks, health), or status.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["start", "triage", "spend", "finish", "status"]},
+                "mode": {"type": "string", "enum": ["attended", "unattended"]},
+                "run_id": {"type": "string"},
+                "kind": {"type": "string", "enum": ["message", "chat", "intake"]},
+                "items": {"type": "array", "items": {"type": "object"}},
+                "recent_correspondents": {"type": "array", "items": {"type": "string"}},
+                "owner_addresses": {"type": "array", "items": {"type": "string"}},
+                "source": {"type": "string"},
+                "conversation_id": {"type": "string"},
+                "watermarks": {"type": "object"},
+                "health": {"type": "object"},
+                "counts": {"type": "object"},
+                "status": {"type": "string", "enum": ["complete", "partial", "blocked"]},
+            },
+        },
+    },
+    "proposals": {
+        "description": "The owner's private queue of proposed tasks and discussion points: stage (capped, de-duplicated), list, or resolve (promote needs approved=true after the user's reply; dismiss, discussed, defer).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["stage", "list", "resolve"]},
+                "items": {"type": "array", "items": {"type": "object"}},
+                "run_id": {"type": "string"},
+                "source_item": {"type": "string"},
+                "status": {"type": "string", "enum": ["open", "promoted", "dismissed", "discussed", "all"]},
+                "kind": {"type": "string", "enum": ["task", "discussion"]},
+                "person": {"type": "string"},
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "decision": {"type": "string", "enum": ["promote", "dismiss", "discussed", "defer"]},
+                "approved": {"type": "boolean"},
+            },
+        },
+    },
+    "freshness": {
+        "description": "Compute freshness bands from last activity (settings thresholds). Daily returns fresh and aging items ranked by a weight that fades with age; weekly also returns the stale and expired 'still relevant?' batch. Never closes anything.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "items": {"type": "array", "items": {"type": "object"}},
+                "paths": {"type": "array", "items": {"type": "string"}},
+                "scope": {"type": "string", "enum": ["focus-areas", "tasks", "workspace"]},
+                "mode": {"type": "string", "enum": ["daily", "weekly"]},
+                "today": {"type": "string"},
+            },
+        },
+    },
+    "understanding_check": {
+        "description": "Weekly understanding check: up to five beliefs from living notes, those contradicted by newer records first, then the oldest confirmed.",
+        "inputSchema": {"type": "object", "properties": {**_COMMON_VAULT, "limit": {"type": "integer"}}},
+    },
+    "write_profile": {
+        "description": "Save the reviewed user model or working agreement produced by learn calibrate (_system/user-model.md or _system/working-agreement.md). Needs approved=true.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "kind": {"type": "string", "enum": ["user-model", "working-agreement"]},
+                "content": {"type": "string"},
+                "approved": {"type": "boolean"},
+            },
+            "required": ["kind", "content"],
+        },
+    },
+    "scheduled_jobs": {
+        "description": "Scheduled runs from the single 'schedule' setting: plan returns each job's cron, name and generated prompt (with the extension pre-flight) and what to register, update or remove; record stores a registration after the scheduler call succeeded.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["plan", "record"]},
+                "job": {"type": "string"},
+                "scheduler": {"type": "string"},
+                "id": {"type": "string"},
+                "remove": {"type": "boolean"},
+            },
+        },
+    },
+    "snapshot_notes": {
+        "description": "Copy notes (default memory/) into _system/backups/snapshots/ before consolidation or migration.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "paths": {"type": "array", "items": {"type": "string"}},
+                "label": {"type": "string"},
+            },
+        },
+    },
     "read_note": {
         "description": "Read a vault note and return parsed frontmatter + body.",
         "inputSchema": {
@@ -197,14 +430,76 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "resolve_capability": {
-        "description": "Resolve a capability (e.g. 'calendar') to the preferred MCP server.",
+        "description": (
+            "Resolve a capability (e.g. 'calendar') to the tools that provide it. "
+            "Checks enabled extensions' provides, then integrations.md preferences, then the "
+            "tools registry. Returns resolution: resolved | unresolved | ambiguous."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
                 "capability": {"type": "string"},
+                "session_tools": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional tool names visible in this session; matched on the tool suffix.",
+                },
             },
             "required": ["capability"],
+        },
+    },
+    "methods": {
+        "description": "Critique and ideation method catalogs: categories, a filtered list (at most 15; the full catalog is never listed), one method, or a category-diverse random draw.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["categories", "list", "get", "draw"]},
+                "catalog": {"type": "string", "enum": ["critique", "ideation"]},
+                "category": {"type": "string"},
+                "categories": {"type": "array", "items": {"type": "string"}},
+                "tag": {"type": "string"},
+                "query": {"type": "string"},
+                "name": {"type": "string"},
+                "n": {"type": "integer"},
+                "exclude": {"type": "array", "items": {"type": "string"}},
+                "seed": {"type": "integer"},
+            },
+            "required": ["action"],
+        },
+    },
+    "session_log": {
+        "description": "Append-only thinking-session log: start, append entries (idea, decision, assumption, crack, direction, technique, question, finding, note), read, list open logs to resume, close with an outcome.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["start", "append", "read", "list", "close"]},
+                "topic": {"type": "string"},
+                "skill": {"type": "string"},
+                "kind": {"type": "string"},
+                "log": {"type": "string"},
+                "entries": {"type": "array", "items": {"type": "object"}},
+                "type": {"type": "string"},
+                "text": {"type": "string"},
+                "status": {"type": "string", "enum": ["open", "closed", "all"]},
+                "query": {"type": "string"},
+                "limit": {"type": "integer"},
+                "outcome": {"type": "string", "enum": ["hardened", "killed", "clearer", "complete", "abandoned"]},
+                "summary": {"type": "string"},
+            },
+            "required": ["action"],
+        },
+    },
+    "read_setting": {
+        "description": "Read installation settings (_system/settings.yaml with extension and schema defaults). Pass a dotted key or prefix, or omit for all.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "key": {"type": "string"},
+            },
         },
     },
     "list_extensions": {
@@ -251,6 +546,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "extension_id": {"type": "string"},
                 "id": {"type": "string", "description": "Compatibility alias for extension_id."},
                 "file": {"type": "string", "description": "Extension-relative file. Defaults to instructions entrypoint."},
+                "offset": {"type": "integer", "description": "Character offset to start reading from (paging)."},
                 "max_chars": {"type": "integer"},
             },
         },
@@ -301,21 +597,34 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "runtime_info": {
-        "description": "Check whether the local TARS helper is connected and report required/optional runtime health.",
+        "description": (
+            "Check whether the local TARS helper is connected and report required/optional runtime health. "
+            "register_install=true writes the user-level install pointer for this workspace (upgrade path)."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
+                "register_install": {"type": "boolean", "description": "Write the install pointer for this workspace if it is missing or names another folder."},
+                "repair": {"type": "boolean", "description": "Apply every safe repair: restore a missing schema, register the install pointer, sweep stray backups, re-index notes edited outside TARS, rename schema-key synonyms in bulk (snapshot first)."},
             },
         },
     },
     "refresh_integrations": {
-        "description": "Rebuild _system/tools-registry.yaml from .mcp.json.",
+        "description": (
+            "Rebuild _system/tools-registry.yaml from the tools visible in this session "
+            "(session_tools) and any workspace .mcp.json."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
                 "dry_run": {"type": "boolean"},
+                "session_tools": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Full tool names the agent can see, e.g. mcp__<server>__<tool>.",
+                },
             },
         },
     },
@@ -343,6 +652,11 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "persona": {"type": "string"},
                 "overwrite": {"type": "boolean"},
                 "allow_claude_home": {"type": "boolean"},
+                "timezone": {"type": "string", "description": "IANA time zone; defaults to the system time zone."},
+                "register_install": {
+                    "type": "boolean",
+                    "description": "Record this workspace in the user-level install pointer so hooks and the helper find it from any folder. /welcome sets this to true.",
+                },
             },
         },
     },
@@ -357,7 +671,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "context_gaps": {
-        "description": "Detect time-aware context gaps: disuse, stale initiatives, overdue tasks, sparse transcripts, and inbox backlog.",
+        "description": "Detect time-aware context gaps: disuse, overdue tasks, sparse transcripts, and inbox backlog.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -368,10 +682,11 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "entity_timeline": {
-        "description": "Return dated mentions and facts for one entity or topic across active notes and archived transcripts.",
+        "description": "History for one entity or topic: dated records (journal, decisions, meetings, transcripts) newest first, each flagged with nature and superseded. Living notes hold current truth; use this for what changed and when.",
         "inputSchema": {
             "type": "object",
             "properties": {
+                "records_only": {"type": "boolean", "description": "Default true: list records only (history); living notes hold current truth."},
                 **_COMMON_VAULT,
                 "query": {"type": "string"},
                 "kind": {"type": "string", "description": "Optional tag kind filter, e.g. person, initiative, decision."},
@@ -676,7 +991,7 @@ def _run_minimal_stdio(vault_path: str) -> int:
                         "result": {
                             "protocolVersion": protocol,
                             "capabilities": {"tools": {}},
-                            "serverInfo": {"name": "tars-vault", "version": "3.6.0"},
+                            "serverInfo": {"name": "tars-vault", "version": __version__},
                         },
                     }
                 )
@@ -761,7 +1076,7 @@ def run_stdio(vault_path: str) -> int:
                 write_stream,
                 InitializationOptions(
                     server_name="tars-vault",
-                    server_version="3.6.0",
+                    server_version=__version__,
                     capabilities=server.get_capabilities(
                         notification_options=NotificationOptions(),
                         experimental_capabilities={},

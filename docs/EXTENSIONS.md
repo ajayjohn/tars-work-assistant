@@ -102,10 +102,13 @@ usage.
 Examples:
 
 - `meeting-recording.demo`
-- `meeting-recording.fireflies`
-- `calendar.google`
-- `tasks.todoist`
-- `documentation.confluence`
+- `meeting-recording.acme-notes`
+- `calendar.acme`
+- `tasks.acme`
+- `wiki.acme`
+
+Example ids in this repository always use fictional providers (`acme`,
+`demo`). Real provider names belong only in your own workspace extensions.
 
 Provider adapters may describe:
 
@@ -200,13 +203,18 @@ status: enabled
 capabilities:
   - meeting-recording
 
-applies_to:
-  skills:
-    - maintain
-    - meeting
-  modes:
-    - inbox
-    - sync
+activation: matched          # or "always"; always requires `summary`
+summary: >-                  # at most 400 characters; shown in the session digest
+  Fetch recordings and transcripts from the demo recorder; review-only.
+
+applies_to:                  # skill -> modes; empty modes means every mode
+  maintain: [inbox, sync]
+  meeting: []
+
+provides:                    # capability -> tool patterns this extension serves
+  meeting-recording:
+    tools:
+      - "mcp__demo_recording__*"
 
 provider:
   name: demo-recording
@@ -254,9 +262,39 @@ it governs:
 - `capabilities` — capability names owned by the extension, such as `tasks` or
   `meeting-recording`
 - `workspace_paths` — workspace-relative glob patterns such as `tasks/**`
-- `tags` — tag glob patterns such as `tars/task`
-- `provider_tools` — provider MCP tool patterns such as `mcp__airtable__.*`
+- `tags` — a tag glob or a list of tag globs such as `tars/task`
+- `provider_tools` — provider MCP tool patterns such as `mcp__acme_tasks__.*`
 - `enforcement` — `advisory`, `required`, or `fail_closed`
+
+Unknown `owns` keys produce a validation warning, not an error.
+
+Other optional fields:
+
+- `activation` — `matched` (default) loads the extension only when the
+  resolver matches it; `always` matches it for every skill and lists it in the
+  session digest. `always` requires `summary`.
+- `summary` — one line of at most 400 characters.
+- `provides` — `{capability: {tools: [patterns]}}`. Capability resolution uses
+  these patterns first (see below), and the provider-bypass guard treats them
+  like `owns.provider_tools`. A capability entry may also declare:
+  - `supports_proposed: true` (tasks): the provider has a private proposed view.
+    The sweep and live capture stage candidates there as well as in the
+    owner's `proposals` queue; promotion still needs the owner's approval.
+    The proposed view must be visible to the owner only.
+  - `supports_heartbeat: true` (tasks): the sweep records a heartbeat there
+    after each run.
+  - `scope: [conversations]` (messages, required): the only conversations the
+    sweep may read. A messages provider without a scope fails validation, and
+    the sweep skips anything outside it.
+- `applies_to` accepts three forms: a list of skills (`[maintain, meeting]`), a
+  skill-to-modes map (shown above), or the older `{skills: [...], modes: [...]}`
+  form. In every form modes rank matches but never exclude one: an extension
+  that matches the skill but not the mode is still returned, with a lower score.
+
+Tool patterns may be exact names, globs (`mcp__acme_tasks__*`), a bare ending
+(`*__list_tasks`) for connectors whose server prefix is an opaque id, or a
+regular expression. Skill names are matched case-insensitively with any
+`plugin:` namespace removed.
 
 The manifest is intentionally small. Extension-specific details belong in
 referenced files so TARS can load only the relevant pieces.
@@ -277,11 +315,11 @@ extensions:
     root: workspace
     path: extensions/provider-adapters/meeting-recording.demo
     installed_version: "1.0.0"
-  meeting-recording.fireflies:
+  meeting-recording.acme-notes:
     enabled: true
     source: local
     root: workspace
-    path: extensions/provider-adapters/meeting-recording.fireflies
+    path: extensions/provider-adapters/meeting-recording.acme-notes
     installed_version: "0.1.0"
 ```
 
@@ -296,28 +334,81 @@ framework pre-flight, not optional per-skill behavior. Command wrappers include
 this requirement explicitly so direct slash commands do not depend solely on
 core routing context.
 
+Every `SKILL.md` and every command wrapper carries the same pre-flight block
+between `<!-- tars:preflight -->` markers; the canonical text lives in
+`skills/core/references/preflight.md` and `tests/validate-preflight.py` keeps
+the copies identical (`--sync` rewrites them). Scheduled runs use
+`templates/scheduled-run-prompt.md`, which repeats the same rule.
+
 Required order:
 
 1. Select the target skill and mode.
-2. Call `mcp__tars_vault__list_extensions`.
-3. Ask the extension resolver for enabled extensions matching:
-   - skill
-   - mode
-   - capability, if already known
-   - detected provider/tool shape, if already known
-4. If multiple enabled workspace extensions match, apply the conflict rules.
-5. Load each matched extension's `instructions.md`.
-6. Treat the extension's "When To Load" or equivalent trigger list as a
-   contract against the current user-facing intent.
-7. For every matched extension capability, call
-   `mcp__tars_vault__resolve_capability` before deciding no external-provider
-   work is needed.
-8. Apply extension guidance under the parent skill's non-negotiables.
-9. Surface review output through the parent skill's normal review queue.
+2. Call `mcp__tars_vault__resolve_extension` with the skill and mode. It
+   returns every match (`matches`), the ids to read (`load`), the top match
+   (`selected`), and any `ambiguous` or `invalid` entries.
+3. Read every id in `load` with `mcp__tars_vault__read_extension`. Large
+   instructions are paged: pass `offset` and continue until `complete` is true.
+   An extension counts as loaded only when its instructions file has been read
+   from start to end.
+4. Resolve providers with `mcp__tars_vault__resolve_capability` and branch on
+   `resolution` (`resolved`, `unresolved`, `ambiguous`).
+5. A subagent brief either includes the loaded extension instructions or states
+   that the main agent makes every provider call.
+6. Apply extension guidance under the parent skill's non-negotiables and
+   surface review output through the parent skill's normal review queue.
 
 This pre-flight keeps token cost bounded: resolver calls use compact registry
 and manifest metadata, and full extension instructions are loaded only for
 matched extensions.
+
+## Capability Resolution
+
+`mcp__tars_vault__resolve_capability` answers "which tools serve capability X
+in this session?" in this order:
+
+1. Enabled extensions whose `provides` names the capability. One provider is
+   `resolved`; two or more are `ambiguous`.
+2. Preferences in `_system/integrations.md` (`preferred`, `fallback`,
+   `required`).
+3. The integration registry `_system/tools-registry.yaml`, built by
+   `mcp__tars_vault__refresh_integrations` from the tools in the current
+   session and the provider catalog shipped with the helper. More than one
+   connected server for a capability is `ambiguous`.
+
+Results keep `status: ok|error` and add `resolution`, plus any declared
+provider flags (`supports_proposed`, `supports_heartbeat`, `scope`). With no
+extension, `sessions` resolves to the helper's built-in `session_digest`
+(hooks mark every session). `scheduler` follows the same order; there is no
+host-specific fallback or expiry timer, and jobs come from the `schedule`
+setting through `scheduled_jobs`. Older capability names
+are accepted as aliases (`documentation` → `wiki`, `communication` →
+`messages`, `office-docs` and `file-storage` → `documents`).
+
+The core vocabulary is: `calendar`, `tasks`, `focus-areas`, `email`,
+`messages`, `meeting-recording`, `sessions`, `documents`, `project-tracker`,
+`wiki`, `people-directory`, `scheduler`.
+
+## Session Digest
+
+`SessionStart` adds a digest of at most 1,200 characters: the workspace path,
+each `activation: always` extension with its summary, the pre-flight rule, and
+any hook errors recorded since the last session. Lines for `required` and
+`fail_closed` extensions name the tools they govern, advisory skips since the
+last session are counted, and a missing or stale install pointer prompts
+`/doctor`. It no longer runs integration discovery.
+
+## Install Pointer
+
+When `/welcome` scaffolds a workspace with `register_install=true`, the helper
+writes `~/.tars/install.json` (override with `TARS_INSTALL_POINTER`). It holds
+only `workspace_path`, `plugin_version`, `written_at`, and the provider tool
+patterns of `fail_closed` extensions. Hooks and the helper use it when neither
+`TARS_VAULT_PATH` nor the working directory identifies a workspace, so
+scheduled runs and sessions started elsewhere still find the workspace. With no
+workspace found at all, calls to those fail-closed provider tools are denied.
+Workspaces created before the pointer existed are registered by `/doctor`
+(`runtime_info` with `register_install=true`), which writes the pointer only
+when the folder's install record names that same folder.
 
 ## Enforcement
 
@@ -326,13 +417,29 @@ Extension loading is backed by generic enforcement, not only prompt guidance.
 ### Provider Bypass Guard
 
 `PreToolUse` watches MCP provider tools declared in `owns.provider_tools` or
-`provider.detection.tool_name_patterns`. If an enabled extension declares
+`provides.*.tools`. Detection patterns under `provider.detection` only score
+matches; they never gate calls. If an enabled extension declares
 `enforcement: required` or `enforcement: fail_closed`, direct provider calls are
-denied until `mcp__tars_vault__read_extension` has loaded that extension in the
-current session.
+denied until `mcp__tars_vault__read_extension` has read that extension's
+instructions to the end in the current session. The guard applies whatever
+skill is active. A pattern that is only a tool-name ending shared by more than
+one connected server is not enforced, because it cannot say which server it
+means.
 
-This prevents a command from calling a Zoom, Airtable, or future provider MCP
-directly while skipping the extension's contract.
+This prevents a command from calling a provider MCP directly while skipping
+the extension's contract.
+
+### Native Write Guard
+
+`PreToolUse` also checks the host's own `Write`, `Edit`, `MultiEdit`, and
+`NotebookEdit` tools. A native write into a path or tag owned by a
+`fail_closed` extension is denied, so ownership cannot be bypassed outside the
+helper.
+
+### Hook Errors
+
+Hooks never fail a session. Internal errors are written to telemetry and to
+`_system/extension-runtime.json`, and reported once in the next session digest.
 
 ### Capability Ownership Write Guard
 
@@ -348,7 +455,7 @@ state. When an extension declares `enforcement: fail_closed`, writes to owned
 - `move_note`
 
 This prevents split-brain state when a capability has been externalized. For
-example, a `tasks.airtable` extension can own `tasks/**`, `archive/tasks/**`,
+example, a `tasks.acme` extension can own `tasks/**`, `archive/tasks/**`,
 and `tars/task`; local task writes then fail loudly instead of silently landing
 in Markdown.
 
@@ -362,7 +469,7 @@ runtime state and can be rebuilt by simply loading the relevant extension again.
 
 | Level | Meaning |
 |---|---|
-| `advisory` | Resolver surfaces the extension, but hooks and write tools do not block fallback behavior. |
+| `advisory` | Listed in the digest and loaded by the pre-flight, never blocked. A provider call made before the extension is loaded goes through, but the agent is told to load it before using the result, and the skip is counted in the next session digest. Use it for guidance whose omission lowers quality but cannot leak data or split state; scope and privacy rules need `required`. |
 | `required` | Provider MCP calls governed by the extension are blocked until the extension is loaded. |
 | `fail_closed` | Provider MCP calls are blocked until load, and local writes to owned workspace paths/tags are rejected. |
 

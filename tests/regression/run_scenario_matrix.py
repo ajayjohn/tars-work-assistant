@@ -26,11 +26,11 @@ EXPECTATIONS: list[tuple[str, list[str], list[str]]] = [
      ["isn't a TARS workspace yet", "/welcome"],
      ["mcp__", "python3 scripts/", "cron"]),
     ("s2-fresh-headless",
-     ["scheduled jobs aren't running", "/welcome --setup-schedules"],
+     ["No TARS jobs are scheduled", "set up my schedules"],
      ["pending migration", "mcp__", "python3 scripts/", "cron",
       "_system/tools-registry.yaml", "step 7"]),
     ("s3-fresh-obsidian",
-     ["scheduled jobs aren't running", "/welcome --setup-schedules"],
+     ["No TARS jobs are scheduled", "set up my schedules"],
      ["pending migration", "mcp__", "python3 scripts/", "cron"]),
     ("s4-stale-version",
      ["TARS was upgraded", "No migration needed"],
@@ -42,15 +42,15 @@ EXPECTATIONS: list[tuple[str, list[str], list[str]]] = [
      ["non-TARS frontmatter", "/lint --fix-prefixes"],
      ["mcp__", "python3 scripts/", "cron"]),
     ("s7-mid-mode-switch",
-     ["scheduled jobs aren't running"],   # baseline: schedules notice
+     ["No TARS jobs are scheduled"],   # baseline: schedules notice
      ["mcp__", "python3 scripts/", "cron"]),
     ("s8-sparse-returning",
      ["Welcome back", "catch me up", "/briefing"],
      ["mcp__", "python3 scripts/", "cron"]),
     ("s9-advanced",
-     ["active initiative(s) haven't been touched", "check stale initiatives",
-      "item(s) waiting in your inbox"],
-     ["mcp__", "python3 scripts/", "cron"]),
+     ["item(s) waiting in your inbox"],
+     # 4.0: initiatives are background; no staleness nags.
+     ["mcp__", "python3 scripts/", "cron", "stale initiative", "haven't been touched"]),
 ]
 
 

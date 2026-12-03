@@ -1,6 +1,6 @@
 {
   "$schema": "https://claude.ai/schemas/plugin-hooks.schema.json",
-  "_comment": "TARS v3.2.1 plugin-level hook wiring. Claude Code plugins load hooks from hooks/hooks.json. Matchers are intentionally narrow so the hooks fire only on TARS-relevant tool calls. All paths quote ${CLAUDE_PLUGIN_ROOT} to handle spaces in directory names (e.g. Application Support).",
+  "_comment": "TARS plugin-level hook wiring. Claude Code plugins load hooks from hooks/hooks.json. Matchers are intentionally narrow so the hooks fire only on TARS-relevant tool calls. All paths quote ${CLAUDE_PLUGIN_ROOT} to handle spaces in directory names (e.g. Application Support).",
   "hooks": {
     "SessionStart": [
       {
@@ -18,7 +18,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp__.*|Bash",
+        "matcher": "mcp__.*|Bash|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use.py\""}
         ]
@@ -26,7 +26,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "mcp__.*|Bash",
+        "matcher": "mcp__.*|Bash|Skill",
         "hooks": [
           {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-use.py\""}
         ]

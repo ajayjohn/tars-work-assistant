@@ -121,6 +121,8 @@ def main() -> int:
 
     # C3: vault resolver fail-closed
     saved_env = os.environ.pop("TARS_VAULT_PATH", None)
+    saved_pointer = os.environ.get("TARS_INSTALL_POINTER")
+    os.environ["TARS_INSTALL_POINTER"] = str(s1 / "no-pointer" / "install.json")
     saved_cwd = os.getcwd()
     os.chdir(str(s1))
     try:
@@ -129,6 +131,10 @@ def main() -> int:
         os.chdir(saved_cwd)
         if saved_env is not None:
             os.environ["TARS_VAULT_PATH"] = saved_env
+        if saved_pointer is None:
+            os.environ.pop("TARS_INSTALL_POINTER", None)
+        else:
+            os.environ["TARS_INSTALL_POINTER"] = saved_pointer
     probes.append({"label": "C3 vault resolver fails closed", "result": r})
     _assert(r.get("status") == "error" and (
         "does not know which workspace" in r.get("reason", "") or
@@ -146,9 +152,9 @@ def main() -> int:
 
     # C4: enum violation
     r = call("create_note",
-             {"vault": str(s2), "path": "memory/initiatives/badenum.md",
-              "frontmatter": {"tags": ["tars/initiative"], "tars-summary": "x",
-                              "tars-status": "BOGUS", "tars-owner": "[[A]]",
+             {"vault": str(s2), "path": "memory/focus-areas/badenum.md",
+              "frontmatter": {"tags": ["tars/focus-area"], "tars-summary": "x",
+                              "tars-ownership": "owned", "tars-status": "BOGUS",
                               "tars-created": "2026-05-08", "tars-modified": "2026-05-08"},
               "body": "b"})
     probes.append({"label": "C4 enum violation", "result": r})

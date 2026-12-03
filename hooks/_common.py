@@ -238,7 +238,71 @@ def resolve_vault() -> tuple[Path | None, dict[str, Any]]:
         status["source"] = "cwd-config"
         return cwd, status
 
+    pointed = read_install_pointer_workspace()
+    if pointed is not None:
+        status["source"] = "install-pointer"
+        status["install"] = read_install_config(pointed)
+        return pointed, status
+
+    status["pointer_exists"] = install_pointer_path().is_file()
     return None, status
+
+
+# ---------------------------------------------------------------------------
+# User-level install pointer (written by /welcome). Holds only the workspace
+# path, plugin version, and the tool patterns of fail_closed extensions so the
+# guard can still deny when the workspace cannot be resolved.
+# ---------------------------------------------------------------------------
+
+def install_pointer_path() -> Path:
+    override = os.environ.get("TARS_INSTALL_POINTER")
+    if override and not _is_unexpanded_var(override):
+        return Path(override).expanduser()
+    return Path.home() / ".tars" / "install.json"
+
+
+def read_install_pointer() -> dict[str, Any]:
+    try:
+        data = json.loads(install_pointer_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def read_install_pointer_workspace() -> Path | None:
+    raw = str(read_install_pointer().get("workspace_path") or "")
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    if (path / "_system" / "install.yaml").is_file():
+        return path.resolve()
+    return None
+
+
+def sync_pointer_guards(vault: Path) -> None:
+    """Copy fail_closed provider tool patterns into the pointer (same workspace only)."""
+    pointer = read_install_pointer()
+    raw = str(pointer.get("workspace_path") or "")
+    if not raw:
+        return
+    try:
+        if Path(raw).expanduser().resolve() != Path(vault).resolve():
+            return
+    except Exception:
+        return
+    guards = sorted({
+        str(pattern)
+        for policy in enabled_extension_policies(vault)
+        if policy.get("enforcement") == "fail_closed"
+        for pattern in policy.get("provider_tools", [])
+    })
+    if pointer.get("fail_closed_tools") == guards:
+        return
+    pointer["fail_closed_tools"] = guards
+    try:
+        install_pointer_path().write_text(json.dumps(pointer, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        return
 
 
 def vault_path() -> Path | None:
@@ -436,15 +500,53 @@ def record_skill_loaded(vault: Path, session_id: str, skill: str) -> None:
     write_extension_runtime(vault, state)
 
 
-def record_extension_loaded(vault: Path, session_id: str, extension_id: str) -> None:
+def record_extension_read(
+    vault: Path,
+    session_id: str,
+    extension_id: str,
+    *,
+    offset: int,
+    end: int,
+    total: int,
+) -> bool:
+    """Record a page of the instructions entrypoint read in this session.
+
+    The extension counts as loaded only when the pages read cover the whole
+    file (offset 0 to the end). Returns True once loaded.
+    """
     state = load_extension_runtime(vault)
     session = _session_state(state, session_id)
-    loaded = session.setdefault("loaded_extensions", {})
-    if not isinstance(loaded, dict):
-        session["loaded_extensions"] = loaded = {}
-    loaded[extension_id] = datetime.now(timezone.utc).isoformat()
+    reads = session.setdefault("instruction_reads", {})
+    if not isinstance(reads, dict):
+        session["instruction_reads"] = reads = {}
+    record = reads.get(extension_id) if isinstance(reads.get(extension_id), dict) else {}
+    if record.get("total") != total:
+        record = {"total": total, "ranges": []}
+    ranges = [list(r) for r in record.get("ranges", []) if isinstance(r, list) and len(r) == 2]
+    ranges.append([max(0, int(offset)), max(0, int(end))])
+    ranges.sort()
+    merged: list[list[int]] = []
+    for start, stop in ranges:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], stop)
+        else:
+            merged.append([start, stop])
+    record["ranges"] = merged
+    reads[extension_id] = record
+    complete = bool(merged) and merged[0][0] == 0 and merged[0][1] >= total
+    if complete:
+        loaded = session.setdefault("loaded_extensions", {})
+        if not isinstance(loaded, dict):
+            session["loaded_extensions"] = loaded = {}
+        loaded[extension_id] = datetime.now(timezone.utc).isoformat()
     session["updated_at"] = datetime.now(timezone.utc).isoformat()
     write_extension_runtime(vault, state)
+    return complete
+
+
+def record_extension_loaded(vault: Path, session_id: str, extension_id: str) -> None:
+    """Mark an extension loaded outright (tests and legacy callers)."""
+    record_extension_read(vault, session_id, extension_id, offset=0, end=1, total=1)
 
 
 def extension_loaded(vault: Path, session_id: str, extension_id: str) -> bool:
@@ -453,57 +555,270 @@ def extension_loaded(vault: Path, session_id: str, extension_id: str) -> bool:
     return isinstance(loaded, dict) and extension_id in loaded
 
 
+def record_hook_error(hook: str, exc: BaseException, vault: Path | None = None) -> None:
+    """Log a hook exception to telemetry and keep it for the next session digest."""
+    try:
+        if vault is None:
+            vault, _ = resolve_vault()
+        if vault is None:
+            return
+        message = f"{type(exc).__name__}: {exc}"[:300]
+        append_telemetry(vault, {"event": "hook_error", "hook": hook, "error": message})
+        state = load_extension_runtime(vault)
+        errors = state.get("hook_errors") if isinstance(state.get("hook_errors"), list) else []
+        errors.append({"hook": hook, "error": message, "at": datetime.now(timezone.utc).isoformat()})
+        state["hook_errors"] = errors[-20:]
+        write_extension_runtime(vault, state)
+    except Exception:
+        return
+
+
+def advisory_governor(vault: Path, session_id: str, tool_name: str) -> str:
+    """Id of an advisory extension that governs ``tool_name`` and is not loaded yet."""
+    for policy in enabled_extension_policies(vault):
+        if policy.get("enforcement") not in {"advisory", "", None}:
+            continue
+        patterns = [str(p) for p in policy.get("provider_tools", [])]
+        skip = set(ambiguous_tool_patterns(vault, patterns))
+        if not any(provider_tool_matches(p, tool_name) for p in patterns if p not in skip):
+            continue
+        extension_id = str(policy.get("extension_id") or "")
+        if extension_id and not extension_loaded(vault, session_id, extension_id):
+            return extension_id
+    return ""
+
+
+def record_advisory_skip(vault: Path, session_id: str, extension_id: str, tool_name: str) -> None:
+    """Count a provider call made without loading its advisory extension."""
+    append_telemetry(vault, {
+        "event": "advisory_extension_skipped",
+        "session_id": session_id,
+        "extension_id": extension_id,
+        "tool": tool_name,
+    })
+    state = load_extension_runtime(vault)
+    skips = state.get("advisory_skips") if isinstance(state.get("advisory_skips"), dict) else {}
+    skips[extension_id] = int(skips.get(extension_id) or 0) + 1
+    state["advisory_skips"] = skips
+    write_extension_runtime(vault, state)
+
+
+def pop_advisory_skips(vault: Path) -> dict[str, int]:
+    state = load_extension_runtime(vault)
+    skips = state.get("advisory_skips") if isinstance(state.get("advisory_skips"), dict) else {}
+    if skips:
+        state["advisory_skips"] = {}
+        write_extension_runtime(vault, state)
+    return {str(k): int(v) for k, v in skips.items()}
+
+
+def pop_hook_errors(vault: Path) -> list[dict[str, Any]]:
+    state = load_extension_runtime(vault)
+    errors = state.get("hook_errors") if isinstance(state.get("hook_errors"), list) else []
+    if errors:
+        state["hook_errors"] = []
+        write_extension_runtime(vault, state)
+    return errors
+
+
+def parse_tool_response(tool_response: Any) -> dict[str, Any]:
+    """Extract the helper's JSON payload from a PostToolUse ``tool_response``."""
+    if isinstance(tool_response, dict):
+        if "status" in tool_response or "offset" in tool_response:
+            return tool_response
+        content = tool_response.get("content")
+        if content is not None:
+            return parse_tool_response(content)
+        return {}
+    if isinstance(tool_response, list):
+        for item in tool_response:
+            parsed = parse_tool_response(item.get("text") if isinstance(item, dict) else item)
+            if parsed:
+                return parsed
+        return {}
+    if isinstance(tool_response, str):
+        try:
+            data = json.loads(tool_response)
+            return data if isinstance(data, dict) else {}
+        except ValueError:
+            return {}
+    return {}
+
+
 def last_loaded_skill(vault: Path, session_id: str) -> str:
     session = (load_extension_runtime(vault).get("sessions") or {}).get(session_id or "unknown") or {}
     return str(session.get("last_skill") or "")
 
 
-def enabled_extension_policies(vault: Path) -> list[dict[str, Any]]:
+def normalize_skill(name: str | None) -> str:
+    text = str(name or "").strip().lstrip("/").lower()
+    return text.rsplit(":", 1)[-1] if ":" in text else text
+
+
+def normalize_applies_to(applies_to: Any) -> dict[str, list[str]]:
+    """Mirror of tars_vault.tools.extension_common.normalize_applies_to (map only)."""
+    out: dict[str, list[str]] = {}
+    if isinstance(applies_to, list):
+        return {normalize_skill(s): [] for s in applies_to if s not in (None, "")}
+    if not isinstance(applies_to, dict):
+        return out
+    keys = set(applies_to)
+    if keys and keys <= {"skills", "modes"} and isinstance(applies_to.get("skills", []), list):
+        return {normalize_skill(s): [] for s in applies_to.get("skills") or [] if s not in (None, "")}
+    for skill, modes in applies_to.items():
+        if isinstance(modes, dict) or modes in (None, "", "all", "*"):
+            out[normalize_skill(skill)] = []
+        else:
+            out[normalize_skill(skill)] = [m.lower() for m in _list(modes) if m not in ("all", "*")]
+    return out
+
+
+def _provided_tools(manifest: dict[str, Any]) -> list[str]:
+    provides = manifest.get("provides")
+    out: list[str] = []
+    if isinstance(provides, dict):
+        for spec in provides.values():
+            if isinstance(spec, dict):
+                out.extend(_list(spec.get("tools")))
+    return out
+
+
+def _provided_capabilities(manifest: dict[str, Any]) -> list[str]:
+    caps = [c.lower() for c in _list(manifest.get("capabilities"))]
+    provides = manifest.get("provides")
+    if isinstance(provides, dict):
+        caps.extend(str(c).lower() for c in provides)
+    return sorted(set(caps))
+
+
+def extension_rows(vault: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (enabled, invalid) extension summaries for the session digest.
+
+    Validation here is a light structural check; the helper's validate_extension
+    is authoritative. Invalid rows carry ``errors``.
+    """
     registry = read_yaml_subset(Path(vault) / "_system" / "extensions.yaml")
     entries = registry.get("extensions") if isinstance(registry.get("extensions"), dict) else {}
-    policies: list[dict[str, Any]] = []
+    enabled: list[dict[str, Any]] = []
+    invalid: list[dict[str, Any]] = []
     for extension_id, entry in sorted(entries.items()):
         if not isinstance(entry, dict) or not entry.get("enabled", False):
             continue
+        errors: list[str] = []
         rel = str(entry.get("path") or "")
+        manifest: dict[str, Any] = {}
         if not rel or Path(rel).is_absolute() or not rel.replace("\\", "/").startswith("extensions/"):
-            continue
-        ext_dir = (Path(vault) / rel).resolve()
-        try:
-            ext_dir.relative_to((Path(vault) / "extensions").resolve())
-        except ValueError:
-            continue
-        manifest = read_yaml_subset(ext_dir / "extension.yaml")
+            errors.append("registry path must be under extensions/")
+        else:
+            ext_dir = (Path(vault) / rel).resolve()
+            try:
+                ext_dir.relative_to((Path(vault) / "extensions").resolve())
+            except ValueError:
+                errors.append("registry path escapes extensions/")
+            if not (ext_dir / "extension.yaml").is_file():
+                errors.append("missing extension.yaml")
+            else:
+                manifest = read_yaml_subset(ext_dir / "extension.yaml")
+                entry_points = manifest.get("entrypoints") if isinstance(manifest.get("entrypoints"), dict) else {}
+                instructions = entry_points.get("instructions") or manifest.get("instructions")
+                if not instructions:
+                    errors.append("entrypoints.instructions is required")
+                elif not (ext_dir / str(instructions)).is_file():
+                    errors.append("instructions file is missing")
+                activation = str(manifest.get("activation") or "matched")
+                if activation not in {"always", "matched"}:
+                    errors.append("activation must be always or matched")
+                if not normalize_applies_to(manifest.get("applies_to")):
+                    errors.append("applies_to is missing or empty")
+        row = {
+            "id": str(extension_id),
+            "path": rel,
+            "manifest": manifest,
+            "capabilities": _provided_capabilities(manifest),
+            "activation": str(manifest.get("activation") or "matched"),
+            "summary": str(manifest.get("summary") or ""),
+            "applies_to": normalize_applies_to(manifest.get("applies_to")),
+        }
+        if errors:
+            row["errors"] = errors
+            invalid.append(row)
+        else:
+            enabled.append(row)
+    return enabled, invalid
+
+
+def enabled_extension_policies(vault: Path) -> list[dict[str, Any]]:
+    """Enforcement policies. Uses owns.provider_tools and provides.tools only;
+    provider.detection is scoring data and never gates a call."""
+    policies: list[dict[str, Any]] = []
+    enabled, _invalid = extension_rows(vault)
+    for row in enabled:
+        manifest = row["manifest"]
         owns = manifest.get("owns") if isinstance(manifest.get("owns"), dict) else {}
-        provider = manifest.get("provider") if isinstance(manifest.get("provider"), dict) else {}
-        detection = provider.get("detection") if isinstance(provider.get("detection"), dict) else {}
-        applies_to = manifest.get("applies_to") if isinstance(manifest.get("applies_to"), dict) else {}
-        provider_tools = _list(owns.get("provider_tools"))
-        provider_tools.extend(_list(detection.get("tool_name_patterns")))
-        if not provider_tools:
-            continue
+        entrypoints = manifest.get("entrypoints") if isinstance(manifest.get("entrypoints"), dict) else {}
         policies.append(
             {
-                "extension_id": str(extension_id),
-                "name": str(manifest.get("name") or extension_id),
-                "provider_tools": provider_tools,
+                "extension_id": row["id"],
+                "name": str(manifest.get("name") or row["id"]),
+                "provider_tools": _list(owns.get("provider_tools")) + _provided_tools(manifest),
+                "workspace_paths": _list(owns.get("workspace_paths")),
+                "tags": _list(owns.get("tags")),
                 "enforcement": str(owns.get("enforcement") or "advisory"),
-                "applies_to_skills": _list(applies_to.get("skills")),
-                "tool_contract": (manifest.get("entrypoints") or {}).get("tool_contract", "")
-                if isinstance(manifest.get("entrypoints"), dict)
-                else "",
+                "instructions": str(entrypoints.get("instructions") or manifest.get("instructions") or ""),
+                "tool_contract": str(entrypoints.get("tool_contract") or ""),
             }
         )
     return policies
 
 
+def tool_suffix(tool_name: str) -> str:
+    text = str(tool_name or "").strip()
+    if text.startswith("mcp__") and text.count("__") >= 2:
+        return text.split("__", 2)[2]
+    return text
+
+
 def provider_tool_matches(pattern: str, tool_name: str) -> bool:
-    if fnmatch(tool_name, pattern):
-        return True
-    try:
-        return bool(re.search(pattern, tool_name, re.IGNORECASE))
-    except re.error:
-        return pattern.lower() in tool_name.lower()
+    """Mirror of tars_vault.tools.extension_common.tool_pattern_matches."""
+    pat = str(pattern or "").strip()
+    if not pat:
+        return False
+    norm = lambda v: v.lower().replace("-", "_")  # noqa: E731
+    candidates = {norm(tool_name), norm(tool_suffix(tool_name))}
+    p = norm(pat)
+    for cand in candidates:
+        if cand == p or fnmatch(cand, p):
+            return True
+        if "__" in p and p.startswith("*") and fnmatch(cand, p.split("__")[-1]):
+            return True
+    if any(ch in pat for ch in "^$()[]|+\\."):
+        try:
+            return any(re.fullmatch(p.strip("^$"), cand, re.IGNORECASE) for cand in candidates)
+        except re.error:
+            return False
+    return False
+
+
+def ambiguous_tool_patterns(vault: Path, patterns: list[str]) -> list[str]:
+    """Patterns that match tools on more than one server in the tools registry.
+
+    Such patterns cannot identify a provider, so the guard does not enforce them
+    (it would gate an unrelated connector). They are reported in the digest.
+    """
+    registry = read_yaml_subset(Path(vault) / "_system" / "tools-registry.yaml")
+    servers = registry.get("mcp_servers") if isinstance(registry.get("mcp_servers"), dict) else {}
+    out = []
+    for pattern in patterns:
+        hits = {
+            str(name)
+            for name, meta in servers.items()
+            if isinstance(meta, dict)
+            for tool in _list(meta.get("tools"))
+            if provider_tool_matches(pattern, tool)
+        }
+        if len(hits) > 1:
+            out.append(pattern)
+    return out
 
 
 def normalized_tool_name(tool_name: str) -> str:
@@ -527,3 +842,76 @@ def is_tars_vault_tool(tool_name: str) -> bool:
 
 def is_tars_vault_action(tool_name: str, action: str) -> bool:
     return is_tars_vault_tool(tool_name) and tool_action(tool_name) == normalized_tool_name(action)
+
+
+# ---------------------------------------------------------------------------
+# Session markers (inbox/sessions/<session_id>.json). One per session on this
+# machine, written into the workspace the install pointer names, so the sweep
+# can digest sessions TARS did not capture live. Holds only the session id, the
+# transcript pointer, the working directory, times and the live-capture flag.
+# ---------------------------------------------------------------------------
+
+def excluded_projects(vault: Path) -> list[str]:
+    try:
+        data = read_yaml_subset(Path(vault) / "_system" / "settings.yaml")
+    except Exception:
+        return []
+    sessions = data.get("sessions") if isinstance(data.get("sessions"), dict) else {}
+    return _list(sessions.get("excluded_projects") or data.get("sessions.excluded_projects"))
+
+
+def _is_excluded(cwd: str, excluded: list[str]) -> bool:
+    if not cwd:
+        return False
+    here = Path(cwd).expanduser()
+    for item in excluded:
+        base = Path(str(item)).expanduser()
+        if here == base or base in here.parents:
+            return True
+    return False
+
+
+def session_marker(vault: Path, event: dict[str, Any], **updates: Any) -> Path | None:
+    """Create or update this session's marker. Never raises."""
+    try:
+        import re
+        import tempfile
+        from datetime import datetime
+        session_id = str(event.get("session_id") or "")
+        if not session_id:
+            return None
+        cwd = str(event.get("cwd") or os.getcwd())
+        if _is_excluded(cwd, excluded_projects(vault)):
+            return None
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", session_id)[:80]
+        folder = Path(vault) / "inbox" / "sessions"
+        path = folder / f"{safe}.json"
+        data: dict[str, Any] = {}
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding="utf-8"))
+                data = loaded if isinstance(loaded, dict) else {}
+            except (OSError, ValueError):
+                data = {}
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        data.setdefault("session_id", session_id)
+        data.setdefault("started_at", now)
+        data.setdefault("captured_live", False)
+        data.setdefault("read_at", None)
+        if event.get("transcript_path"):
+            data["transcript_path"] = str(event.get("transcript_path"))
+        data.setdefault("transcript_path", "")
+        data.setdefault("cwd", cwd)
+        for key, value in updates.items():
+            if key == "captured_live":
+                data[key] = bool(data.get(key)) or bool(value)
+            else:
+                data[key] = value
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=str(folder))
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2, sort_keys=True)
+        os.replace(tmp, path)
+        return path
+    except Exception:
+        return None

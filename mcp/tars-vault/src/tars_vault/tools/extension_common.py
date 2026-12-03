@@ -300,8 +300,8 @@ def validate_manifest(vault: Path, ext_dir: Path) -> tuple[dict[str, Any], list[
     if not isinstance(manifest.get("capabilities"), list):
         errors.append("capabilities must be a list")
     applies_to = manifest.get("applies_to")
-    if not isinstance(applies_to, dict):
-        errors.append("applies_to must be a mapping")
+    if not isinstance(applies_to, (dict, list)) or not applies_to:
+        errors.append("applies_to must be a list of skills or a map of skill to modes")
     entrypoints = manifest.get("entrypoints")
     instructions = entrypoints.get("instructions") if isinstance(entrypoints, dict) else None
     if not instructions:
@@ -318,6 +318,41 @@ def validate_manifest(vault: Path, ext_dir: Path) -> tuple[dict[str, Any], list[
     for key in ("may_write_workspace", "may_mutate_external_provider"):
         if isinstance(safety, dict) and safety.get(key) is True:
             warnings.append(f"{key}=true requires parent skill approval at runtime")
+    if isinstance(applies_to, (dict, list)):
+        _skill_map, form = normalize_applies_to(applies_to)
+        if form == "legacy":
+            warnings.append(
+                "applies_to uses the legacy skills/modes form; modes are used for ranking only. "
+                "Prefer a map of skill to modes."
+            )
+        elif form == "invalid":
+            errors.append("applies_to must be a list of skills or a map of skill to modes")
+    activation = str(manifest.get("activation") or "matched")
+    if activation not in ACTIVATIONS:
+        errors.append("activation must be always or matched")
+    summary = manifest.get("summary")
+    if summary is not None and not isinstance(summary, str):
+        errors.append("summary must be text")
+    elif isinstance(summary, str) and len(summary) > SUMMARY_MAX:
+        errors.append(f"summary exceeds {SUMMARY_MAX} characters")
+    if activation == "always" and not (isinstance(summary, str) and summary.strip()):
+        errors.append("activation: always requires a summary")
+    provides = manifest.get("provides")
+    if provides is not None:
+        if not isinstance(provides, dict):
+            errors.append("provides must be a map of capability to {tools: [patterns]}")
+        else:
+            for cap, spec in provides.items():
+                if not isinstance(spec, dict) or not isinstance(spec.get("tools", []), list):
+                    errors.append(f"provides.{cap} must be a mapping with a tools list")
+                    continue
+                for flag in ("supports_proposed", "supports_heartbeat"):
+                    if flag in spec and not isinstance(spec.get(flag), bool):
+                        errors.append(f"provides.{cap}.{flag} must be true or false")
+                if str(cap).lower() == "messages":
+                    scope = spec.get("scope")
+                    if not isinstance(scope, (list, str)) or not _list(scope):
+                        errors.append("provides.messages.scope must list the conversations the sweep may read")
     owns = manifest.get("owns")
     if owns is not None:
         if not isinstance(owns, dict):
@@ -326,10 +361,130 @@ def validate_manifest(vault: Path, ext_dir: Path) -> tuple[dict[str, Any], list[
             enforcement = str(owns.get("enforcement") or "advisory")
             if enforcement not in {"advisory", "required", "fail_closed"}:
                 errors.append("owns.enforcement must be advisory, required, or fail_closed")
-            for key in ("capabilities", "workspace_paths", "tags", "provider_tools"):
+            for key in ("capabilities", "workspace_paths", "provider_tools"):
                 if key in owns and not isinstance(owns.get(key), list):
                     errors.append(f"owns.{key} must be a list")
+            if "tags" in owns and not isinstance(owns.get("tags"), (list, str)):
+                errors.append("owns.tags must be a string or a list")
+            for key in owns:
+                if key not in OWNS_KEYS:
+                    hint = " (did you mean tags?)" if key == "tag" else ""
+                    warnings.append(f"unknown key owns.{key} is ignored{hint}")
     return manifest, errors, warnings
+
+
+ACTIVATIONS = {"always", "matched"}
+SUMMARY_MAX = 400
+OWNS_KEYS = {"capability", "capabilities", "workspace_paths", "tags", "provider_tools", "enforcement"}
+
+
+def normalize_skill(name: str | None) -> str:
+    """Lower-case a skill name and strip a plugin namespace or slash prefix."""
+    text = str(name or "").strip().lstrip("/").lower()
+    if ":" in text:
+        text = text.rsplit(":", 1)[-1]
+    return text
+
+
+def normalize_applies_to(applies_to: Any) -> tuple[dict[str, list[str]], str]:
+    """Return ({skill: [modes]}, form). An empty mode list means all modes.
+
+    Forms: ``list`` (skills, all modes), ``legacy`` ({skills: [...], modes: [...]};
+    modes rank but never exclude), ``map`` ({skill: [modes] | null}), ``invalid``.
+    """
+    out: dict[str, list[str]] = {}
+    if isinstance(applies_to, list):
+        for skill in applies_to:
+            if skill not in (None, ""):
+                out[normalize_skill(str(skill))] = []
+        return out, "list"
+    if not isinstance(applies_to, dict):
+        return {}, "invalid"
+    keys = set(applies_to)
+    if keys and keys <= {"skills", "modes"} and isinstance(applies_to.get("skills", []), list):
+        for skill in applies_to.get("skills") or []:
+            if skill not in (None, ""):
+                out[normalize_skill(str(skill))] = []
+        out["__legacy_modes__"] = [str(m).lower() for m in _list(applies_to.get("modes"))]
+        return out, "legacy"
+    for skill, modes in applies_to.items():
+        if modes in (None, "", "all", "*") or modes == {}:
+            mode_list: list[str] = []
+        elif isinstance(modes, (list, str)):
+            mode_list = [m.lower() for m in _list(modes) if m not in ("all", "*")]
+        else:
+            return {}, "invalid"
+        out[normalize_skill(str(skill))] = mode_list
+    return out, "map"
+
+
+def provided_capabilities(manifest: dict[str, Any]) -> list[str]:
+    caps = [str(c).lower() for c in _list(manifest.get("capabilities"))]
+    provides = manifest.get("provides")
+    if isinstance(provides, dict):
+        caps.extend(str(c).lower() for c in provides)
+    return sorted(set(caps))
+
+
+def provider_flags(manifest: dict[str, Any], capability: str) -> dict[str, Any]:
+    """Declared provider features for one capability (supports_proposed, scope...)."""
+    provides = manifest.get("provides")
+    if not isinstance(provides, dict):
+        return {}
+    for cap, spec in provides.items():
+        if str(cap).lower() == capability.lower() and isinstance(spec, dict):
+            flags = {k: bool(spec[k]) for k in ("supports_proposed", "supports_heartbeat") if k in spec}
+            if "scope" in spec:
+                flags["scope"] = _list(spec.get("scope"))
+            return flags
+    return {}
+
+
+def provided_tool_patterns(manifest: dict[str, Any], capability: str | None = None) -> list[str]:
+    provides = manifest.get("provides")
+    if not isinstance(provides, dict):
+        return []
+    patterns: list[str] = []
+    for cap, spec in provides.items():
+        if capability and str(cap).lower() != capability.lower():
+            continue
+        if isinstance(spec, dict):
+            patterns.extend(_list(spec.get("tools")))
+    return patterns
+
+
+def tool_suffix(tool_name: str) -> str:
+    """Return the tool part of ``mcp__<server>__<tool>`` (server prefixes may be opaque)."""
+    text = str(tool_name or "").strip()
+    if text.startswith("mcp__") and text.count("__") >= 2:
+        return text.split("__", 2)[2]
+    return text
+
+
+def tool_pattern_matches(pattern: str, tool_name: str) -> bool:
+    """Match a declared tool pattern against a full or suffix tool name.
+
+    Patterns may be globs (``*__search_records``), bare suffixes (``search_records``)
+    or regular expressions. Hyphens and underscores are treated alike.
+    """
+    pat = str(pattern or "").strip()
+    if not pat:
+        return False
+    name = str(tool_name or "").strip()
+    norm = lambda s: s.lower().replace("-", "_")  # noqa: E731
+    candidates = {norm(name), norm(tool_suffix(name))}
+    p = norm(pat)
+    for cand in candidates:
+        if cand == p or fnmatch(cand, p):
+            return True
+        if "__" in p and fnmatch(cand, p.split("__")[-1]) and p.startswith("*"):
+            return True
+    if any(ch in pat for ch in "^$()[]|+\\."):
+        try:
+            return any(re.fullmatch(p.strip("^$"), cand, re.IGNORECASE) for cand in candidates)
+        except re.error:
+            return False
+    return False
 
 
 def _safe_entrypoint(ext_dir: Path, relpath: str) -> Path | None:
@@ -433,29 +588,40 @@ def install_from_source(vault: Path, source: Path, enable: bool, source_label: s
 
 
 def match_extension(manifest: dict[str, Any], *, skill: str | None, mode: str | None, capability: str | None, provider: str | None, tool_names: list[str]) -> tuple[bool, int, list[str]]:
+    """Decide whether an extension applies. Modes rank; they never exclude.
+
+    ``activation: always`` extensions match every skill. A skill not listed in
+    ``applies_to`` excludes a matched extension. Capability and provider filters
+    exclude on mismatch. Detection patterns only add score.
+    """
     reasons: list[str] = []
     score = 0
+    always = str(manifest.get("activation") or "matched") == "always"
     if capability:
-        capabilities = [str(c) for c in manifest.get("capabilities", []) if c]
-        if capability not in capabilities:
+        if capability.lower() not in provided_capabilities(manifest):
             return False, 0, []
         score += 40
-        reasons.append(f"capability:{capability}")
-    applies_to = manifest.get("applies_to") if isinstance(manifest.get("applies_to"), dict) else {}
-    if skill:
-        skills = [str(s) for s in applies_to.get("skills", [])] if isinstance(applies_to.get("skills"), list) else []
-        if skills and skill not in skills:
-            return False, 0, []
-        if skills:
+        reasons.append(f"capability:{capability.lower()}")
+    skill_map, form = normalize_applies_to(manifest.get("applies_to"))
+    legacy_modes = skill_map.pop("__legacy_modes__", []) if form == "legacy" else []
+    skill_n = normalize_skill(skill) if skill else ""
+    if skill_n:
+        if skill_n in skill_map:
             score += 20
-            reasons.append(f"skill:{skill}")
-    if mode:
-        modes = [str(m) for m in applies_to.get("modes", [])] if isinstance(applies_to.get("modes"), list) else []
-        if modes and mode not in modes:
+            reasons.append(f"skill:{skill_n}")
+            modes = skill_map.get(skill_n) or legacy_modes
+            mode_n = str(mode or "").strip().lower()
+            if mode_n and modes and mode_n in modes:
+                score += 10
+                reasons.append(f"mode:{mode_n}")
+            elif mode_n and modes:
+                reasons.append("mode:fallback-to-skill")
+        elif always:
+            reasons.append("activation:always")
+        elif skill_map:
             return False, 0, []
-        if modes:
-            score += 10
-            reasons.append(f"mode:{mode}")
+    elif always:
+        reasons.append("activation:always")
     provider_meta = manifest.get("provider") if isinstance(manifest.get("provider"), dict) else {}
     if provider:
         declared = str(provider_meta.get("name") or "")
@@ -463,12 +629,11 @@ def match_extension(manifest: dict[str, Any], *, skill: str | None, mode: str | 
             return False, 0, []
         if declared:
             score += 20
-            reasons.append(f"provider:{provider}")
+            reasons.append(f"provider:{provider.lower()}")
     detection = provider_meta.get("detection") if isinstance(provider_meta.get("detection"), dict) else {}
-    patterns = detection.get("tool_name_patterns") if isinstance(detection, dict) else []
+    patterns = _list(detection.get("tool_name_patterns")) + provided_tool_patterns(manifest, capability)
     if patterns and tool_names:
-        haystack = "\n".join(tool_names)
-        matched = [str(p) for p in patterns if re.search(str(p), haystack, re.IGNORECASE)]
+        matched = [p for p in patterns if any(tool_pattern_matches(p, t) or str(p).lower() in tool_suffix(t).lower() for t in tool_names)]
         if matched:
             score += min(10, len(matched) * 3)
             reasons.append("tool-pattern")
@@ -514,6 +679,55 @@ def enabled_extension_manifests(vault: Path) -> list[dict[str, Any]]:
     return out
 
 
+def extension_inventory(vault: Path) -> dict[str, list[dict[str, Any]]]:
+    """Return {enabled: [...], invalid: [...], disabled: [...]} for the registry.
+
+    Invalid extensions are reported with their errors instead of being dropped.
+    Unregistered manifests found under extensions/ are reported as invalid.
+    """
+    enabled: list[dict[str, Any]] = []
+    invalid: list[dict[str, Any]] = []
+    disabled: list[dict[str, Any]] = []
+    registered = set()
+    for extension_id, entry in sorted(registry_entries(vault).items()):
+        registered.add(str(extension_id))
+        if not isinstance(entry, dict):
+            invalid.append({"id": str(extension_id), "path": "", "errors": ["registry entry must be a mapping"]})
+            continue
+        rel = str(entry.get("path") or "")
+        target, path_error = safe_workspace_relative_path(vault, rel) if rel else (None, "registry entry has no path")
+        if path_error or target is None:
+            invalid.append({"id": str(extension_id), "path": rel, "errors": [path_error or "bad path"]})
+            continue
+        manifest, errors, warnings = validate_manifest(vault, target)
+        row = {
+            "id": str(extension_id),
+            "path": rel,
+            "name": manifest.get("name") or str(extension_id),
+            "capabilities": provided_capabilities(manifest),
+            "activation": str(manifest.get("activation") or "matched"),
+            "summary": manifest.get("summary") or "",
+            "applies_to": {k: v for k, v in normalize_applies_to(manifest.get("applies_to"))[0].items() if k != "__legacy_modes__"},
+            "enforcement": str((manifest.get("owns") or {}).get("enforcement") or "advisory") if isinstance(manifest.get("owns"), dict) else "advisory",
+            "warnings": warnings,
+        }
+        if errors:
+            row["errors"] = errors
+            invalid.append(row)
+        elif entry.get("enabled", False):
+            enabled.append(row)
+        else:
+            disabled.append(row)
+    for extension_id, ext_dir in scan_extension_dirs(vault).items():
+        if extension_id not in registered:
+            invalid.append({
+                "id": extension_id,
+                "path": ext_dir.relative_to(vault.resolve()).as_posix() if ext_dir.is_relative_to(vault.resolve()) else "",
+                "errors": ["extension folder is not registered in _system/extensions.yaml; install it with install_extension"],
+            })
+    return {"enabled": enabled, "invalid": invalid, "disabled": disabled}
+
+
 def ownership_policies(vault: Path) -> list[dict[str, Any]]:
     """Return normalized ownership declarations for enabled extensions."""
     policies: list[dict[str, Any]] = []
@@ -530,7 +744,7 @@ def ownership_policies(vault: Path) -> list[dict[str, Any]]:
                 "capabilities": _owned_capabilities(manifest, owns),
                 "workspace_paths": _list(owns.get("workspace_paths")),
                 "tags": _list(owns.get("tags")),
-                "provider_tools": _list(owns.get("provider_tools")),
+                "provider_tools": _list(owns.get("provider_tools")) + provided_tool_patterns(manifest),
                 "enforcement": enforcement,
                 "entrypoints": manifest.get("entrypoints") if isinstance(manifest.get("entrypoints"), dict) else {},
                 "applies_to": manifest.get("applies_to") if isinstance(manifest.get("applies_to"), dict) else {},

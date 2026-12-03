@@ -1,0 +1,29 @@
+# Host differences
+
+TARS runs in any Claude host that loads plugins (skills, commands, hooks and a
+local MCP server). Skills never test which host they are in; they ask for a
+capability and branch on `resolution` (`resolved`, `unresolved`, `ambiguous`).
+This is the one place host differences are written down. If a skill needs a
+host fact, it belongs here, stated by capability.
+
+| Capability | What TARS needs | When the host does not provide it |
+|---|---|---|
+| Plugin root | `${CLAUDE_PLUGIN_ROOT}` in command wrappers, hook commands and the helper's MCP config | The helper resolves paths from its own file location; commands cannot load their skill card, so natural-language routing is used instead |
+| Lifecycle hooks | SessionStart, PreToolUse, PostToolUse, PreCompact, SessionEnd, InstructionsLoaded (`hooks/hooks.json`) | No session digest or markers: extensions are still loaded by the pre-flight in every skill card, and sessions are not digested by the sweep |
+| Local MCP server | A stdio server running `python3 -m tars_vault` | No workspace writes at all; `/doctor` explains the helper is missing |
+| Connector tools | Tools from connected providers, possibly with opaque server prefixes | `refresh_integrations(session_tools=[...])` records what the session can see; capability resolution matches on the tool suffix |
+| `scheduler` | A provider that registers a prompt on a cron schedule (an extension declaring `provides.scheduler`, or a scheduler connector) | `scheduled_jobs` still generates every job's prompt; the owner runs them by hand, and SessionStart says once that nothing is scheduled |
+| Subagents | Parallel bounded tasks for research fan-out and meeting sub-steps | Work runs sequentially in the main agent with the same budgets |
+| Host memory | A setting that turns off the host's own auto-memory in a folder (`autoMemoryEnabled: false` in the workspace's `.claude/settings.json`) | `memory.host_auto_memory` has no effect; the core skill still routes "remember this" to TARS memory |
+| Install pointer | A user-level file (`~/.tars/install.json`) readable by hooks and the helper | Hooks and scheduled runs fall back to `TARS_VAULT_PATH` and the working directory |
+
+## Model choice
+
+Skills describe the need, never a model name: setup and normal workflows need a
+model that follows multi-step tool protocols reliably; bounded subagent reads
+and single-turn extraction passes are fine on a fast model.
+
+## Installing
+
+Marketplace installation, local `--plugin-dir` loading and packaging are in
+[BUILD.md](BUILD.md) and [GETTING-STARTED.md](GETTING-STARTED.md).

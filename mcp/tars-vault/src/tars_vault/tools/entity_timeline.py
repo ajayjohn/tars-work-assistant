@@ -1,10 +1,16 @@
-"""entity_timeline — Dated mentions and facts for one entity or topic."""
+"""entity_timeline — What changed and when for one entity or topic, from records.
+
+Living notes hold only the current truth; history lives in records. By default
+the timeline lists records (journal, decisions, meetings, transcripts,
+artifacts), newest first, each with ``as_of`` and ``superseded``. Pass
+``records_only=false`` to include living notes.
+"""
 from __future__ import annotations
 
 import re
 from typing import Any
 
-from .. import _common
+from .. import _common, knowledge
 from ..activity_ledger import iter_markdown, note_date
 
 
@@ -37,6 +43,7 @@ def entity_timeline(**kwargs: Any) -> dict:
         limit = 25
 
     vault_p = _common.resolve_vault_path(vault)
+    records_only = kwargs.get("records_only", True) is not False
     needle = query.lower()
     entries: list[dict[str, Any]] = []
 
@@ -65,6 +72,10 @@ def entity_timeline(**kwargs: Any) -> dict:
         wikilink_hit = f"[[{needle}" in body.lower() or f"[[{needle}" in text.lower()
         if needle not in searchable and not wikilink_hit:
             continue
+        rel_md = str(md.relative_to(vault_p)).replace("\\", "/")
+        nature = knowledge.nature(rel_md, fm)
+        if records_only and nature == knowledge.LIVING:
+            continue
         dt = note_date(md, fm)
         entries.append(
             {
@@ -73,6 +84,8 @@ def entity_timeline(**kwargs: Any) -> dict:
                 "date": dt.isoformat() if dt else None,
                 "tags": tags,
                 "snippet": _snippet(body or text, query),
+                "nature": nature,
+                "superseded": knowledge.is_superseded(fm),
             }
         )
 

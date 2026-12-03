@@ -1,4 +1,9 @@
-"""resolve_extension — Match enabled workspace extensions for a core workflow."""
+"""resolve_extension — Match enabled workspace extensions for a core workflow.
+
+Returns every matching extension, ordered by score, in ``matches`` and the ids
+to load in ``load``. Skills must load every id in ``load`` before provider
+calls. Invalid extensions are reported in ``invalid`` instead of being dropped.
+"""
 from __future__ import annotations
 
 from typing import Any
@@ -22,17 +27,21 @@ def resolve_extension(**kwargs: Any) -> dict:
     tool_names = [str(t) for t in tool_names]
 
     matches: list[dict[str, Any]] = []
+    invalid: list[dict[str, Any]] = []
     for extension_id, entry in sorted(ext.registry_entries(vault_p).items()):
         if not isinstance(entry, dict) or not entry.get("enabled", False):
             continue
         path = entry.get("path")
         if not path:
+            invalid.append({"id": extension_id, "errors": ["registry entry has no path"]})
             continue
         target, path_error = ext.safe_workspace_relative_path(vault_p, str(path))
         if path_error or target is None:
+            invalid.append({"id": extension_id, "path": str(path), "errors": [path_error or "bad path"]})
             continue
         manifest, errors, warnings = ext.validate_manifest(vault_p, target)
         if errors:
+            invalid.append({"id": extension_id, "path": str(path), "errors": errors})
             continue
         matched, score, reasons = ext.match_extension(
             manifest,
@@ -45,6 +54,7 @@ def resolve_extension(**kwargs: Any) -> dict:
         if not matched:
             continue
         entrypoints = manifest.get("entrypoints") if isinstance(manifest.get("entrypoints"), dict) else {}
+        owns = manifest.get("owns") if isinstance(manifest.get("owns"), dict) else {}
         matches.append(
             {
                 "id": extension_id,
@@ -54,16 +64,22 @@ def resolve_extension(**kwargs: Any) -> dict:
                 "path": target.relative_to(vault_p).as_posix(),
                 "type": manifest.get("type"),
                 "version": manifest.get("version"),
-                "capabilities": manifest.get("capabilities", []),
+                "activation": str(manifest.get("activation") or "matched"),
+                "summary": manifest.get("summary") or "",
+                "capabilities": ext.provided_capabilities(manifest),
+                "enforcement": str(owns.get("enforcement") or "advisory"),
                 "entrypoints": entrypoints,
                 "warnings": warnings,
             }
         )
 
     matches.sort(key=lambda item: (-int(item["score"]), str(item["id"])))
+    top_tied = len(matches) > 1 and matches[0]["score"] == matches[1]["score"]
     return _common.ok(
         matches=matches,
-        selected=matches[0] if len(matches) == 1 else None,
-        ambiguous=len(matches) > 1 and matches[0]["score"] == matches[1]["score"],
+        load=[m["id"] for m in matches],
+        selected=matches[0] if matches else None,
+        ambiguous=top_tied,
+        invalid=invalid,
+        skill=ext.normalize_skill(skill) if skill else "",
     )
-

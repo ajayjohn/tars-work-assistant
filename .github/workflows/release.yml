@@ -32,7 +32,10 @@ jobs:
         run: |
           tests/run-all.sh --full
           tests/validate-workspace.sh
-          python3 scripts/validate-schema.py .
+          WS="$RUNNER_TEMP/ci-workspace"
+          TARS_INSTALL_POINTER="$RUNNER_TEMP/install.json" PYTHONPATH=mcp/tars-vault/src python3 -c "import sys; from tars_vault.tools.scaffold_workspace import scaffold_workspace; r = scaffold_workspace(vault=sys.argv[1], user_name='CI'); print(r['status']); sys.exit(r['status'] != 'ok')" "$WS"
+          python3 scripts/validate-schema.py "$WS"
+          python3 scripts/scan-secrets.py "$WS"
 
       - name: Run regression suite (9 scenarios + adversarial + perf + qa-reverify)
         run: |
@@ -102,18 +105,11 @@ jobs:
 
           # Generate skill inventory from plugin.json + frontmatter
           python3 -c "
-          import json, os, re
+          import glob, os, re
 
-          root = '.'
-          with open('.claude-plugin/plugin.json') as f:
-              manifest = json.load(f)
-
-          # Build skill table
+          # Inventory comes from disk: plugin.json does not list skills or commands.
           skills = []
-          for skill_path in manifest.get('skills', []):
-              full = os.path.join(root, skill_path)
-              if not os.path.isfile(full):
-                  continue
+          for full in sorted(glob.glob('skills/*/SKILL.md')):
               with open(full) as sf:
                   content = sf.read()
               fm = re.match(r'^---\s*\n(.*?)\n---', content, re.DOTALL)
@@ -132,10 +128,8 @@ jobs:
 
           # Build command table
           commands = []
-          for cmd_path in manifest.get('commands', []):
-              full = os.path.join(root, cmd_path)
-              if not os.path.isfile(full):
-                  continue
+          for full in sorted(glob.glob('commands/*.md')):
+              cmd_path = full
               with open(full) as cf:
                   content = cf.read()
               fm = re.match(r'^---\s*\n(.*?)\n---', content, re.DOTALL)
