@@ -224,6 +224,28 @@ def lookup(vault: Path, alias: str, kind_hint: str | None = None) -> list[AliasE
     return matches
 
 
+def note_alias_lookup(vault: Path, alias: str) -> list[AliasEntry]:
+    """Match ``aliases`` declared in note frontmatter under ``memory/``.
+
+    ``rename_note`` keeps a subject's old title there, and owners add name
+    variants there, so these resolve without a registry entry.
+    """
+    from . import knowledge  # local import: knowledge imports heavier modules
+
+    needle = normalize_text(alias).lower()
+    root = vault / "memory"
+    if not needle or not root.is_dir():
+        return []
+    out: list[AliasEntry] = []
+    for path in sorted(root.rglob("*.md")):
+        fm, _ = knowledge.read_fm(path)
+        raw = fm.get("aliases") or []
+        values = [raw] if isinstance(raw, str) else list(raw) if isinstance(raw, list) else []
+        if needle in {normalize_text(str(v)).lower() for v in values}:
+            out.append(AliasEntry(alias=needle, canonical=path.stem))
+    return out
+
+
 def all_canonicals(vault: Path) -> set[str]:
     """Set of canonical basenames declared in the registry."""
     return {e.canonical for e in load_entries(vault)}

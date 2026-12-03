@@ -176,7 +176,7 @@ def count_tagged_notes(vault_path, tag, subdir=None):
 
     Scans the whole vault when ``subdir`` is None; otherwise confined to that
     subdirectory. Used to rebuild hydration counters in `_system/maturity.yaml`
-    so the "Level 1" briefing artifact goes away (§5.2).
+    so the "Level 1" briefing artifact goes away.
     """
     vault = Path(vault_path)
     root = vault / subdir if subdir else vault

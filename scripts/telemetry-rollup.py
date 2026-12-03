@@ -3,10 +3,9 @@
 
 Stdlib-only. Pure (no writes). Two callers consume the output:
 
-  - /briefing footer prints `--format text` on the configured weekly-rollup
-    weekday (default Monday).
-  - /maintain --weekly captures `--format json` and embeds the result in
-    inbox/pending/weekly-review-YYYY-MM-DD.md alongside other proposals.
+  - the Monday daily briefing prints `--format text` as its rollup section.
+  - /maintain weekly captures `--format json` and embeds the result in
+    journal/YYYY-MM/YYYY-MM-DD-weekly-review.md alongside other proposals.
 
 Aggregations:
   - per-skill event counts (skill_loaded, briefing_generated, meeting_processed,

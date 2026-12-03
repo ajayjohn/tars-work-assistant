@@ -20,8 +20,8 @@ TARS is built around a few core ideas:
 - Tasks and durable memory always go through review before persistence.
 - Cold-start friction is addressed by progressive `/welcome`, seven onboarding personas, and graceful degradation when integrations are missing.
 - Wikilink hygiene is centralized: every `[[…]]` flows through `format_wikilink`; smart-quote and Obsidian-illegal links are rejected at the write side; legacy broken links can be repaired in bulk.
-- Startup context is time-aware instead of scan-heavy: a tiny `_system/activity-ledger.yaml` capsule tracks last use, intake gaps, stale initiatives, overdue tasks, and active-set pressure.
-- Scheduled work is optional and registered through `/welcome --setup-schedules` when a scheduler is available. Claude does not run in the background by itself, so weekly staleness, drift, and rollup work is surfaced through scheduled jobs or manual `/maintain --weekly`.
+- Startup context is time-aware instead of scan-heavy: a tiny `_system/activity-ledger.yaml` capsule tracks last use, intake gaps, overdue tasks, and active-set pressure.
+- Scheduled work comes from the `schedule` setting and is registered through the `scheduler` capability ("set up my schedules"). Sweeps, briefing preparation and weekly maintenance run unattended; anything can also be run by hand.
 
 ## First run
 
@@ -45,13 +45,17 @@ Core user-facing capabilities:
 - Adaptive briefings for day-start, week planning, re-entry after time away, sparse intake, and drift
 - Meeting processing that links transcripts, journal notes, decisions, and follow-through — with nuance-capture pass
 - Inbox processing for bulk transcripts, PDFs, decks, docs, screenshots, exports, and raw notes
-- Task extraction with accountability testing, duplicate checks, age / escalation tracking
+- Task extraction with accountability testing and duplicate checks; proposals wait for your approval, and stale work surfaces only in a weekly "still relevant?" batch
 - Durable memory capture for people, initiatives, decisions, products, vendors, competitors, and organizational context
 - Hybrid fast lookup — FTS5 over memory, semantic over journal + transcripts + contexts, plus integrations
 - Workspace navigation helpers that build bounded context from Markdown: activity gaps, entity timelines, context bundles, and archive candidate review
-- Strategic analysis (five modes), communications drafting (RASCI + brand-aware), initiative planning
-- `/lint --actions` materialized review queue (subsets: wikilinks, patterns, curator) + `/maintain --weekly` scheduled pipeline
-- `/learn --review-patterns` for observed-preference learning (user model + workflow-alias proposals)
+- Thinking that starts from what your workspace knows: strategic analysis, a pressure test that proposes changes and applies none until you accept, a room of voices you steer (including labelled simulations of people from your notes), an interactive forge that can end "killed", and parallel review lenses
+- Ideation with stances, separate diverge and converge phases, and technique catalogs served a few at a time
+- Requirements documents: brief, requirements document, PR/FAQ, options paper with a re-weightable matrix, and a distillate from a session log
+- Focus-area planning, course correction with three options, and retrospectives; communications drafting (RASCI + brand-aware)
+- Thinking sessions keep an append-only log, so an interrupted session resumes where it stopped
+- `/lint --actions` materialized review queue (subsets: wikilinks, patterns, curator) + `/maintain weekly` scheduled pipeline
+- `/learn patterns` for observed-preference learning (user model + workflow-alias proposals)
 - `/create` office output orchestration via Anthropic's first-party skills
 
 ## Architecture at a glance
@@ -134,11 +138,14 @@ TARS is designed to preserve signal and avoid silent drift:
 Start here depending on what you need:
 - [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for setup and first workflows
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the current system model
+- [docs/KNOWLEDGE-MODEL.md](docs/KNOWLEDGE-MODEL.md) for living notes, records and which source wins
+- [docs/CAPTURE.md](docs/CAPTURE.md) for autonomy tiers, the sweep, proposals, focus areas and briefings
 - [docs/BUILD.md](docs/BUILD.md) for packaging and release mechanics
 - [CONTRIBUTING.md](CONTRIBUTING.md) for maintenance and change hygiene
 - [CHANGELOG.md](CHANGELOG.md) for release history
 - [docs/CATALOG.md](docs/CATALOG.md) for the product and adoption overview
-- [docs/MOBILE-USAGE.md](docs/MOBILE-USAGE.md) for Claude Remote Control on mobile
+- [docs/HOSTS.md](docs/HOSTS.md) for what TARS needs from the host, by capability
+- [docs/MOBILE-USAGE.md](docs/MOBILE-USAGE.md) for capturing on the go and reading prepared briefings
 
 ## License
 

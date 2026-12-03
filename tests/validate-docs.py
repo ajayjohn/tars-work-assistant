@@ -27,8 +27,6 @@ DOC_FILES = [
     "docs/GETTING-STARTED.md",
     "CHANGELOG.md",
     "docs/CATALOG.md",
-    "_system/schedule.md",
-    "_system/integrations.md",
 ]
 
 # Known placeholder/example skill names used in documentation templates
@@ -67,7 +65,6 @@ PROVIDER_TERMS = [
 
 # Files exempt from provider-agnostic check
 PROVIDER_EXEMPT_FILES = {
-    "_system/integrations.md",
     "docs/GETTING-STARTED.md",
     "CHANGELOG.md",
     "docs/CATALOG.md",
@@ -327,7 +324,7 @@ def check_provider_compliance(errors, warnings):
                 errors.append(
                     f"{relpath}:{lineno}: Hardcoded provider name "
                     f"'{match.group()}' — use provider-agnostic language "
-                    f"(provider names belong only in _system/integrations.md)"
+                    f"(provider names belong only in the provider catalog or a workspace's _system/integrations.md)"
                 )
 
     # Also check doc files (except exempt ones)

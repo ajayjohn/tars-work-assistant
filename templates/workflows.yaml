@@ -21,19 +21,19 @@
 #
 # Example:
 #   workflows:
-#     - id: post-council-stress-test
-#       name: "After /think B, run adversarial pre-mortem"
-#       trigger: "council session"
-#       description: "Following a Strategic Council pass, immediately run /think A on the same proposal."
+#     - id: post-room-pressure-test
+#       name: "After a room, run a pressure test"
+#       trigger: "room session"
+#       description: "After a room, run the pressure test (/think refine) on the same proposal."
 #       steps:
-#         - { skill: think, mode: B }
-#         - { skill: think, mode: A }
+#         - { skill: think, mode: room }
+#         - { skill: think, mode: refine }
 #       created: 2026-05-12
 #       last_used: null
 #       use_count: 0
 #       pinned: false
 #
 # Empty registry — populated by /lint --actions when the user approves
-# pattern proposals from /maintain --weekly.
+# pattern proposals from /maintain weekly.
 
 workflows: []

@@ -3,18 +3,35 @@ tags:
   - tars/org-context
 tars-summary: ""
 tars-staleness: durable
+tars-nature: living
+tars-last-confirmed: {{date}}
 tars-created: {{date}}
 tars-modified: {{date}}
 ---
 
-## Overview
+## Summary
 
 
-## Structure
+## Current state
 
 
-## Norms and culture
+## People and roles
 
 
-## Recent context
+## How it works
+
+
+## Decisions in force
+
+
+## Open questions
+
+
+## Related
+
+
+## Sources
+
+
+## Milestones
 

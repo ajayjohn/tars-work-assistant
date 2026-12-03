@@ -1,4 +1,4 @@
-# Skill-activity rollup view (§5.4)
+# Skill-activity rollup view
 #
 # This base surfaces the most recent per-skill activity summary. The underlying
 # data lives in `_system/telemetry/YYYY-MM-DD.jsonl` (one JSONL file per day,

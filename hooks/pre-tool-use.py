@@ -30,17 +30,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from _common import (
+    ambiguous_tool_patterns,
     enabled_extension_policies,
     extension_loaded,
     is_tars_vault_action,
     is_tars_vault_tool,
-    last_loaded_skill,
     provider_tool_matches,
     read_event,
+    read_install_pointer,
+    record_hook_error,
     resolve_vault,
     tool_action,
     write_output,
 )
+
+# Native file-write tools whose targets are checked against extension-owned
+# workspace paths and tags.
+_NATIVE_WRITE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 
 
 _MUTATION_ACTIONS = frozenset(
@@ -216,32 +222,116 @@ def _claude_home_write_reason(vault: Path | None, tool_input: dict) -> str:
     )
 
 
+def _provider_guard(vault: Path | None, session_id: str, tool_name: str) -> str:
+    """Deny a provider MCP call that an enabled extension governs but has not loaded."""
+    if vault is None:
+        # Unresolved workspace: fall back to the fail_closed patterns recorded in
+        # the user-level install pointer. Deny rather than allow.
+        for pattern in read_install_pointer().get("fail_closed_tools") or []:
+            if provider_tool_matches(str(pattern), tool_name):
+                return (
+                    f"Refusing {tool_name}: a fail_closed TARS extension governs this tool, "
+                    "but the TARS workspace could not be found from this session. Set "
+                    "TARS_VAULT_PATH or run /welcome so the extension can be loaded first."
+                )
+        return ""
+    for policy in enabled_extension_policies(vault):
+        enforcement = policy.get("enforcement")
+        if enforcement not in {"required", "fail_closed"}:
+            continue
+        patterns = [str(p) for p in policy.get("provider_tools", [])]
+        skip = set(ambiguous_tool_patterns(vault, patterns))
+        if not any(provider_tool_matches(p, tool_name) for p in patterns if p not in skip):
+            continue
+        extension_id = str(policy.get("extension_id") or "")
+        if extension_id and not extension_loaded(vault, session_id, extension_id):
+            contract = policy.get("tool_contract") or "the extension instructions"
+            return (
+                "Refusing direct provider MCP call because enabled TARS extension "
+                f"{extension_id} governs {tool_name} with {enforcement} enforcement. "
+                "Call mcp__tars_vault__resolve_extension, then read the extension's "
+                "instructions to the end with mcp__tars_vault__read_extension (page "
+                f"with offset if complete=false), then follow {contract}."
+            )
+    return ""
+
+
+def _frontmatter_tags(text: str) -> list[str]:
+    match = re.match(r"^---\n(.*?)\n---", text or "", re.DOTALL)
+    if not match:
+        return []
+    block = match.group(1)
+    inline = re.search(r"^tags:\s*\[(.*?)\]\s*$", block, re.MULTILINE)
+    if inline:
+        return [t.strip().strip("'\"") for t in inline.group(1).split(",") if t.strip()]
+    listed = re.search(r"^tags:\s*\n((?:\s+-\s*.+\n?)+)", block, re.MULTILINE)
+    if listed:
+        return [line.strip()[1:].strip().strip("'\"") for line in listed.group(1).splitlines() if line.strip()]
+    return []
+
+
+def _native_write_guard(vault: Path, session_id: str, tool_input: dict) -> str:
+    """Apply extension ownership to native file writes inside the workspace."""
+    from fnmatch import fnmatch
+
+    raw = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
+    if not raw:
+        return ""
+    try:
+        rel = Path(raw).expanduser().resolve().relative_to(Path(vault).resolve()).as_posix()
+    except (ValueError, OSError):
+        return ""
+    content = str(tool_input.get("content") or tool_input.get("new_string") or "")
+    tags = _frontmatter_tags(content)
+    for policy in enabled_extension_policies(vault):
+        enforcement = policy.get("enforcement")
+        if enforcement not in {"required", "fail_closed"}:
+            continue
+        matched = ""
+        for pattern in policy.get("workspace_paths", []):
+            if fnmatch(rel, pattern) or fnmatch(rel.removesuffix(".md"), str(pattern).removesuffix(".md")):
+                matched = f"path {pattern}"
+                break
+        if not matched:
+            for pattern in policy.get("tags", []):
+                if any(fnmatch(tag, pattern) for tag in tags):
+                    matched = f"tag {pattern}"
+                    break
+        if not matched:
+            continue
+        extension_id = str(policy.get("extension_id") or "")
+        if enforcement == "fail_closed":
+            return (
+                f"Refusing direct write to {rel}: enabled TARS extension {extension_id} owns "
+                f"this state ({matched}) with fail_closed enforcement. Follow the extension's "
+                "contract instead of writing workspace files."
+            )
+        if not extension_loaded(vault, session_id, extension_id):
+            return (
+                f"Refusing direct write to {rel}: enabled TARS extension {extension_id} governs "
+                f"it ({matched}). Read its instructions with mcp__tars_vault__read_extension first."
+            )
+    return ""
+
+
 def main() -> int:
     event = read_event()
     tool_name = str(event.get("tool_name") or "")
     tool_input = event.get("tool_input") or {}
     _vault, status = resolve_vault()
     session_id = str(event.get("session_id", ""))
-    if tool_name.startswith("mcp__") and not is_tars_vault_tool(tool_name) and _vault is not None:
-        active_skill = last_loaded_skill(_vault, session_id)
-        for policy in enabled_extension_policies(_vault):
-            if policy.get("enforcement") not in {"required", "fail_closed"}:
-                continue
-            applies_to = policy.get("applies_to_skills") or []
-            if applies_to and active_skill and active_skill not in applies_to:
-                continue
-            if not any(provider_tool_matches(str(pattern), tool_name) for pattern in policy.get("provider_tools", [])):
-                continue
-            extension_id = str(policy.get("extension_id") or "")
-            if extension_id and not extension_loaded(_vault, session_id, extension_id):
-                contract = policy.get("tool_contract") or "the extension instructions"
-                _deny(
-                    "Refusing direct provider MCP call because enabled TARS extension "
-                    f"{extension_id} governs {tool_name} with {policy.get('enforcement')} "
-                    "enforcement. Call mcp__tars_vault__resolve_extension and "
-                    f"mcp__tars_vault__read_extension first, then follow {contract}."
-                )
-                return 0
+
+    if tool_name.startswith("mcp__") and not is_tars_vault_tool(tool_name):
+        reason = _provider_guard(_vault, session_id, tool_name)
+        if reason:
+            _deny(reason)
+            return 0
+
+    if tool_name in _NATIVE_WRITE_TOOLS and _vault is not None:
+        reason = _native_write_guard(_vault, session_id, tool_input if isinstance(tool_input, dict) else {})
+        if reason:
+            _deny(reason)
+            return 0
 
     if tool_action(tool_name) not in _MUTATION_ACTIONS or not is_tars_vault_tool(tool_name):
         write_output({})
@@ -297,6 +387,7 @@ if __name__ == "__main__":
         rc = main()
     except Exception as exc:  # pragma: no cover
         sys.stderr.write(f"pre-tool-use hook error: {exc}\n")
+        record_hook_error("pre-tool-use", exc)
         sys.stdout.write(json.dumps({}))
         rc = 0
     sys.exit(rc)

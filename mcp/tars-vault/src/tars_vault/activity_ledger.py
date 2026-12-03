@@ -187,7 +187,6 @@ def build_activity_ledger(
     people: list[dict[str, Any]] = []
     decisions: list[dict[str, Any]] = []
     active_initiatives: list[dict[str, Any]] = []
-    stale_active: list[dict[str, Any]] = []
     open_tasks: list[dict[str, Any]] = []
     overdue_tasks: list[dict[str, Any]] = []
     recent_journal: list[dict[str, Any]] = []
@@ -226,12 +225,9 @@ def build_activity_ledger(
             transcripts.append(_item(md, vault_p, fm, dt))
 
         status = str(fm.get("tars-status") or "").lower()
-        if "tars/initiative" in tags and status in {"", "active", "planned", "in-progress"}:
-            record = _item(md, vault_p, fm, dt)
-            active_initiatives.append(record)
-            if dt and dt < stale_cutoff:
-                record["age_days"] = (today - dt).days
-                stale_active.append(record)
+        # Initiatives are background notes (4.0): listed, never flagged as stale.
+        if "tars/initiative" in tags:
+            active_initiatives.append(_item(md, vault_p, fm, dt))
 
         if "tars/task" in tags:
             if status not in CLOSED_STATUSES:
@@ -268,8 +264,6 @@ def build_activity_ledger(
         context_gaps.append({"type": "pending_inbox", "count": pending_inbox})
     if overdue_tasks:
         context_gaps.append({"type": "overdue_tasks", "count": len(overdue_tasks)})
-    if stale_active:
-        context_gaps.append({"type": "stale_active_initiatives", "count": len(stale_active), "days": stale_days})
     if last_session_date and (today - last_session_date).days >= 14:
         context_gaps.append({"type": "long_disuse", "days": (today - last_session_date).days})
     if not last_transcript_date or last_transcript_date < transcript_cutoff:
@@ -277,7 +271,6 @@ def build_activity_ledger(
 
     recent_journal.sort(key=lambda item: str(item.get("date") or ""), reverse=True)
     active_initiatives.sort(key=lambda item: str(item.get("date") or ""), reverse=True)
-    stale_active.sort(key=lambda item: int(item.get("age_days") or 0), reverse=True)
     overdue_tasks.sort(key=lambda item: int(item.get("age_days") or 0), reverse=True)
 
     return {
@@ -300,7 +293,6 @@ def build_activity_ledger(
         "initiatives": {
             "active_count": len(active_initiatives),
             "active": active_initiatives[:20],
-            "stale_active": stale_active[:20],
         },
         "tasks": {
             "open_count": len(open_tasks),
@@ -315,7 +307,6 @@ def build_activity_ledger(
 
 
 def summarize_for_yaml(ledger: dict[str, Any]) -> dict[str, Any]:
-    stale = ledger.get("initiatives", {}).get("stale_active", [])
     overdue = ledger.get("tasks", {}).get("overdue", [])
     last = ledger.get("last", {})
     return {
@@ -332,10 +323,6 @@ def summarize_for_yaml(ledger: dict[str, Any]) -> dict[str, Any]:
                 "successful_sync_at": last.get("successful_sync_at"),
                 "archive_sweep_at": last.get("archive_sweep_at"),
             },
-        "stale_active_initiatives": {
-            "count": len(stale),
-            "oldest_days": max([int(item.get("age_days") or 0) for item in stale] or [0]),
-        },
         "overdue_tasks": {
             "count": int(ledger.get("tasks", {}).get("overdue_count") or 0),
             "oldest_days": max([int(item.get("age_days") or 0) for item in overdue] or [0]),

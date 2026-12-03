@@ -169,6 +169,8 @@ def test_fts_search_with_built_index(tmp_path: Path) -> None:
     ))
     conn.commit()
     conn.close()
+    (vault / "memory" / "people").mkdir(parents=True)
+    (vault / "memory" / "people" / "jane.md").write_text("---\ntags: [tars/person]\n---\nplatform lead\n")
 
     out = fts_search.fts_search(query="platform", vault=str(vault), tier="A", limit=5)
     _assert(out["status"] == "ok", f"expected ok, got {out}")
@@ -268,17 +270,37 @@ def test_rerank_recency_boost() -> None:
     _assert(out["results"][0]["path"] == "today", f"recency should promote today: {out['results']}")
 
 
-def test_rerank_source_boost() -> None:
+def test_rerank_living_above_record() -> None:
     out = rerank.rerank(
         candidates=[
-            {"path": "ctx", "hybrid_score": 0.9, "source_type": "context", "date": "1999-01-01"},
-            {"path": "transcript", "hybrid_score": 0.85, "source_type": "transcript", "date": "1999-01-01"},
+            {"path": "journal/2026-04/sync.md", "hybrid_score": 0.9, "source_type": "journal", "date": "1999-01-01"},
+            {"path": "memory/products/orion.md", "hybrid_score": 0.8, "source_type": "memory", "nature": "living"},
         ],
         top_k=10, today="2026-04-17",
     )
-    # transcript gets 1.10x; 0.85 * 1.10 = 0.935 > 0.9.
-    _assert(out["results"][0]["path"] == "transcript",
-            f"transcript boost should win: {out['results']}")
+    _assert(out["results"][0]["path"] == "memory/products/orion.md",
+            f"living note should outrank an older record: {out['results']}")
+
+
+def test_rerank_bm25_lower_is_better() -> None:
+    out = rerank.rerank(
+        candidates=[
+            {"path": "journal/a.md", "score": -1.0, "source_type": "journal", "date": "2026-04-01"},
+            {"path": "journal/b.md", "score": -9.0, "source_type": "journal", "date": "2026-04-01"},
+        ],
+        top_k=10, today="2026-04-17",
+    )
+    _assert(out["results"][0]["path"] == "journal/b.md", f"more negative bm25 is the better match: {out['results']}")
+
+
+def test_rerank_drops_superseded() -> None:
+    out = rerank.rerank(
+        candidates=[{"path": "memory/decisions/old.md", "hybrid_score": 0.9, "superseded": True},
+                    {"path": "memory/decisions/new.md", "hybrid_score": 0.5}],
+        top_k=10, today="2026-04-17",
+    )
+    paths = [r["path"] for r in out["results"]]
+    _assert(paths == ["memory/decisions/new.md"], f"superseded rows are dropped by default: {paths}")
 
 
 def test_rerank_invalid_input() -> None:

@@ -40,13 +40,17 @@ def resolve_vault_strict(
     raw_env = env_value if env_value is not None else os.environ.get("TARS_VAULT_PATH")
     current = (cwd or Path.cwd()).expanduser()
 
+    unexpanded_error: str | None = None
+    if raw_env and _is_unexpanded_var(raw_env):
+        # Hosts pass "${TARS_VAULT_PATH}" literally when the variable is unset.
+        # Fall through to the working directory and the install pointer.
+        unexpanded_error = (
+            f'TARS_VAULT_PATH was passed as the literal string "{raw_env}". '
+            "Set it to the real path to your TARS workspace, or run from inside "
+            "that workspace."
+        )
+        raw_env = None
     if raw_env:
-        if _is_unexpanded_var(raw_env):
-            return None, (
-                f'TARS_VAULT_PATH was passed as the literal string "{raw_env}". '
-                "Set it to the real path to your TARS workspace, or run from inside "
-                "that workspace."
-            )
         env_path = Path(raw_env).expanduser().resolve()
         if (env_path / "_system").is_dir():
             return env_path, None
@@ -63,10 +67,60 @@ def resolve_vault_strict(
     if install_record and install_record.is_dir() and (install_record / "_system").is_dir():
         return install_record.expanduser().resolve(), None
 
+    pointed = read_install_pointer_workspace()
+    if pointed is not None:
+        return pointed, None
+
+    if unexpanded_error:
+        return None, unexpanded_error
     return None, (
         "TARS does not know which workspace to use. Set TARS_VAULT_PATH to "
-        "your workspace folder, or run from inside it."
+        "your workspace folder, run from inside it, or run /welcome to record it."
     )
+
+
+# --- user-level install pointer ---------------------------------------------
+# /welcome records the workspace location outside the workspace so hooks and the
+# helper can find it when the working directory is elsewhere. The pointer holds
+# only the path and version; all TARS state stays inside the workspace.
+
+def install_pointer_path() -> Path:
+    override = os.environ.get("TARS_INSTALL_POINTER")
+    if override and not _is_unexpanded_var(override):
+        return Path(override).expanduser()
+    return Path.home() / ".tars" / "install.json"
+
+
+def read_install_pointer() -> dict[str, Any]:
+    try:
+        data = json.loads(install_pointer_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def read_install_pointer_workspace() -> Path | None:
+    raw = str(read_install_pointer().get("workspace_path") or "")
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    if (path / "_system" / "install.yaml").is_file():
+        return path.resolve()
+    return None
+
+
+def write_install_pointer(workspace: Path, plugin_version: str) -> Path:
+    from datetime import datetime, timezone
+
+    target = install_pointer_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "workspace_path": str(Path(workspace).expanduser().resolve()),
+        "plugin_version": plugin_version,
+        "written_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+    }
+    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return target
 
 
 def read_install_workspace_path(vault: Path) -> str | None:
@@ -364,8 +418,10 @@ def _serialize_scalar(v: Any) -> str:
     if isinstance(v, (int, float)):
         return str(v)
     s = str(v)
-    # Quote if contains reserved chars or leading/trailing space
-    if re.search(r"[:\#\n]", s) or s != s.strip():
+    # Quote if it contains reserved chars, has leading/trailing space, or starts
+    # with a YAML indicator ("[[Link]]" would otherwise parse as a nested list).
+    indicator = bool(s) and (s[0] in "[]{}&*!|>'\"%@`,?" or s == "-" or s.startswith("- "))
+    if re.search(r"[:\#\n]", s) or s != s.strip() or indicator:
         return f'"{s}"'
     return s
 
@@ -379,12 +435,22 @@ def read_note_text(path: Path) -> str:
 
 
 def write_note_text(path: Path, text: str, *, backup: bool = True) -> None:
+    """Write a note. Prior versions go to ``_system/backups/<rel>/`` (latest 3,
+    at most 90 days); the keyword index is refreshed for the note."""
+    from . import knowledge, search_index
+
     path.parent.mkdir(parents=True, exist_ok=True)
+    vault = knowledge.find_vault(path)
     if backup and path.exists():
-        bak = path.with_suffix(path.suffix + ".bak")
-        if not bak.exists():
-            shutil.copy2(path, bak)
+        if vault is not None:
+            knowledge.backup_note(path, vault)
+        else:
+            bak = path.with_suffix(path.suffix + ".bak")
+            if not bak.exists():
+                shutil.copy2(path, bak)
     path.write_text(text, encoding="utf-8")
+    if vault is not None:
+        search_index.refresh_note(vault, path)
 
 
 def note_payload(text: str) -> dict[str, Any]:
@@ -401,7 +467,7 @@ def build_note_text(frontmatter: dict[str, Any] | None, body: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Error shaping (PRD §26.15-ish — every tool returns a dict)
+# Error shaping (every tool returns a dict)
 # ---------------------------------------------------------------------------
 
 def ok(**kwargs: Any) -> dict[str, Any]:

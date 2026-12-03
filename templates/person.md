@@ -4,18 +4,35 @@ tags:
 aliases: []
 tars-summary: ""
 tars-staleness: seasonal
+tars-nature: living
+tars-last-confirmed: {{date}}
 tars-created: {{date}}
 tars-modified: {{date}}
 ---
 
-## Role and context
+## Summary
+
+
+## Role and responsibilities
 
 
 ## Working style
 
 
-## Key relationships
+## Current priorities
 
 
-## Recent context
+## Relationships
+
+
+## Open questions
+
+
+## Related
+
+
+## Sources
+
+
+## Milestones
 

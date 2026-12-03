@@ -77,6 +77,8 @@ def main() -> int:
 
     # C3 vault resolver
     saved = os.environ.pop("TARS_VAULT_PATH", None)
+    saved_pointer = os.environ.get("TARS_INSTALL_POINTER")
+    os.environ["TARS_INSTALL_POINTER"] = str(base / "no-pointer" / "install.json")
     cwd = os.getcwd()
     s1 = base / "s1-empty"
     s1.mkdir(exist_ok=True)
@@ -87,6 +89,10 @@ def main() -> int:
         os.chdir(cwd)
         if saved is not None:
             os.environ["TARS_VAULT_PATH"] = saved
+        if saved_pointer is None:
+            os.environ.pop("TARS_INSTALL_POINTER", None)
+        else:
+            os.environ["TARS_INSTALL_POINTER"] = saved_pointer
     results.append(_check(
         "C3 vault resolver fails closed (no CWD fallback)",
         r.get("status") == "error" and "TARS" in r.get("reason", ""),
@@ -117,7 +123,7 @@ def main() -> int:
     ))
 
     # C5: seed plugin_version not hardcoded
-    seed = REPO_ROOT / "_system" / "housekeeping-state.yaml"
+    seed = REPO_ROOT / "templates" / "system" / "housekeeping-state.yaml"
     seed_text = seed.read_text(encoding="utf-8")
     m = re.search(r'^\s*plugin_version\s*:\s*(.+)$', seed_text, re.MULTILINE)
     seed_value = m.group(1).strip().strip('"').strip("'") if m else None
@@ -137,7 +143,7 @@ def main() -> int:
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "hooks" / "session-start.py")],
         env={**os.environ, "TARS_VAULT_PATH": str(s4)},
-        cwd=str(s4),
+        cwd=str(s4), input="{}",
         capture_output=True, text=True, timeout=60,
     )
     context = ""

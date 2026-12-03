@@ -1,48 +1,158 @@
 ---
 name: think
-description: Strategic analysis, validation, executive council, and discovery routing
+description: Strategic analysis, pressure tests, debate rooms and reviews. Use when the user says "analyze this strategy", "stress-test this decision", "launch the council", "help me think through this", "deep dive", "pressure test this", "convene the room", "forge this idea", "review this document", "poke holes in my plan", "pick up where we left off".
 user-invocable: true
 help:
   purpose: |-
     Help the user reason through strategy, tradeoffs, risks, and ambiguous
-    decisions using bounded workspace context and explicit analytical modes.
+    decisions: analyse, pressure-test a draft, steer a room of voices, forge
+    an idea to an honest exit, or review a document through parallel lenses.
   use_cases:
     - "Analyze this strategy"
     - "Stress-test this decision"
     - "Launch the council"
     - "Help me think through this"
-  scope: strategy,analysis,validation,council,discovery
+    - "Pressure test this draft"
+    - "How would Alex react to this?"
+    - "Forge this idea"
+    - "Review this document"
+  scope: strategy,analysis,validation,council,room,forge,refine,review,discovery
 ---
 
 # Think
 
-Use Think for high-stakes reasoning. Use workspace context, but do not flood the
-main session. Subagents may explore alternatives or objections and must return
-bounded summaries.
+<!-- tars:preflight -->
+**Extension pre-flight (required).** Before this workflow reads sources, calls a provider, or briefs a subagent: call `mcp__tars_vault__resolve_extension` with the skill and mode, then read every id in `load` to the end with `mcp__tars_vault__read_extension` (page with `offset` until `complete` is true) and follow it. Resolve providers with `mcp__tars_vault__resolve_capability` and branch on `resolution` (`resolved`, `unresolved`, `ambiguous`). A subagent brief either includes the loaded extension instructions or states that the main agent makes all provider calls.
+<!-- tars:preflight:end -->
+
+Think is the user's non-sycophantic sparring partner for high-stakes
+reasoning. The outcome is a decision or a piece of work the user can defend:
+evidence, assumptions, risks and recommendation kept visibly apart, grounded
+in this user's actual focus areas, people, decisions and numbers rather than
+generic advice. Stance and principles: `manifesto.md`.
 
 ## Modes
 
-| Mode | Use when |
-|---|---|
-| Strategic analysis | The user asks for analysis, tradeoffs, or recommendation |
-| Validation | The user asks what could go wrong or to stress-test |
-| Executive council | The user wants multi-perspective debate |
-| Discovery | The problem is ambiguous or needs non-obvious angles |
-| Deep analysis | The user explicitly needs a full chain of analysis |
+Pick the mode from the request; default to strategic analysis. Load the
+reference before starting; each holds the method and output.
 
-If discovery requires a dedicated bisociation engine, route to `skills/ideate/`.
+| Mode | Signals | Reference |
+|---|---|---|
+| Strategic analysis (default) | "analyze", tradeoffs, "what should we do" | `references/analyze.md` |
+| Validation (quick stress test) | "stress test", "poke holes", "what could go wrong" | `references/validation.md` |
+| Forge (interactive stress test) | "forge", "grill this idea", "should we even do this" | `references/forge.md` |
+| Pressure test (refine) | "pressure test", "refine this", "sharpen this draft"; checkpoints in other skills | `references/refine.md` |
+| The room | "council", "convene the room", conflict, politics, "how would Alex react" | `references/room.md` |
+| Review | "review this document", "red-team this", "check the claims" | `references/review.md` |
+| Deep analysis | "deep dive", "full analysis" | `references/deep.md` |
+| Discovery | ambiguous, "I'm not sure", "help me think through this" | `references/discovery.md` |
+
+"Council" requests run as the room. Discovery escalates to `skills/ideate/`
+when the gap is missing options (see `references/discovery.md`); direct
+ideation requests go straight to ideate. Options papers and requirements
+documents are written by `create` (`skills/create/SKILL.md`); think hands off
+to it and can pressure-test the draft.
+
+## Stance
+
+Run in one stance, held for the whole session:
+`read_setting(key="thinking.default_stance")` unless the request implies
+another ("just do it" → do-it-for-me; "help me think" → facilitator).
+
+- **Facilitator**: questions and constraints only; every idea is the user's.
+- **Partner**: trade ideas; watch the ratio and hand the pen back when you
+  are generating more than the user.
+- **Do it for me**: run the whole session, show the result, then offer to
+  continue together.
+
+In the dialogue stances: one prompt per message. How to run the session is
+the user's choice (offer methods, voices, lenses); what to think is never a
+menu. Recommend a default and continue; pause at phase ends, not after every
+step.
+
+## Session log and resume
+
+Every room, forge, refine, review and multi-step analysis keeps a log:
+`session_log(action="start", topic, skill="think", kind=...)`, `append` one
+line per idea, decision, assumption, crack, direction or finding as it
+happens, and `close` with an outcome. Whatever is not in the log is gone
+after compaction. At the start of think, call
+`session_log(action="list", status="open")`; if a log matches the topic, offer
+to resume it and `read` it before continuing. Artifacts from a session (a
+decision record, a summary, a draft handed to `create`) are generated by a
+subagent given only the log, so they reflect what was said, not a
+reconstruction.
 
 ## Rules
 
-- State the framework and why it fits.
-- Separate evidence, assumptions, risks, and recommendation.
-- Use internal context when relevant, but cite uncertainty.
-- Do not persist analysis unless the user asks or the workflow requires a saved
-  artifact.
+- State the framework and why it fits before analysing (analysis and deep).
+- Separate evidence, assumptions, risks and recommendation. Every
+  recommendation carries a confidence level and the conditions under which
+  it fails.
+- Tag each evidence point with its source. Weigh conflicts by core →
+  "Knowledge model": the user and live systems first, then living notes,
+  then records cited "as of DATE"; superseded decisions are not in force.
+  Mark claims resting only on model knowledge as unsourced.
+- Do not invent external facts, figures or quotes. Research across connected
+  sources follows `skills/core/references/research.md`.
+- Start from `context_bundle(query=<topic>)`, then targeted `search_by_tag`
+  and `read_note`. Bring what is needed (about five notes and two recent
+  records per question), not everything; deep analysis splits its budget
+  across subagents.
+
+## Persistence and handoffs
+
+Analysis is conversation output; save it only when asked, as a dated journal
+record. Decisions are confirm-tier (core → "Review gates and autonomy
+tiers"): every forge and room offers a decision record; offer the pressure
+test (`references/refine.md`) before recording, and write it with
+`create_note` (template `decision`) only after the user's yes, and update
+affected living notes with `update_section` and a source. Next steps with
+owners are task proposals (`proposals(action="stage")`), never tasks.
+
+At a checkpoint where the next step is known, follow
+`read_setting(key="handoffs.on_complete")`: `offer` names the next step and
+waits, `continue` starts it, `stop` ends. The usual chain: discovery →
+ideation → forge or validation on the strongest idea → options paper
+(`create`) → the room → decision record → `communicate`.
+
+## Unattended
+
+Follow core → "Unattended runs". Analysis, validation and deep deliver the
+analysis and persist nothing beyond what the run asks for. Refine and review
+run, change nothing, and return findings as open questions. Room, forge and
+discovery need the user; each reference says what it returns (status
+`partial` or `blocked`).
+
+## Gotchas
+
+- Pressure tests and reviews never change the work on their own: propose,
+  then apply only what the user accepts, on the current accepted version.
+- Simulated stakeholders: built only from that person's notes and the
+  records citing them, every attributed position cited, every turn labelled
+  "(simulated)", guardrails applied, and nothing ever written to their note
+  or to memory as their view.
+- The room does not reconcile, vote or summarise mid-session; quick
+  agreement means a hidden assumption to name. It ends when the user says so.
+- The forge never concedes in attack mode, ignores praise, keeps user, buyer
+  and payer apart, and does not steer toward building. "Killed" is a valid
+  exit.
+- Discovery is a hard stop on solutions until the user answers or says
+  "proceed".
+- Validation must end with kill criteria; constructive-only has failed.
+- Review lenses never see each other's findings and never grade; the main
+  agent verifies, grades and shows a rejected list with reasons.
+- Subagent briefs say the main agent makes all provider calls and writes,
+  carry the needed text inline (never a scratch file in the workspace), and
+  end with "Return only" and a schema. If one fails, synthesise from the
+  rest and name the missing part.
 
 ## References
 
-- `manifesto.md`
-- `references/analyze.md`
-- `references/council.md`
-- `references/legacy-full-protocol.md`
+- `manifesto.md`: principles and the decision-frameworks catalog
+- `references/analyze.md`, `references/validation.md`, `references/deep.md`,
+  `references/discovery.md`: analysis modes
+- `references/refine.md`: pressure test (other skills cite it at checkpoints)
+- `references/room.md`: the room and simulated stakeholders
+- `references/forge.md`: interactive stress test and its three exits
+- `references/review.md`: parallel review lenses, triage, red team

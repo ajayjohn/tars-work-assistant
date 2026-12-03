@@ -3,31 +3,43 @@ tags:
   - tars/initiative
 aliases: []
 tars-summary: ""
-tars-status: planning
 tars-owner: ""
-tars-health: green
 tars-target-date: ""
+tars-nature: living
+tars-last-confirmed: {{date}}
 tars-created: {{date}}
 tars-modified: {{date}}
 ---
 
-## Objective
+## Summary
+
+
+## Outcome
+
+
+## Current state
+
+
+## People and roles
 
 
 ## Scope
 
 
+## Risks and dependencies
+
+
+## Decisions in force
+
+
+## Open questions
+
+
+## Related
+
+
+## Sources
+
+
 ## Milestones
-
-
-## Dependencies
-
-
-## Risks
-
-
-## Stakeholders
-
-
-## Recent context
 

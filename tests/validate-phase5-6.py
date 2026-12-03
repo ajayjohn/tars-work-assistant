@@ -13,6 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def skill_text(name: str) -> str:
+    """The card plus every reference and resource file of one skill."""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "skills" / name).rglob("*.md")))
+
+
 def fail(msg: str, errors: list[str]) -> None:
     errors.append(msg)
 
@@ -60,22 +65,30 @@ def check_framework_self_state(errors: list[str]) -> None:
 
 
 def check_task_lifecycle(errors: list[str]) -> None:
-    schema = (ROOT / "_system" / "schemas.yaml").read_text(encoding="utf-8")
-    for field in ("tars-blocked-by", "tars-age-days", "tars-escalation-level"):
-        if field not in schema:
-            fail(f"_system/schemas.yaml missing task optional field {field}", errors)
+    schema = (ROOT / "templates" / "system" / "schemas.yaml").read_text(encoding="utf-8")
+    if "tars-blocked-by" not in schema:
+        fail("templates/system/schemas.yaml missing task optional field tars-blocked-by", errors)
+    # 4.0: freshness is computed, never stored on a task.
+    for field in ("tars-age-days", "tars-escalation-level"):
+        if f"- {field}" in schema:
+            fail(f"templates/system/schemas.yaml still stores computed field {field}", errors)
     if "tars-brand" not in schema:
-        fail("_system/schemas.yaml missing context-artifact optional field tars-brand", errors)
+        fail("templates/system/schemas.yaml missing context-artifact optional field tars-brand", errors)
     if "tars-draft-status" not in schema:
-        fail("_system/schemas.yaml missing context-artifact optional field tars-draft-status", errors)
+        fail("templates/system/schemas.yaml missing context-artifact optional field tars-draft-status", errors)
 
-    tasks = (ROOT / "skills" / "tasks" / "SKILL.md").read_text(encoding="utf-8")
-    if "Escalation level semantics" not in tasks:
-        fail("skills/tasks/SKILL.md missing 'Escalation level semantics' section", errors)
+    tasks = skill_text("tasks")
+    if "freshness(" not in tasks:
+        fail("skills/tasks does not rank tasks with the freshness tool", errors)
 
-    lint = (ROOT / "skills" / "lint" / "SKILL.md").read_text(encoding="utf-8")
-    if "Task age + escalation" not in lint:
-        fail("skills/lint/SKILL.md check table missing 'Task age + escalation' row", errors)
+    # 4.0: stale tasks surface only in the weekly "still relevant?" batch,
+    # ranked by the freshness tool; lint no longer nags about task age.
+    weekly = (ROOT / "skills" / "briefing" / "references" / "weekly.md").read_text(encoding="utf-8")
+    if 'freshness(mode="weekly"' not in weekly or "still relevant" not in weekly:
+        fail("weekly briefing does not run the still-relevant batch from the freshness tool", errors)
+    lint = skill_text("lint")
+    if re.search(r"open (?:over|for) \d+ ?d", lint):
+        fail("skills/lint still flags tasks by age", errors)
 
 
 def check_telemetry_plumbing(errors: list[str]) -> None:
@@ -84,8 +97,8 @@ def check_telemetry_plumbing(errors: list[str]) -> None:
         fail("hooks/_common.py missing append_telemetry helper", errors)
 
     post = (ROOT / "hooks" / "post-tool-use.py").read_text(encoding="utf-8")
-    if "MUTATING_TOOLS" not in post:
-        fail("hooks/post-tool-use.py missing MUTATING_TOOLS allowlist", errors)
+    if "MUTATING_ACTIONS" not in post:
+        fail("hooks/post-tool-use.py missing MUTATING_ACTIONS allowlist", errors)
     if "vault_write" not in post:
         fail("hooks/post-tool-use.py does not emit vault_write telemetry event", errors)
 
@@ -147,8 +160,6 @@ def check_create_delegation(errors: list[str]) -> None:
 
 def check_welcome_probe(errors: list[str]) -> None:
     welcome = (ROOT / "skills" / "welcome" / "SKILL.md").read_text(encoding="utf-8")
-    if "tars-anthropic-skills" not in welcome:
-        fail("skills/welcome/SKILL.md missing tars-anthropic-skills config key", errors)
     if "templates/brand-guidelines.md" not in welcome:
         fail("skills/welcome/SKILL.md does not reference the brand-guidelines template", errors)
 
