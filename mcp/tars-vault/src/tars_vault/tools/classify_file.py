@@ -1,6 +1,6 @@
 """classify_file — Propose a taxonomy target path for a loose vault file.
 
-Rules (narrow first-pass; PRD §3.7 is aspirational for later):
+Rules (narrow first pass):
   * *Resume.md                        → contexts/people/<slug>/
   * *-Walkthrough-*.md, *-Meeting-*.md → contexts/events/<first-token-slug>/
                                           OR contexts/people/<slug>/ if first

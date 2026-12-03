@@ -1,0 +1,47 @@
+# TARS Housekeeping State
+# Tracks maintenance runs and cron job registrations
+
+last_maintenance:
+  date: null
+  result: null
+  issues_found: 0
+  issues_fixed: 0
+
+last_health_check:
+  date: null
+  schema_errors: 0
+  broken_links: 0
+  alias_issues: 0
+  stale_content: 0
+
+last_sync:
+  date: null
+  calendar_gaps: 0
+  task_drift: 0
+  memory_stale: 0
+
+# Scheduled jobs and times live only in the `schedule` setting
+# (_system/settings.yaml); registrations in _system/schedule-state.json.
+
+inbox:
+  last_processed: null
+  pending_count: 0
+
+archive:
+  last_sweep: null
+  items_archived: 0
+
+# Plugin version recorded at last successful migration / install run.
+# Populated by /welcome on first run; empty means not yet initialised.
+plugin_version: ""
+
+last_run:
+  archive_check: null
+  persona_drift_check: null
+  pattern_scan: null
+
+# One-time migration flag: TaskNotes-compatibility title backfill on
+# existing tars/task notes. Set by /lint after a clean pass. Scheduled for
+# removal in a later release along with the migration step itself — do not depend on
+# this key beyond /lint's task-title backfill check.
+tasknotes_title_backfill_done: false

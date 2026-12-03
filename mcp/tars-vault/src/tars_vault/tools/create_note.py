@@ -7,7 +7,14 @@ Arguments (all via kwargs):
                  use the `tars-` prefix. `tags` is recommended.
   body:          optional. Markdown body (default: empty).
   overwrite:     optional bool (default false). If true, allows replacing
-                 an existing note (still writes a .bak).
+                 an existing note (the prior version goes to _system/backups/).
+  template:      optional template name (e.g. ``product``); its frontmatter is
+                 the base for ``frontmatter`` and its body is used when ``body``
+                 is empty. Workspace templates/ wins over the plugin's.
+
+Living notes (memory/**, except decisions) get ``tars-last-confirmed`` and may
+not contain dated update blocks; tagged records get ``tars-as-of``. A missing
+``_system/schemas.yaml`` is an error unless ``validate=false``.
 
 Auto-alias behavior (v3.3):
   When the path stem matches the pattern YYYY-MM-DD-<slug>, the server
@@ -31,9 +38,17 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .. import _common
+from .. import _common, knowledge
 from ..telemetry import append_event
-from ..validators import load_schemas, validate_against_schema, validate_no_bad_wikilinks
+from ..validators import (
+    load_schemas,
+    normalize_keys,
+    schema_for_frontmatter,
+    unknown_keys_error,
+    unknown_schema_keys,
+    validate_against_schema,
+    validate_no_bad_wikilinks,
+)
 from . import extension_common as ext
 
 
@@ -83,6 +98,21 @@ def _ensure_alias(frontmatter: dict[str, Any], alias: str) -> tuple[dict[str, An
     return fm, True
 
 
+def _load_template(vault: Path, name: str) -> tuple[dict[str, Any], str] | None:
+    """Template by name: workspace ``templates/<name>.md`` first, then the plugin's."""
+    name = name.removesuffix(".md")
+    if "/" in name or ".." in name:
+        return None
+    plugin_root = Path(__file__).resolve().parents[5]
+    for folder in (vault / "templates", plugin_root / "templates"):
+        path = folder / f"{name}.md"
+        if path.is_file():
+            text = path.read_text(encoding="utf-8").replace("{{date}}", knowledge.today())
+            fm, body = _common.split_frontmatter(text)
+            return dict(fm or {}), body
+    return None
+
+
 def create_note(**kwargs: Any) -> dict:
     vault = kwargs.get("vault")
     path = kwargs.get("path")
@@ -130,12 +160,54 @@ def create_note(**kwargs: Any) -> dict:
     if owner:
         return ext.owned_write_error(owner)
 
+    renamed_before_template: list[str] = []
+    template_name = kwargs.get("template")
+    if template_name:
+        loaded = _load_template(vault_p, str(template_name))
+        if loaded is None:
+            return _common.error(f"template not found: {template_name}")
+        tpl_fm, tpl_body = loaded
+        if validate_schema:
+            probe_schemas = load_schemas(vault_p)
+            if probe_schemas:
+                # Rename the caller's synonyms first so they beat template defaults.
+                caller = {"tags": frontmatter.get("tags") or tpl_fm.get("tags"), **frontmatter}
+                frontmatter, template_renamed = normalize_keys(caller, probe_schemas)
+                renamed_before_template.extend(template_renamed)
+        frontmatter = {**tpl_fm, **frontmatter}
+        if not body.strip():
+            body = tpl_body
+
+    rel_target = str(note_p.relative_to(vault_p)).replace("\\", "/")
+    nature = knowledge.nature(rel_target, frontmatter)
+    if nature == knowledge.LIVING:
+        frontmatter.setdefault("tars-last-confirmed", knowledge.today())
+    elif frontmatter.get("tags"):
+        frontmatter.setdefault("tars-as-of", str(frontmatter.get("tars-date") or knowledge.today())[:10])
+    if nature == knowledge.LIVING:
+        dated = knowledge.dated_headings(body)
+        if dated:
+            return _common.error(
+                "living notes hold no dated update blocks (found: " + "; ".join(dated[:3]) + "); "
+                "write current-state sections and keep turning points in Milestones"
+            )
+
+    renamed: list[str] = []
     if validate_schema:
         schemas = load_schemas(vault_p)
-        if schemas:
-            schema_errors = validate_against_schema(frontmatter, schemas)
-            if schema_errors:
-                return _common.error("schema validation failed: " + "; ".join(schema_errors))
+        if not schemas:
+            return _common.error(
+                "_system/schemas.yaml is missing, so this note cannot be validated. "
+                "Run /doctor to restore it (or pass validate=false for a freeform note)."
+            )
+        frontmatter, renamed = normalize_keys(frontmatter, schemas)
+        renamed = renamed_before_template + renamed
+        schema_errors = validate_against_schema(frontmatter, schemas)
+        if schema_errors:
+            return _common.error("schema validation failed: " + "; ".join(schema_errors))
+        unknown = unknown_schema_keys(frontmatter, schemas)
+        if unknown:
+            return _common.error(unknown_keys_error(schema_for_frontmatter(frontmatter, schemas)[0], unknown))
 
     if note_p.exists() and not overwrite:
         return _common.error(
@@ -194,4 +266,5 @@ def create_note(**kwargs: Any) -> dict:
             "aliases_added": aliases_added,
         },
     )
-    return _common.ok(path=rel, bytes=size, aliases_added=aliases_added)
+    extra = {"keys_renamed": renamed} if renamed else {}
+    return _common.ok(path=rel, bytes=size, aliases_added=aliases_added, **extra)

@@ -1,30 +1,32 @@
-"""refresh_integrations — Rebuild _system/tools-registry.yaml from .mcp.json.
+"""refresh_integrations — Rebuild _system/tools-registry.yaml.
 
-Delegates to scripts/discover-mcp-tools.py (v3.1.1 implementation). Invoked
-on SessionStart (via hook) or explicitly through the maintain workflow.
+The agent passes the tool names it can see (``session_tools``); hosts do not
+always declare connectors in a workspace ``.mcp.json``, so this is the primary
+source. Servers declared in ``.mcp.json`` are merged in with status
+``declared``. Runs in-process (no subprocess, no output parsing).
 
 Arguments:
-  vault: required.
-  dry_run: optional bool (default false) — emit proposed yaml without writing.
+  vault:         required.
+  session_tools: optional list of full tool names (``mcp__<server>__<tool>``).
+  dry_run:       optional bool — return the registry without writing it.
 
 Returns:
-  {status: ok, registry_path, server_count}
-  {status: error, reason}
+  {status: ok, registry_path, server_count, capability_coverage, dry_run}
 """
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
-from pathlib import Path
 from typing import Any
 
 from .. import _common
+from .. import integrations
 
 
 def refresh_integrations(**kwargs: Any) -> dict:
     vault = kwargs.get("vault")
     dry_run = bool(kwargs.get("dry_run", False))
+    session_tools = kwargs.get("session_tools") or []
+    if isinstance(session_tools, str):
+        session_tools = [session_tools]
     if not vault:
         return _common.error("missing 'vault'")
     try:
@@ -32,46 +34,17 @@ def refresh_integrations(**kwargs: Any) -> dict:
     except ValueError as exc:
         return _common.error(str(exc))
 
-    # Locate the repo (script location relative to this package).
-    here = Path(__file__).resolve()
-    repo_root = here.parents[5]   # tools/refresh_integrations.py → tars_vault → src → tars-vault → mcp → repo
-    script = repo_root / "scripts" / "discover-mcp-tools.py"
-    if not script.is_file():
-        return _common.error(f"discover-mcp-tools.py not found at {script}")
-
-    args = [sys.executable, str(script), "--vault", str(vault_p), "--json"]
-    if dry_run:
-        args.append("--dry-run")
-    else:
-        args.append("--apply")
-
-    try:
-        result = subprocess.run(
-            args, capture_output=True, text=True, timeout=120
-        )
-    except subprocess.TimeoutExpired:
-        return _common.error("discover-mcp-tools.py timed out after 120s")
-    except OSError as exc:
-        return _common.error(f"failed to invoke discover-mcp-tools.py: {exc}")
-
-    if result.returncode != 0:
-        return _common.error(
-            f"discover-mcp-tools.py exited {result.returncode}: "
-            f"{result.stderr.strip() or result.stdout.strip()}"
-        )
-
-    try:
-        payload = json.loads(result.stdout.strip().splitlines()[-1])
-    except (json.JSONDecodeError, IndexError):
-        return _common.error(
-            f"discover-mcp-tools.py produced non-JSON output: "
-            f"{result.stdout.strip()[:400]}"
-        )
-
+    registry = integrations.build_registry(vault_p, [str(t) for t in session_tools])
+    coverage = sorted({c for s in registry["mcp_servers"].values() for c in s.get("capabilities_provided", [])})
+    path = vault_p / integrations.REGISTRY_REL
+    if not dry_run:
+        integrations.write_registry(vault_p, registry)
     return _common.ok(
-        registry_path=payload.get("registry_path")
-        or str(vault_p / "_system" / "tools-registry.yaml"),
-        server_count=payload.get("server_count", 0),
+        registry_path=str(path),
+        server_count=len(registry["mcp_servers"]),
+        tool_count=sum(len(s.get("tools", [])) for s in registry["mcp_servers"].values()),
+        capability_coverage=coverage,
+        uncovered_core=[c for c in integrations.CORE_CAPABILITIES if c not in coverage],
         dry_run=dry_run,
-        raw=payload,
+        registry=integrations.render_registry(registry) if dry_run else None,
     )

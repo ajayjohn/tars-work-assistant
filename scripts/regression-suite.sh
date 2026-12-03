@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# PRD-18 regression suite — release gate.
+# regression suite — release gate.
 #
 # Runs every layer of validation a release agent must pass. Prints a summary
 # and writes machine-readable JSON to tests/regression/last-run.json.
 #
-# Layers implemented (subset of PRD-18; the rest are run as part of the
+# Layers implemented (the rest are run as part of the
 # layered CI workflows):
 #
 #   1. tests/run-all.sh --full           (existing structural validators)
 #   2. mcp/tars-vault pytest             (MCP server unit tests)
 #   3. scenario_matrix                   (SessionStart against 9 scenarios)
-#   4. adversarial probes                (PRD-04/05/06/07/15/16/17 contracts)
+#   4. adversarial probes
 #   5. perf gate                         (SessionStart <300ms median)
 #   6. notice-string lint                (already in run-all.sh; re-asserted)
 #   7. qa_reverify                       (every C*/M* finding from the audit)
@@ -39,6 +39,9 @@ done
 OUT_DIR="$REPO_ROOT/tests/regression"
 mkdir -p "$OUT_DIR"
 RESULT_FILE="$OUT_DIR/last-run.json"
+# Scaffolds and hooks write the install pointer; keep it away from the real one.
+export TARS_INSTALL_POINTER="$OUT_DIR/install-pointer.json"
+rm -f "$TARS_INSTALL_POINTER"
 TS="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
 LIVE_VERSION="$(python3 -c 'import json,pathlib;print(json.loads(pathlib.Path(".claude-plugin/plugin.json").read_text())["version"])')"
 
@@ -101,6 +104,15 @@ run_layer "L5 perf" \
     "$PYTHON_BIN -m tests.regression.run_perf_gates --base $OUT_DIR/perf-vault > $OUT_DIR/perf.json"
 
 run_layer "L6 notice-strings" "$PYTHON_BIN tests/test_notice_strings.py"
+
+run_layer "L6b extension contract" "$PYTHON_BIN tests/test_extension_hooks.py"
+
+run_layer "L6c pre-flight block" "$PYTHON_BIN tests/validate-preflight.py"
+
+run_layer "L6d private data" "$PYTHON_BIN tests/validate-no-private-data.py && $PYTHON_BIN tests/test_private_data_validator.py"
+
+run_layer "L6e knowledge lint" "$PYTHON_BIN tests/test_knowledge_lint.py"
+run_layer "L6f capture and sweep" "$PYTHON_BIN tests/test_capture.py"
 
 run_layer "L7 qa-reverify" \
     "$PYTHON_BIN -m tests.regression.run_qa_reverify > $OUT_DIR/qa-reverify.json"

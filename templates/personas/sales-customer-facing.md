@@ -4,7 +4,7 @@ tars-persona-name: Sales / Customer-Facing Leader
 tars-persona-summary: Owns pipeline, accounts, customer relationships, and deal motion.
 tars-config-defaults:
   tars-bluf-level: high
-  tars-default-analysis-mode: B
+  tars-default-analysis-mode: room
   tars-review-gate-strictness: lenient
   tars-briefing-style: operational
 tars-taxonomy-tags:
@@ -35,4 +35,4 @@ TARS will bias toward:
 - **Account memory continuity** — every meeting transcript updates the account note's recency, sentiment, and explicit asks; stale accounts (>30 days untouched but `pipeline-stage` is active) surface as a briefing risk.
 - **Lenient review gates** — auto-accepts low-stakes account-note updates; high-stakes writes (new account, deal-stage change) still require confirmation.
 
-Default analysis mode is `B` (Strategic Council) for forecast stress-tests and account-strategy reviews.
+Default analysis mode is `room` (a multi-voice discussion you steer) for forecast stress-tests and account-strategy reviews.

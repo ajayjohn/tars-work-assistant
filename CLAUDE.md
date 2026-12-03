@@ -15,7 +15,8 @@ If the active workspace does not contain `_system/config.md` and
 Do not invent a generic workspace. Do not create `knowledge/`, `projects/`, or
 `research/` folders. Those are not TARS runtime folders.
 
-Use Sonnet or a stronger model for setup and normal TARS workflows. Keep
+Setup and normal workflows need a model that follows multi-step tool
+protocols reliably; a fast model is enough only for bounded subagent reads. Keep
 first-run prompts short, concrete, and multiple-choice where possible.
 
 ## Canonical Workspace Layout
@@ -98,7 +99,7 @@ universal constraints.
 | `think` | strategic analysis |
 | `communicate` | stakeholder drafting |
 | `create` | artifact and office-output orchestration |
-| `initiative` | initiative planning and status |
+| `initiative` | focus areas, with initiatives as background |
 | `lint` | workspace health checks |
 
 Commands in `commands/` are thin wrappers for these skills. If a slash command
@@ -106,9 +107,16 @@ is unavailable, route by natural language to the matching skill.
 
 ## Non-Negotiables
 
-- Keep all user-visible TARS state inside the selected workspace folder.
+- Keep all user-visible TARS state inside the selected workspace folder. The
+  only file outside it is the install pointer (`~/.tars/install.json`), which
+  holds the workspace path, plugin version, and guard patterns, nothing else.
+- Read per-user values with `mcp__tars_vault__read_setting`; never assume them.
+- Requests to remember or save something durable go to the `learn` skill and
+  the workspace's `memory/`, never to the host's own memory files.
 - Do not create generic PM workspace folders.
 - Do not claim setup is complete until the canonical workspace exists.
-- Do not silently persist memory or tasks; use review gates.
+- Apply memory by autonomy tier (core skill): silent facts are logged and
+  reversible; anything that replaces a fact indirectly, decides, or judges a
+  person waits for confirmation. Tasks stay proposals until approved.
 - Use absolute dates in outputs and state files.
 - Explain missing integrations once and keep working with workspace-only data.

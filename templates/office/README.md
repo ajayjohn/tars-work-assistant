@@ -9,7 +9,7 @@ with vault data and then either:
    `web-artifacts-builder`), which owns the rendering.
 
 TARS never imports `python-pptx`, `openpyxl`, `python-docx`, `weasyprint`,
-`markdown-it-py`, or `matplotlib`. See PRD §3.1b and §26.4.
+`markdown-it-py`, or `matplotlib`.
 
 | Template | Shape | Typical renderer |
 |----------|-------|-----------------|

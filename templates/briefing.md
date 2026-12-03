@@ -4,6 +4,7 @@ tags:
   - tars/briefing
 tars-date: {{date}}
 tars-briefing-type: {{briefing_type}}
+tars-briefing-status: draft
 tars-week-start: ""
 tars-week-end: ""
 tars-created: {{date}}
@@ -11,64 +12,58 @@ tars-created: {{date}}
 
 <!--
 Unified briefing template. `tars-briefing-type` switches mode:
-  - daily:  fill today's schedule / priority tasks / initiative pulse / focus
-            opportunities / unrecognized people / system status. Leave the
-            weekly-only sections blank or remove them for a daily run.
-  - weekly: fill every section below. tars-week-start / tars-week-end
-            carry the ISO date range.
-
-Both modes share the footer convention (*Data freshness footer*).
+  - daily:  the single most important thing, schedule, priorities, people,
+            new proposals, focus opportunities, unrecognized people, system
+            status, next useful thing. A Monday daily adds the telemetry
+            rollup. Remove the weekly-only sections.
+  - weekly: last week, this week's focus, people, the three weekly batches
+            (proposal triage, still relevant?, understanding check), system
+            status, next useful thing. tars-week-start / tars-week-end carry
+            the ISO date range.
+`tars-briefing-status` is `draft` when prepared unattended; the conversation
+pass sets it to `final`. Both modes end with the sources footer.
 -->
 
-## Last week summary
+## Most important
+
+
+## Last week
 <!-- weekly only -->
 
 
-## Milestones hit / missed
-<!-- weekly only -->
+## Schedule
 
 
-## Today's schedule
-<!-- daily only -->
+## Priorities
 
 
-## This week's schedule
-<!-- weekly only -->
+## People
 
 
-## Priority tasks
+## New proposals
+<!-- daily only; the weekly briefing triages them in conversation -->
 
 
-## Responses owed
-<!-- weekly only -->
-
-
-## Initiative pulse
-<!-- daily only -->
-
-
-## Initiative health
-<!-- weekly only -->
-
-
-## Backlog review
-<!-- weekly only -->
+## Weekly batches
+<!-- weekly only: proposal triage, still relevant?, understanding check -->
 
 
 ## Focus opportunities
-<!-- daily only -->
-
-
-## Recommended focus areas
-<!-- weekly only -->
 
 
 ## Unrecognized people
 <!-- daily only -->
 
 
+## Telemetry rollup (last 7 days)
+<!-- Monday daily only -->
+
+
 ## System status
 
 
+## Next useful thing
+
+
 ---
-*Data freshness footer*
+*Sources queried; older memory cited "as of DATE".*

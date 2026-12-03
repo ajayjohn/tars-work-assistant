@@ -3,7 +3,7 @@
 
 Identifies content past its staleness threshold for archival. Does NOT
 perform archival directly — outputs JSON candidates for /lint --actions
-curator and /maintain --weekly to surface for user review. The vault-side
+curator and /maintain weekly to surface for user review. The vault-side
 curator never deletes; archival happens via mcp__tars_vault__archive_note
 after explicit approval.
 
@@ -259,8 +259,10 @@ def find_memory_candidates(vault: Path, override_days: int | None = None) -> dic
         protection: list[str] = []
         if tags and any(t in {"tars/decision", "tars/org-context"} for t in tags):
             protection.append("durable decision/org context")
-        if "tars/initiative" in tags and str(fm.get("tars-status", "")).lower() in ("active", "planned", "in-progress"):
-            protection.append("active initiative")
+        if "tars/initiative" in tags:
+            protection.append("initiative (background context)")
+        if "tars/focus-area" in tags and str(fm.get("tars-status", "active")).lower() == "active":
+            protection.append("open focus area")
         if note_keys & active_refs:
             protection.append("referenced by active task")
         if note_keys & recent_links:

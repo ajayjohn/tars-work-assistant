@@ -1,0 +1,33 @@
+# Prepare and converse
+
+A briefing has two halves. **Prepare** runs unattended (scheduled or on
+request): gather, rank and draft, ask nothing, persist nothing but the draft
+record. **Converse** runs with the owner, in three passes, one question per
+pass.
+
+## Prepare
+
+Follow `daily.md` or `weekly.md` to gather. Write the draft briefing record
+(`tars-briefing-status: draft`) and stop. The draft lists, for the next pass:
+the assistant's read, the proposals waiting, and (weekly) the still-relevant
+batch and the understanding check.
+
+## Converse
+
+1. **The read.** Show the draft's bottom line and the day or week as you see
+   it. Ask one question: what is wrong or missing?
+2. **Corrections and additions.** Apply what the owner says by tier (direct
+   statements are silent-tier). Then show the proposals (and, weekly, the
+   still-relevant batch and one belief at a time from the understanding check)
+   as one numbered list. Ask one question: which to promote, dismiss, defer,
+   or mark discussed? Grammar: `promote 1,3`, `dismiss 2`, `defer 4`,
+   `all`, `none`, or a correction in words.
+3. **The plan.** Show the plan that results. Ask one question: lock it in?
+
+Persist only what the owner replied to: `proposals(action="resolve",
+decision=..., approved=true)` for promotions, then create each promoted item
+in the tasks provider; `update_frontmatter` to stamp `tars-last-confirmed` on a
+confirmed belief; `update_section` for a correction. Mark the record `final`.
+
+No reply means nothing is promoted, dismissed or confirmed. Leave the draft as
+it is; the next briefing starts from it.

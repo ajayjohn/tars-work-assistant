@@ -1,6 +1,6 @@
 """FTS5 + sqlite-vec access layer for the TARS hybrid retrieval index.
 
-Phase 4 implementation — PRD §6.
+Hybrid keyword and semantic search index.
 
 Layout (one file, three virtual tables):
 - ``fts_notes``  — FTS5 over Tier A + Tier B (title, tags, body).
@@ -167,7 +167,7 @@ def chunk_body(
 
     Short bodies produce a single chunk. Zero-length bodies produce an empty
     list. The ~300-word / ~60-word-overlap defaults approximate the 400/80
-    token budget specified in PRD §6.2 without a real tokenizer dependency.
+    token budget without a real tokenizer dependency.
     """
     if overlap_words >= chunk_words:
         raise ValueError("overlap_words must be smaller than chunk_words")
@@ -434,3 +434,108 @@ def load_state(path: Path) -> dict:
 def save_state(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Write-time refresh (keyword layer). Semantic chunks are left to the
+# incremental build, which re-embeds any file whose hash changed.
+# ---------------------------------------------------------------------------
+
+def _vec_table_exists(conn: sqlite3.Connection) -> bool:
+    row = conn.execute("SELECT name FROM sqlite_master WHERE name = 'vec_chunks'").fetchone()
+    return row is not None
+
+
+def refresh_note(vault: Path, path: Path) -> bool:
+    """Re-index one note's keyword row after a helper write. Never raises."""
+    try:
+        db = index_path(vault)
+        if not db.is_file():
+            return False
+        rel = Path(path).resolve().relative_to(Path(vault).resolve()).as_posix()
+        tier = classify_tier(rel)
+        if tier is None:
+            return False
+        conn, _vec = open_index(db, load_vec=False)
+        try:
+            conn.execute("DELETE FROM fts_notes WHERE path = ?", (rel,))
+            if Path(path).is_file():
+                text = Path(path).read_text(encoding="utf-8", errors="replace")
+                fm_raw, body = split_frontmatter(text)
+                upsert_note_fts(conn, NoteRecord(
+                    path=rel, title=extract_title(Path(path), body), tags=extract_tags(fm_raw),
+                    body=body, tier=tier, source_type=source_type_for(rel), date=extract_date(fm_raw, rel),
+                ))
+                if tier == "B" and not _vec_table_exists(conn):
+                    conn.execute("DELETE FROM chunks WHERE path = ?", (rel,))
+                    chunks = chunk_body(body)
+                    if chunks:
+                        upsert_chunks(conn, NoteRecord(path=rel, title="", source_type=source_type_for(rel),
+                                                       date=extract_date(fm_raw, rel)), chunks, None, vec_enabled=False)
+            conn.commit()
+        finally:
+            conn.close()
+        return True
+    except Exception:
+        return False
+
+
+def remove_note(vault: Path, rel: str) -> bool:
+    """Drop a moved or archived note's keyword row. Never raises."""
+    try:
+        db = index_path(vault)
+        if not db.is_file():
+            return False
+        conn, _vec = open_index(db, load_vec=False)
+        try:
+            conn.execute("DELETE FROM fts_notes WHERE path = ?", (rel,))
+            conn.commit()
+        finally:
+            conn.close()
+        return True
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Knowledge-model annotation for search results
+# ---------------------------------------------------------------------------
+
+def annotate(vault: Path, rows: list[dict], *, include_superseded: bool = False,
+             include_archive: bool = False) -> list[dict]:
+    """Add ``nature``, ``superseded`` and confirmation/as-of dates to each row and
+    drop superseded records and archived notes (``archive/`` except transcripts)
+    unless asked. Rows whose file is gone are dropped."""
+    from . import _common as common
+    from . import knowledge
+
+    out: list[dict] = []
+    cache: dict[str, tuple[dict, bool]] = {}
+    for row in rows:
+        rel = str(row.get("path") or "")
+        if rel not in cache:
+            path = Path(vault) / rel
+            if not path.is_file():
+                cache[rel] = ({}, False)
+            else:
+                try:
+                    fm, _ = common.split_frontmatter(path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError):
+                    fm = {}
+                cache[rel] = (fm or {}, True)
+        fm, exists = cache[rel]
+        if not exists:
+            continue
+        superseded = knowledge.is_superseded(fm)
+        archived = rel.startswith("archive/") and not rel.startswith("archive/transcripts/")
+        if (superseded and not include_superseded) or (archived and not include_archive):
+            continue
+        entry = dict(row)
+        entry["nature"] = knowledge.nature(rel, fm)
+        entry["superseded"] = superseded
+        if fm.get("tars-last-confirmed"):
+            entry["last_confirmed"] = str(fm["tars-last-confirmed"])[:10]
+        if fm.get("tars-as-of") or fm.get("tars-date"):
+            entry["as_of"] = str(fm.get("tars-as-of") or fm.get("tars-date"))[:10]
+        out.append(entry)
+    return out
