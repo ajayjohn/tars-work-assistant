@@ -13,7 +13,7 @@ This document describes the current framework architecture as of v3.7.3, which m
 
 TARS v3.2 makes the three-operations pattern explicit:
 
-- **Ingest** — meetings, transcripts, inbox items, manual learning. Skills: `/meeting`, `/learn`, `/maintain`, SessionEnd / PreCompact hooks.
+- **Ingest** — meetings, transcripts, inbox items, manual learning, live capture, and the sweep over connected sources and past sessions. Skills: `/meeting`, `/learn`, `/maintain` (sweep). See [CAPTURE.md](CAPTURE.md).
 - **Query** — retrieval from workspace memory + journal + transcripts + integrations. Skills: `/answer`, `/briefing`, `/think`, `/initiative`.
 - **Lint** — deterministic and LLM-assisted consistency checks over the workspace and its own telemetry. Skill: `/lint`. Runs nightly.
 
@@ -27,7 +27,7 @@ At a high level:
 - the local TARS helper (`tars-vault`) is the canonical write interface for workspace mutations; skills call its internal `mcp__tars_vault__*` tools and never raw file writes
 - TARS-managed notes use schema-validated `tars-` properties and `tars/` tags
 - Obsidian Bases provide optional live query surfaces instead of hand-maintained index notes
-- Hooks (`SessionStart`, `PreToolUse`, `PostToolUse`, `PreCompact`, `SessionEnd`) enforce write discipline, capture telemetry, and route Claude Code session transcripts into `inbox/pending/` for later `/meeting`-style review
+- Hooks (`SessionStart`, `PreToolUse`, `PostToolUse`, `PreCompact`, `SessionEnd`) enforce write discipline, capture session and skill telemetry, and mark every Claude session in `inbox/sessions/` so the sweep can digest the ones TARS did not capture live
 
 Only skill metadata loads eagerly at session start. With 15 skills, the lightweight baseline stays small before deeper instructions are loaded on demand.
 
@@ -49,7 +49,7 @@ tars/
 ├── templates/                Canonical note templates (+ office outlines)
 ├── scripts/                  Deterministic stdlib-only maintenance and validation utilities
 ├── tests/                    Validators and regression tests
-├── docs/                     User and developer guides (architecture, build, mobile)
+├── docs/                     User and developer guides (architecture, build, capture, settings, hosts)
 ├── build-plugin.sh           Supported packaging entrypoint
 ├── requirements.txt          No required third-party deps for first setup
 ├── requirements-search.txt   Optional semantic-search deps: fastembed, sqlite-vec
@@ -149,7 +149,7 @@ The `skills/` directory is the behavioral core of the framework:
 - `meeting` handles transcript processing, matching, journaling, nuance capture, and follow-through
 - `briefing`, `tasks`, `learn`, `answer`, `think`, `communicate`, `initiative`, `create`, `lint`, `maintain`, and `welcome` cover the rest of the user-facing workflows
 
-The framework uses one core skill and thirteen user-invocable skills. Resource files such as `skills/think/manifesto.md`, `skills/meeting/resources/nuance-pass-prompt.md`, and `skills/communicate/text-refinement.md` load only when a workflow needs them.
+The framework uses one core skill and thirteen user-invocable skills. Resource files such as `skills/think/manifesto.md`, `skills/meeting/resources/nuance-pass-prompt.md`, and `skills/communicate/references/text-refinement.md` load only when a workflow needs them.
 
 ### Write interface layer
 
@@ -159,13 +159,17 @@ The `mcp/tars-vault/` Python local helper sits between every skill and the works
 - fail closed when no real workspace can be resolved, and block writes when `_system/install.yaml` records a different workspace path
 - protect managed system paths (`_system/`, `_views/`, `archive/`, root `index.md`) from direct create/update/move/archive calls outside internal maintenance flows
 - chunk appends at 40KB so large transcripts land cleanly
+- separate living notes (current truth, rewritten in place) from records (dated, append-only); refuse `append_note` and dated headings on living notes, and offer `update_section`, `replace_text`, `rename_note`, `merge_notes`, `supersede_note`, `refresh_hub`, `snapshot_notes`, `detect_overlap` and `plan_note_migration` (see `docs/KNOWLEDGE-MODEL.md`)
+- keep prior versions in `_system/backups/` (latest 3 per note, 90 days), log every change to `_system/changelog/`, and refresh the keyword index on every write
+- treat a missing `_system/schemas.yaml` as an error and warn on `tars-` keys outside a note's schema
 - maintain an in-process alias-registry cache with mtime invalidation
 - validate wikilinks before writes
 - move notes while preserving wikilinks (Organization Engine primitive)
 - wrap `scripts/scan-secrets.py` for pre-write secret classification
 - read system files through `read_system_file`, with YAML parsed into structured data and traversal blocked
 - classify files and detect near-duplicates for the Organization Engine
-- resolve capabilities against `_system/tools-registry.yaml` (populated by `SessionStart`)
+- resolve capabilities from extension `provides`, then `_system/integrations.md` preferences, then `_system/tools-registry.yaml`, returning `resolution` (`resolved`, `unresolved`, `ambiguous`)
+- read installation settings from `_system/settings.yaml` through `read_setting`
 - resolve and read workspace-installed extensions from `extensions/` through
   `_system/extensions.yaml`
 - enforce fail-closed extension ownership for workspace paths and tags before
@@ -177,13 +181,17 @@ The `mcp/tars-vault/` Python local helper sits between every skill and the works
 ### Hooks layer
 
 Hooks under `hooks/` are stdlib-only Python scripts wired via `hooks/hooks.json` and `.claude/settings.json`:
-- `SessionStart` — refresh the integrations index, read `_system/activity-ledger.yaml` for concise workspace-state guidance, and suppress repeated housekeeping notices through `_system/install.yaml.acknowledged_notices`
-- `PreToolUse` — block unsafe helper writes and direct provider MCP calls
-  governed by required/fail-closed extensions until the extension contract has
-  been loaded
-- `PostToolUse` — emit workspace-write telemetry events and record successful
-  extension loads for provider-bypass enforcement
-- `PreCompact` + `SessionEnd` — drop the Claude Code session transcript into `inbox/pending/` so `/meeting` can ingest it later
+- `SessionStart` — add a session digest (workspace, always-on extensions, pre-flight rule, recent hook errors, search-index drift; at most 1,200 characters), read `_system/activity-ledger.yaml` for concise workspace-state guidance, and suppress repeated housekeeping notices through `_system/install.yaml.acknowledged_notices`
+- `PreToolUse` — block unsafe helper writes, native writes into paths or tags
+  owned by fail-closed extensions, and direct provider MCP calls governed by
+  required/fail-closed extensions until the extension instructions have been
+  read to the end
+- `PostToolUse` — emit workspace-write telemetry, flag the session as captured
+  live after a helper write, record `skill_invoked` for TARS skills, and record
+  successful extension loads for provider-bypass enforcement
+- `SessionStart`, `PreCompact` + `SessionEnd` — write and close this session's
+  marker in `inbox/sessions/` (found through the install pointer from any
+  folder) and record `session_start` / `session_compact` / `session_end`
 - `InstructionsLoaded` — telemetry on skill load plus active-skill state for
   extension enforcement
 
@@ -195,12 +203,13 @@ deny unsafe tool calls with a plain reason.
 Hybrid retrieval, built by `scripts/build-search-index.py` and served from `mcp/tars-vault/src/tars_vault/search_index.py`:
 - Tier A: SQLite FTS5 over `memory/**` — keyword / BM25 on structured entity notes
 - Tier B: FTS5 + `sqlite-vec` vector search over `journal/**`, `archive/transcripts/**`, `contexts/**` using `BAAI/bge-small-en-v1.5` (384-dim) via FastEmbed
-- The `rerank` tool applies deterministic score normalization plus recency + source boosts
+- Search results carry `nature`, `superseded`, `last_confirmed` and `as_of`; superseded notes and `archive/` (except transcripts) are excluded unless asked for
+- The `rerank` tool ranks living notes above records, applies a recency boost to records, and reads BM25 scores as lower-is-better
 - Index is incremental (SHA-256 content hash in `_system/search-index-state.json`) and bounded to a 10-minute run
 
 ### Integration layer (provider-agnostic)
 
-`_system/integrations.md` is a capability-preference map (calendar / tasks / email / meeting-recording / office-docs / file-storage / design / data-warehouse / analytics / project-tracker / documentation / monitoring / communication). `_system/tools-registry.yaml` is auto-discovered state with a 24-hour TTL, refreshed silently by the SessionStart hook via `scripts/discover-mcp-tools.py` + `scripts/capability-classifier.py`. Users only see a plain `/doctor` hint if that refresh fails.
+`_system/integrations.md` is a capability-preference map over the core vocabulary (calendar / tasks / focus-areas / email / messages / meeting-recording / sessions / documents / project-tracker / wiki / people-directory / scheduler). `_system/tools-registry.yaml` is discovered state with a 24-hour TTL, built in-process by `refresh_integrations` (or `scripts/discover-mcp-tools.py`) from the session's tools and the provider catalog shipped with the helper. Enabled extensions that declare `provides` win over both; see `docs/EXTENSIONS.md`.
 
 Every skill resolves integrations through `mcp__tars_vault__resolve_capability(capability=…)` and uses whatever MCP tool the registry returns. No hardcoded server names anywhere.
 
@@ -237,7 +246,7 @@ TARS ships zero office-rendering Python libraries. The `templates/office/` folde
 ### State and schema layer
 
 `_system/` is the canonical runtime control plane:
-- `schemas.yaml` defines allowed TARS note shapes (v3.1 adds `tars-blocked-by`, `tars-age-days`, `tars-escalation-level` on tasks; `tars-brand` / `tars-draft-status` on context-artifacts; full companion-note super-set)
+- `schemas.yaml` defines allowed TARS note shapes (`tars-blocked-by` on tasks; freshness is computed by the `freshness` tool, never stored; `tars-brand` / `tars-draft-status` on context-artifacts; full companion-note super-set)
 - `alias-registry.md` resolves names and alternate forms
 - `integrations.md` records capability preferences (v3.1 format, `tars-config-version: "2.0"`)
 - `extensions.yaml` records enabled workspace-installed extensions and their
@@ -278,7 +287,7 @@ These bases replaced `_index.md` as the primary query surface. They reduce drift
 
 ### Script layer
 
-`scripts/` holds deterministic utilities that support the skills and release workflow. The active set is stdlib-only (optional deps wrapped in `try/except ImportError` with fallback parsers per PRD §26.2): schema validation, secret scanning, health checks (including flagged-content and frontmatter-prefix sub-checks), archival (memory + workflow staleness, v3.2), sync / hydration, search-index builder, wikilink fixers, telemetry rollup (v3.2), MCP tool discovery, capability classifier, version bump, plugin validation, and packaging.
+`scripts/` holds deterministic utilities that support the skills and release workflow. The active set is stdlib-only (optional deps wrapped in `try/except ImportError` with fallback parsers): schema validation, secret scanning, health checks (including flagged-content and frontmatter-prefix sub-checks), archival (memory + workflow staleness, v3.2), sync / hydration, search-index builder, wikilink fixers, telemetry rollup (v3.2), MCP tool discovery, capability classifier, version bump, plugin validation, and packaging.
 
 ## Critical behavior changes in v3
 
@@ -359,25 +368,25 @@ The TARS v3 rebuild introduced the most important architectural changes in the f
 - **Wikilink discipline (forward + retroactive)** — new `mcp__tars_vault__format_wikilink(text, kind)` tool resolves raw text to an Obsidian-safe link via the alias registry + workspace file lookup. Write tools and the pre-tool-use hook reject content with smart quotes or Obsidian-illegal characters. `scripts/fix-wikilinks.py --repair-broken` classifies broken legacy links into `auto_safe` / `needs_review` / `unresolvable`, with apply-only-on-safe semantics.
 - **40 KB body cap + `tars-` prefix enforcement** at the hook layer for non-chunking write tools.
 - **SessionStart banner** — now a concise, state-aware context summary rather than a persistent wall of internal notices.
-- **Active `/lint --actions`** — materializes fixable findings as a numbered review queue. Two surfaces: inline for interactive users, `inbox/pending/weekly-review-YYYY-MM-DD.md` for scheduled maintenance callers. Subsets: `wikilinks`, `patterns`, `curator`.
-- **Weekly maintenance job (`/maintain --weekly`)** — scheduled Sunday 18:00 when the user enables schedules through `/welcome --setup-schedules`, or run manually. Pipeline: telemetry rollup → `_system/changelog/`, backlog grouping, `/lint --actions`, `/learn --review-patterns` proposals, curator + persona-drift proposals, materialize the weekly review file, update housekeeping cooling-off timestamps. Single trigger that backstops every staleness/drift/rollup feature; Claude does not run in the background.
-- **Telemetry rollup script (`scripts/telemetry-rollup.py`)** — stdlib aggregator over `_system/telemetry/*.jsonl`. Same source feeds `/briefing` weekly footer (Mondays) and `/maintain --weekly`.
+- **Active `/lint --actions`** — materializes fixable findings as a numbered review queue. Two surfaces: inline for interactive users, the lint record `journal/YYYY-MM/YYYY-MM-DD-lint.md` for unattended runs, which weekly maintenance reads. Subsets: `wikilinks`, `patterns`, `curator`.
+- **Weekly maintenance job (`/maintain weekly`)** — scheduled from the `schedule` setting (default Sunday 18:00) once the owner says "set up my schedules", or run manually. Pipeline: telemetry rollup → `_system/changelog/`, backlog grouping, `/lint --actions`, `/learn patterns` proposals, curator + persona-drift proposals, write the weekly review to `journal/YYYY-MM/YYYY-MM-DD-weekly-review.md`, update housekeeping cooling-off timestamps.
+- **Telemetry rollup script (`scripts/telemetry-rollup.py`)** — stdlib aggregator over `_system/telemetry/*.jsonl`. Same source feeds the Monday daily briefing's rollup section and `/maintain weekly`.
 - **Observed-preference user model (`_system/user-model.md`)** — single living note (~5 KB cap) capturing BLUF tolerance, decision speed, default skill, meeting cadence, recurring concerns, vendor sentiment, observed skill mix. Updated passively by `/learn` Mode C when patterns repeat ≥3× in 14 days.
 - **Workflows registry (`_system/workflows.yaml`)** — workspace-owned saved multi-step routing aliases. Created only on user approval. `core` consults the registry before default routing.
 - **Workspace-side staleness curator** — workflow-staleness (60 days unused) and memory-staleness (90 days, honoring `tars-pinned: true`) checks in `scripts/archive.py --check workflows`. Always archive, never delete.
-- **Persona-drift detection** — runs inside `/maintain --weekly` only when ≥30 days of telemetry exist and the 14-day cooling-off has elapsed. Compares observed skill-mix against persona expectations.
+- **Persona-drift detection** — runs inside `/maintain weekly` only when ≥30 days of telemetry exist and the 14-day cooling-off has elapsed. Compares observed skill-mix against persona expectations.
 
 ## What was new in v3.1
 
 - **Hook-based enforcement** replaces duplicated prompt-level reminders. SessionStart, PreCompact, SessionEnd, PreToolUse, PostToolUse all go through stdlib-only Python scripts under `hooks/`.
 - **Local TARS helper (`tars-vault`)** centralizes filesystem writes, validation, chunking, alias resolution, and secret scanning. Skills call internal `mcp__tars_vault__*` tools.
 - **Bundled stdlib MCP transport** lets marketplace installs expose `tars-vault` tools without requiring users to install the Python `mcp` package first. The official SDK remains an optional transport when available.
-- **Integration Registry 2.0** — capability-preference map (`_system/integrations.md` v2) plus auto-discovered `_system/tools-registry.yaml` with a 24h TTL. Skills resolve via `resolve_capability` and work interchangeably across Apple, Microsoft 365, Minutes.app, Figma, Snowflake, Pendo, etc.
+- **Integration Registry 2.0** — capability-preference map (`_system/integrations.md` v2) plus auto-discovered `_system/tools-registry.yaml` with a 24h TTL. Skills resolve via `resolve_capability` and work interchangeably across providers.
 - **Hybrid retrieval** — FTS5 for structured memory + FastEmbed + sqlite-vec semantic search for prose. Directly fixes the retrieval-nuance pain point from v3.0 feedback.
-- **Meeting nuance pass** — a Haiku sub-step after summarization preserves contrarian views, notable phrases, specific quotes, unusual terms, missed numbers and dates. Lands in the journal as `## Notable phrases & perspectives`.
+- **Meeting nuance pass** — a fast-model sub-step after summarization preserves contrarian views, notable phrases, specific quotes, unusual terms, missed numbers and dates. Lands in the journal as `## Notable phrases & perspectives`.
 - **`/lint` skill** — first-class daily workspace lint; `/maintain` slims down to inbox + sync + archive sweep.
 - **`/create` office-output orchestration** — delegates rendering to Anthropic's first-party `pptx` / `docx` / `xlsx` / `pdf` / `web-artifacts-builder` skills. Zero office-rendering code or dependencies in TARS.
-- **Cross-session continuity** — PreCompact and SessionEnd hooks route Claude Code session transcripts into `inbox/pending/` for `/meeting`-style review, without violating review gates.
+- **Cross-session continuity** — PreCompact and SessionEnd hooks routed session transcripts into `inbox/pending/` (replaced in 4.0 by session markers and the sweep's `sessions` source).
 - **Telemetry + reflection** — every skill invocation, workspace write, durability decision, accountability decision, and retrieval hit appends to `_system/telemetry/YYYY-MM-DD.jsonl`. `/lint` uses the log to surface memories saved but never re-read, tasks created but never transitioned, etc.
 - **Archival policy** — scale target is 3× current (600 journal, 360 people). Notes unreferenced for 90+ days archive unless durable.
 - **Self-state fixes** — `scripts/sync.py --hydration` computes live counts; `/briefing` stops inventing "Level N" artifacts; `/lint` reconciles `maturity.yaml` drift.

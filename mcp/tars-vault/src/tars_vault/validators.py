@@ -124,7 +124,7 @@ def _parse_schemas_yaml(text: str) -> dict[str, Any]:
             if stripped.startswith("required_tags:"):
                 current["required_tags"] = _parse_flow_list(stripped.split(":", 1)[1])
                 list_key = None
-            elif stripped in {"required_properties:", "optional_properties:"}:
+            elif stripped in {"required_properties:", "optional_properties:", "sections:"}:
                 list_key = stripped[:-1]
                 current[list_key] = []
             elif stripped == "property_rules:":
@@ -189,9 +189,7 @@ def _infer_schema(tags: list[str], schemas: dict[str, Any]) -> tuple[str | None,
 
 
 def validate_against_schema(frontmatter: dict[str, Any], schemas: dict[str, Any]) -> list[str]:
-    """Validate create-time frontmatter against the inferred TARS schema.
-
-    Per PRD-07: when no `tars/<type>` tag is present, validation is best-effort
+    """Validate create-time frontmatter against the inferred TARS schema.: when no `tars/<type>` tag is present, validation is best-effort
     and returns no errors — freeform notes (used by `write_note_from_content`
     for genuinely templateless content) are intentionally schema-agnostic.
     Once an entity type is inferable, all schema rules apply.
@@ -231,3 +229,149 @@ def validate_against_schema(frontmatter: dict[str, Any], schemas: dict[str, Any]
                     f"property {prop!r} value {frontmatter.get(prop)!r} is not in allowed set {allowed}"
                 )
     return errors
+
+
+# Keys every note type may carry (knowledge model, lifecycle).
+UNIVERSAL_TARS_KEYS = frozenset({
+    "tars-nature", "tars-last-confirmed", "tars-as-of", "tars-superseded-by", "tars-supersedes",
+    "tars-created", "tars-modified", "tars-archive-exempt", "tars-archived-at", "tars-archived-reason",
+})
+
+# Synonyms earlier TARS versions (and hand edits) used for schema keys. A rename
+# applies only when the target is allowed for the note's type.
+KEY_RENAMES: dict[str, tuple[str, ...]] = {
+    "tars-updated": ("tars-modified",),
+    "tars-last-updated": ("tars-modified",),
+    "tars-last-modified": ("tars-modified",),
+    "tars-last-touched": ("tars-modified",),
+    "tars-date-created": ("tars-created",),
+    "tars-meeting-date": ("tars-date",),
+    "tars-meeting-time": ("tars-meeting-datetime",),
+    "tars-meeting-title": ("tars-calendar-title",),
+    "tars-original-path": ("tars-source-file",),
+    "tars-journal": ("tars-journal-entry",),
+    "tars-journal-link": ("tars-journal-entry",),
+    "tars-journal-backlink": ("tars-journal-entry",),
+    "tars-transcript-archive": ("tars-transcript",),
+    "tars-attendees": ("tars-participants",),
+    "tars-topic": ("tars-topics",),
+    "tars-deadline": ("tars-target-date", "tars-due"),
+}
+# Keys whose values belong in the note itself rather than frontmatter.
+KEY_FOLDS: dict[str, str] = {
+    "tars-name": "aliases",        # the note title is the name; other spellings become aliases
+    "tars-aliases": "aliases",
+    "tars-related": "## Related",  # links move into the Related section
+}
+
+
+def allowed_keys(schema: dict[str, Any] | None) -> set[str]:
+    allowed = set(UNIVERSAL_TARS_KEYS)
+    for key in ("required_properties", "optional_properties"):
+        vals = (schema or {}).get(key) or []
+        allowed |= {str(v) for v in ([vals] if isinstance(vals, str) else vals)}
+    return allowed
+
+
+def schema_for_frontmatter(frontmatter: dict[str, Any], schemas: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
+    tags = _tags_from_frontmatter(frontmatter) if isinstance(frontmatter, dict) else []
+    return _infer_schema(tags, schemas) if tags else (None, None)
+
+
+# Keys a 4.0 type no longer carries. migrate_keys drops them automatically (the
+# value stays in the snapshot, the backup and the changelog). Initiatives are
+# living background notes: status and health tracking moved to focus areas.
+# Task age and escalation were stored derivations; freshness is now computed.
+RETIRED_KEYS: dict[str, tuple[str, ...]] = {
+    "initiative": ("tars-status", "tars-health"),
+    # Freshness is computed from last activity (the freshness tool), never stored.
+    "task": ("tars-age-days", "tars-escalation-level"),
+}
+
+
+def is_retired(type_name: str | None, key: str) -> bool:
+    return key in RETIRED_KEYS.get(str(type_name or ""), ())
+
+
+def rename_target(key: str, schema: dict[str, Any] | None) -> str | None:
+    allowed = allowed_keys(schema)
+    for target in KEY_RENAMES.get(key, ()):
+        if target in allowed:
+            return target
+    return None
+
+
+def normalize_keys(frontmatter: dict[str, Any], schemas: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Apply KEY_RENAMES for a typed note. Returns (frontmatter, notes). When both
+    the synonym and the target exist, the target wins unless it is empty."""
+    _name, schema = schema_for_frontmatter(frontmatter, schemas)
+    if not schema:
+        return frontmatter, []
+    fm = dict(frontmatter)
+    notes: list[str] = []
+    allowed = allowed_keys(schema)
+    for key in list(fm):
+        if key in allowed or not str(key).startswith("tars-"):
+            continue
+        target = rename_target(str(key), schema)
+        if not target:
+            continue
+        value = fm.pop(key)
+        if fm.get(target) in (None, "", []):
+            fm[target] = value
+            notes.append(f"{key} -> {target}")
+        else:
+            notes.append(f"{key} dropped ({target} already set)")
+    return fm, notes
+
+
+def unknown_schema_keys(frontmatter: dict[str, Any], schemas: dict[str, Any]) -> list[str]:
+    """``tars-`` keys outside the inferred schema (empty when no schema applies)."""
+    if not isinstance(frontmatter, dict):
+        return []
+    _name, schema = schema_for_frontmatter(frontmatter, schemas)
+    if not schema:
+        return []
+    allowed = allowed_keys(schema)
+    return sorted(k for k in frontmatter if str(k).startswith("tars-") and k not in allowed)
+
+
+def unknown_keys_error(type_name: str | None, keys: list[str]) -> str:
+    return (
+        f"keys outside the {type_name or 'note'} schema: {', '.join(keys)}. Use a schema key, or ask the user "
+        "whether to keep the key (migrate_keys with decisions {key: keep}) so it is added to _system/schemas.yaml."
+    )
+
+
+def add_optional_properties(text: str, additions: dict[str, list[str]]) -> tuple[str, list[str]]:
+    """Return schemas.yaml text with keys appended to each type's
+    ``optional_properties`` list (created if absent). Comments and order kept."""
+    lines = text.split("\n")
+    added: list[str] = []
+    for type_name, keys in additions.items():
+        start = next((i for i, l in enumerate(lines) if l.rstrip() == f"{type_name}:"), None)
+        if start is None:
+            continue
+        end = next((i for i in range(start + 1, len(lines)) if lines[i] and not lines[i][0].isspace()
+                    and not lines[i].lstrip().startswith("#")), len(lines))
+        opt = next((i for i in range(start + 1, end) if lines[i].strip() == "optional_properties:"), None)
+        if opt is None:
+            insert_at = end
+            while insert_at > start + 1 and not lines[insert_at - 1].strip():
+                insert_at -= 1
+            lines[insert_at:insert_at] = ["  optional_properties:"]
+            opt = insert_at
+            end += 1
+        last = opt
+        existing = set()
+        for i in range(opt + 1, end):
+            s = lines[i].strip()
+            if lines[i].startswith("    - "):
+                existing.add(s[2:].strip())
+                last = i
+            elif s and not s.startswith("#"):
+                break
+        new = [k for k in keys if k not in existing]
+        lines[last + 1:last + 1] = [f"    - {k}" for k in new]
+        added += [f"{type_name}.{k}" for k in new]
+    return "\n".join(lines), added

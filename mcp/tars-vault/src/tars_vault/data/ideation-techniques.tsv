@@ -1,0 +1,38 @@
+# TARS ideation techniques. Served by the methods helper tool; never loaded whole.
+# Columns are tab-separated. good_for is comma-separated lowercase tags. Shipped file: never edit; add methods through settings.
+category	name	description	output	good_for
+structured	Substitute combine adapt	Run the idea through seven prompts: substitute, combine, adapt, modify, repurpose, eliminate and reverse.	ideas grouped by transformation prompt	strategy,launch,customer,plan
+structured	Attribute listing	List the attributes of the current offer or process and vary each one deliberately to create new versions.	attribute table with variants	pricing,customer,launch
+structured	Morphological grid	Break the problem into dimensions, list options for each, and combine one option from every dimension.	grid of dimension options with chosen combinations	strategy,pricing,plan
+structured	How might we	Turn each pain point into a question that starts with how might we, then answer each question several ways.	question set with answers per question	customer,requirements,strategy
+structured	Idea quota	Set a fixed number of ideas to reach before any is discussed, so later less obvious ideas surface.	numbered idea list to the quota	strategy,launch,communication
+structured	Mind map	Put the challenge in the centre and branch outward by theme, then by idea, until each branch thins out.	theme branches with ideas	plan,strategy,communication
+deep	Root cause ideation	Find the underlying cause of the problem first, then generate ideas that address the cause rather than the symptom.	ideas tied to root causes	customer,plan,org-change
+deep	Laddering	Ask why a need matters to climb to deeper goals, and how it could be met to climb down to concrete ideas.	ladder of goals with ideas at each rung	customer,strategy,requirements
+deep	Assumption reversal	List what everyone takes for granted about the problem, flip each assumption, and build an idea on the flipped version.	assumption and inversion pairs with ideas	strategy,pricing,launch
+deep	Value chain walk	Walk each step from supplier to end customer and look for an idea at every step where value is lost or added.	ideas per value chain step	strategy,vendor,customer,budget
+deep	Problem tree	Split the problem into sub-problems until each is concrete, then generate ideas for the leaves.	problem tree with leaf ideas	plan,requirements,org-change
+deep	Customer journey dive	Follow one customer through every moment of their experience and propose an idea at each friction point.	journey stages with friction ideas	customer,launch,communication
+constraint	Tenth of the budget	Ask what you would do with one tenth of the money, then keep the best parts of that answer.	low-cost ideas with what they preserve	budget,plan,launch
+constraint	Thirty-day version	Design a version that has to be live in thirty days and see what it reveals about essentials.	thirty-day plan with essentials named	launch,plan,requirements
+constraint	One person only	Imagine only one person can deliver this and generate ideas that fit that limit.	ideas that work with a single owner	plan,hiring,org-change
+constraint	No new spend	Generate ideas that use only assets, people and relationships the organisation already has.	ideas built from existing assets	budget,strategy,plan
+constraint	Ten times target	Set a goal ten times larger than planned and ask what would have to change completely to reach it.	structural changes needed for the big goal	strategy,plan,budget
+constraint	Remove the main channel	Assume the usual way to reach customers is unavailable and find other routes.	alternative channels with first steps	launch,customer,communication
+perspective-shifting	Newcomer competitor	Imagine a well-funded new entrant attacking this market and design the business it would build against you.	entrant's business model and its threat to you	strategy,pricing,customer
+perspective-shifting	Customer's chair	Generate ideas as the customer would, starting from their day and budget, not from the offer.	customer-originated ideas	customer,launch,pricing
+perspective-shifting	Other industry lens	Ask how a very different industry would solve this problem with its usual methods.	ideas borrowed from other industries	strategy,launch,org-change
+perspective-shifting	Critic's wishlist	Ask your harshest critic or most demanding customer what they would want, and build ideas from it.	ideas from critics' demands	customer,communication,strategy
+perspective-shifting	Future leader	Imagine your successor in five years looking back, and list what they wish had been started now.	ideas framed as future regrets avoided	strategy,hiring,org-change
+perspective-shifting	Partner's view	Ask what a supplier, distributor or partner could do with this problem that you cannot.	partner-led ideas	vendor,strategy,launch
+speculative	Scenario futures	Sketch two or three plausible futures from key uncertainties and generate ideas that win in each.	ideas per scenario with robust ones marked	strategy,plan,risk
+speculative	Backcasting	Describe a desired future state in detail, then work backward to the steps that lead there.	backward path of milestones	strategy,plan,org-change
+speculative	Trend extension	Take a current trend, push it to its extreme, and ask what new need or opportunity that creates.	extreme trends with opportunities	strategy,launch,customer
+speculative	What if it vanished	Imagine your product, team or market disappeared tomorrow and ask what customers would do instead.	substitutes and the needs they reveal	strategy,customer,pricing
+speculative	Headline from the future	Write the news headline you would want in three years, then list ideas that would make it true.	target headline with supporting ideas	strategy,communication,launch
+playful	Worst possible idea	Generate deliberately terrible ideas, then flip each one to find what a good version would be.	bad ideas with their inverted good versions	strategy,communication,launch
+playful	Random stimulus	Pick an unrelated word or object and force a link between it and the problem.	forced-link ideas	strategy,communication,customer
+playful	Role play the brand	Imagine the organisation as a person and ask what it would do in an awkward situation.	character traits with resulting ideas	communication,customer,launch
+playful	Silent writing round	Each person writes ideas alone for a few minutes, then passes them on for others to build on.	built-on idea chains	plan,strategy,org-change
+playful	Rule breaking	List the unwritten rules of the industry and generate one idea that breaks each.	broken rules with ideas	strategy,pricing,customer
+collision	Distant-domain collision	Collide a workspace brief with mechanisms from distant domains, one isolated subagent per combo, then score on five axes and curate.	curated scored ideas with mechanism, objection and next step	strategy,launch,customer,communication

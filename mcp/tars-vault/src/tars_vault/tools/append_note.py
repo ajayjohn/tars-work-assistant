@@ -1,6 +1,7 @@
 """append_note — Append content to an existing note, chunked at 40KB boundaries.
 
-Resolves issue-obsidian-append-large-content by writing in 40_000-byte chunks
+Records only: living notes (memory/**, except decisions) are refused; use
+update_section there. Resolves issue-obsidian-append-large-content by writing in 40_000-byte chunks
 directly (no obsidian-cli dependency).
 
 Arguments:
@@ -18,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .. import _common
+from .. import _common, knowledge, search_index
 from ..telemetry import append_event
 from ..validators import validate_no_bad_wikilinks
 from . import extension_common as ext
@@ -65,6 +66,13 @@ def append_note(**kwargs: Any) -> dict:
         tags = [tags]
     if not isinstance(tags, list):
         tags = []
+    rel_path = str(note_p.relative_to(vault_p)).replace("\\", "/")
+    if knowledge.nature(rel_path, fm or {}) == knowledge.LIVING:
+        return _common.error(
+            f"{rel_path} is a living note: append_note is for records only. Use "
+            "update_section (or replace_text) to rewrite the affected section so it states "
+            "the current truth, and pass the source."
+        )
     owner = ext.blocking_workspace_owner(
         vault_p,
         path=str(note_p.relative_to(vault_p)),
@@ -85,6 +93,7 @@ def append_note(**kwargs: Any) -> dict:
             chunks += 1
 
     rel = str(note_p.relative_to(vault_p))
+    search_index.refresh_note(vault_p, note_p)
     append_event(
         Path(vault_p),
         {

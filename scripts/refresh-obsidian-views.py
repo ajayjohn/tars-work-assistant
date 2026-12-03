@@ -13,7 +13,7 @@ Usage:
     python3 scripts/refresh-obsidian-views.py --vault <path> [--apply] [--keep-views]
 
 Default is dry-run. `--apply` performs the backup+regenerate. Wraps unexpected
-errors per PRD-01's user-friendly script-error contract.
+errors user-friendly script-error contract.
 """
 from __future__ import annotations
 

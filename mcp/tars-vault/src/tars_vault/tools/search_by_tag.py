@@ -24,7 +24,7 @@ from typing import Any
 from .. import _common
 
 
-SKIP_DIRS = {".git", ".obsidian", ".claude", "_system/embedding-cache"}
+SKIP_DIRS = {".git", ".obsidian", ".claude", "_system/embedding-cache", "_system/backups"}
 
 
 def _normalize(tag: str) -> str:

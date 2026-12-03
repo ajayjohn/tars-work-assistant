@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -21,6 +22,8 @@ FIXTURE_VAULT = TESTS / "fixtures" / "fixture-vault"
 def _run_script(path: Path) -> int:
     env = os.environ.copy()
     env.setdefault("TARS_VAULT_PATH", str(FIXTURE_VAULT))
+    # Never let a test write the user's real install pointer.
+    env.setdefault("TARS_INSTALL_POINTER", str(Path(tempfile.gettempdir()) / "tars-stdlib-suite-pointer.json"))
     print(f"==> {path.name}")
     proc = subprocess.run(
         [sys.executable, str(path)],
@@ -39,7 +42,8 @@ def _run_script(path: Path) -> int:
 
 
 def main() -> int:
-    for name in ("test_tools.py", "test_skeleton.py", "test_search_index.py"):
+    for name in ("test_tools.py", "test_skeleton.py", "test_search_index.py", "test_knowledge_model.py",
+                 "test_thinking_tools.py"):
         rc = _run_script(TESTS / name)
         if rc != 0:
             return rc

@@ -1,10 +1,107 @@
 # Changelog
 
 
+## v4.0.0 (2026-12-03)
+
+### Added
+
+- **Extension manifest fields.** `activation` (`matched` or `always`), `summary`, and `provides` (capability → tool patterns). `applies_to` accepts a list, a skill-to-modes map, or the older `{skills, modes}` form; modes rank matches but never exclude them. `owns.tags` accepts a string or a list.
+- **Capability resolution order.** Extension `provides`, then `_system/integrations.md` preferences, then the tools registry. Results add `resolution` (`resolved`, `unresolved`, `ambiguous`) and accept older capability names as aliases. New core vocabulary: calendar, tasks, focus-areas, email, messages, meeting-recording, sessions, documents, project-tracker, wiki, people-directory, scheduler.
+- **Installation settings.** `_system/settings.yaml` with a typed schema and the new `read_setting` helper tool. See `docs/SETTINGS.md`.
+- **Install pointer.** `/welcome` registers `~/.tars/install.json` so hooks and the helper find the workspace from scheduled runs and other working directories.
+- **Session digest** (at most 1,200 characters) listing the workspace, always-on extensions, the pre-flight rule, and recent hook errors.
+- **Shared pre-flight block** in every skill and command, kept identical by `tests/validate-preflight.py`, plus `templates/scheduled-run-prompt.md` for scheduled jobs.
+- **Advisory extensions warn instead of staying silent.** A provider call made before its advisory extension is loaded still runs, but the agent is told to load the extension first and the skip is counted in the next session digest.
+- **Digest names governed tools** for `required` and `fail_closed` extensions, and prompts `/doctor` when the install pointer is missing or stale.
+- **`/doctor` registers existing workspaces** for the install pointer (`runtime_info` with `register_install=true`).
+- **Researched settings defaults:** mail reads 15 per run and 40 per day, proposals 3 per item and 15 per run, staleness 30/60/90 days (rationale in `docs/SETTINGS.md`).
+- **Native write guard.** Host `Write`/`Edit`/`MultiEdit`/`NotebookEdit` calls into paths or tags owned by fail-closed extensions are denied.
+- **`tests/validate-no-private-data.py`** and an extension contract suite in CI.
+- **Knowledge model.** Living notes (`memory/**`, current truth, rewritten in place) and records (dated, append-only), with `tars-nature`, `tars-last-confirmed`, `tars-as-of`, `tars-supersedes` and `tars-superseded-by`. Fixed section templates per type under `sections:` in `schemas.yaml`. See `docs/KNOWLEDGE-MODEL.md`.
+- **Write primitives:** `update_section`, `replace_text`, `rename_note`, `merge_notes`, `supersede_note`, `refresh_hub`, `snapshot_notes`, `detect_overlap`, `plan_note_migration`. Merges and supersession require `approved=true`.
+- **Source authority** in core: user in session, live systems, living notes, dated records, correspondence, web. Older records that disagree are cited as history.
+- **Maintain modes** `consolidate` and `migrate-memory`, each snapshot-first and one cluster per session.
+- **`scripts/knowledge-lint.py`** (wired into `/lint`): dated headings in living notes, duplicate subjects, keys outside the schema, stale index, stray backups, unconfirmed living notes, missing schema.
+- **Schema keys are enforced.** Writes to typed notes refuse `tars-` keys outside the type's schema; known synonyms (`tars-updated`, `tars-meeting-date`, ...) are renamed on write. Keys earlier versions wrote (`tars-archived-at`, `tars-staleness` on initiatives and decisions, transcript source fields, ...) are now in the schema.
+- **`migrate_keys`** reconciles a whole workspace in one pass: synonyms renamed, `tars-name`/`tars-related` folded into aliases and the Related section, and one keep/drop/rename decision per remaining key (keep adds it to the workspace schema). Snapshot first.
+- **Automatic repairs.** SessionStart re-indexes notes edited outside TARS (time-boxed) and, once a day, restores a missing schema, registers the install pointer, sweeps stray backups and counts keys outside the schema. `/doctor` runs every safe repair (`runtime_info(repair=true)`) and asks one keep/drop question for the rest.
+- **`memory.host_auto_memory`** setting (default `off`): the workspace's `.claude/settings.json` turns Claude Code's own auto-memory off so "remember this" goes to TARS memory. The digest and runtime contract say the same.
+
+- **Autonomy tiers and live capture.** Silent (logged, reversible), confirm and never tiers replace the blanket review rule; a working agreement can move classes between silent and confirm. Every session keeps a ledger of commitments, asks, decisions, corrections and preferences and shows at most one summary line per exchange.
+- **Session markers and digest.** Hooks mark every Claude session on the machine in `inbox/sessions/` (through the install pointer; `sessions.excluded_projects` opts folders out). `session_digest` is the built-in `sessions` source: sessions captured live are skipped, the rest are read once and recorded in a daily session-digest record.
+- **`maintain sweep`.** Unattended-safe collection from email, messages, meeting recordings, sessions and inbox files, each with a watermark. `sweep_state` triages on metadata (bulk, notification, announcement and copy-only mail is never opened), enforces a hard per-run and per-day read budget and one read per conversation, routes long transcripts to the meeting workflow, and records per-source health. A messages provider must declare its `scope`.
+- **Proposals.** `proposals` is the owner's private queue of tasks and discussion points, capped per item and per run and de-duplicated; promotion needs the owner's reply. A tasks provider may declare `supports_proposed` and `supports_heartbeat`.
+- **Focus areas.** New `focus-area` living note type and template (`memory/focus-areas/`): an outcome with a finish line, owned or delegated, with a requester. The initiative skill plans and reports focus areas.
+- **Freshness.** `freshness` computes bands from last activity using the `staleness.*` settings; ranking fades with age, stale items wait for the weekly "still relevant?" batch, nothing closes automatically.
+- **Briefing prepare and converse.** An unattended prepare run writes a draft; the conversation has three passes with one question each and persists nothing without a reply. Weekly adds proposal triage, the still-relevant batch and `understanding_check` (up to five beliefs, contradicted ones first).
+- **`learn calibrate`.** Builds `_system/user-model.md` and `_system/working-agreement.md` (`write_profile`, after review); unattended runs read both.
+- **`scheduled_jobs`.** Jobs and times come only from the `schedule` setting; generated prompts carry the pre-flight and the unattended contract.
+- **Telemetry.** Hooks record `session_start`, `session_end`, `session_compact` and `skill_invoked`; a test fails when none are recorded. `docs/CAPTURE.md` describes the whole loop.
+- **Research protocol** (`skills/core/references/research.md`). Evidence tiers by source kind; a status question checks the live system and recent correspondence before memory and answers with dates and links; one bounded subagent per source; `research.query_budget` (default 3 queries per source per question); what a run learns is reconciled on write.
+- **Validators.** `tests/validate-skill-links.py` (every reference, repository path, core section and Markdown link resolves; nothing shipped cites a document outside the repository). `validate-harness-budget.py` now also checks every reference and resource file (12,000 characters), the description format, that no legacy protocol file remains, and that no skill names a model. `validate-preflight.py` checks that every subagent brief carries the extension instructions or says the main agent makes all provider calls. These, the framework-contract, docs, Phase 5/6 and smoke tests run in `tests/run-all.sh`, which the regression suite and release workflow run.
+- **`docs/HOSTS.md`**: host differences by capability, in one place.
+- **Note aliases resolve.** `resolve_alias` falls back to `aliases` in `memory/` frontmatter, so a renamed subject's old title still resolves.
+- **`freshness` scopes** `focus-areas`, `tasks` and `workspace` (the default).
+- **Method catalogs.** 55 critique and elicitation methods and 35 ideation techniques ship as data, served by the new `methods` helper tool: categories, a filtered list of at most 15, one method, or a category-diverse random draw. Listing a whole catalog is refused. Favourites, your own methods and new categories come from `thinking.*` settings; shipped catalogs are never edited.
+- **Stances.** `think` and `ideate` run as facilitator, partner or do-it-for-me (`thinking.default_stance`), one prompt per message in the dialogue stances.
+- **Pressure test (`think refine`).** Offers a few methods from fitting categories (reshuffle, list, proceed), runs the chosen one, and proposes changes; nothing changes until you accept, and each pass builds on the accepted version. Offered after a `create` outline, a `communicate` draft, a focus-area plan, a requirements draft, and before any decision is recorded. Unattended runs three methods and changes nothing.
+- **The room** replaces the scripted council: voices with an incentive and a behaviour, from `thinking.personas`, your own personas, and simulated stakeholders built from people notes. Each simulated position is cited and labelled "(simulated)"; nothing is written to that person's note. You address, summon or dismiss voices; synthesis only when you end it.
+- **Forge.** An interactive stress test: one question at a time with a current hypothesis, two voices per turn, honest exits (hardened, killed, clearer). The one-shot validation stays as the quick version.
+- **Review lenses.** Adversarial, claims, structure and prose, and reader lenses (`thinking.reader_lenses`) run in parallel fresh contexts; the main agent verifies, grades, groups by root cause and routes findings, decisions first, and lists rejected findings with reasons. A separate red-team option gets only the conclusion and a search budget.
+- **Ideation phases.** Diverge and converge are separate; narrowing uses one named convergence move. Idea-count targets come from `thinking.idea_targets`. The distant-domain collision engine is one technique among the catalog.
+- **Requirements family in `create`:** brief, requirements document, PR/FAQ, options paper (hard gates apart from a re-weightable matrix, named runner-up, the strongest argument against the pick, the cheapest way to stay reversible, facts cited from the workspace), and a distillate generated from a session log.
+- **Course correction and retrospectives** for focus areas: an evidenced trigger, exactly three options (adjust, roll back, re-scope) with effort, risk and viability, old/new changes and explicit approval; retrospectives with sourced findings, dispositions and lessons routed to `learn`.
+- **Research discipline.** A plan gate before multi-source runs, effort presets, claim verdicts (verified, disputed, unverified, overturned), freshness windows by kind of fact (`research.freshness_windows`), contrary evidence and a staleness map, a stop-and-write valve, and a paste-ready prompt for outside research tools.
+- **Session logs.** The new `session_log` helper tool keeps an append-only, atomically written log of each thinking session; any skill offers to resume an open one, artifacts are generated from the log alone, and `learn` reads closed logs.
+- **What next.** A small workflow catalog (`skills/core/references/next-steps.md`) lets help recommend the next step from what already exists; skills hand off at checkpoints per `handoffs.on_complete`.
+- **Skill evaluations** (`tests/evals/`): judgment-heavy skills are run against the bare model, a stripped variant (card only) and a rubric scored by a blind judge, plus trigger accuracy, on a fictional fixture workspace. `tests/validate-evals.py` keeps the cases complete in CI.
+
+### Changed
+
+- **Initiatives are background.** Initiative notes no longer carry `tars-status` or `tars-health` (retired; `runtime_info(repair=true)` drops them after a snapshot) and there are no stale-initiative warnings or context gaps.
+- **Task age is computed.** `tars-age-days` and `tars-escalation-level` are retired; the escalation ladder that pushed old tasks up is replaced by `freshness`.
+- **Scheduling has one path.** The host-specific scheduler special case, the CronCreate expiry timer and its re-registration notice, and the `cron_jobs` copy in housekeeping state are removed; SessionStart reports jobs in the `schedule` setting that are not registered, and says once when nothing is scheduled ("set up my schedules" routes to setup). The helper's tool modules load on first use, which keeps SessionStart well under its 300 ms budget.
+- **Session stubs replaced.** PreCompact and SessionEnd no longer write `inbox/pending/claude-session-*.md`; they maintain the session marker instead.
+- **Persona defaults** name think modes (`analyze`, `refine`, `room`, `forge`) instead of letters.
+- **Skills rewritten to one canon.** Every skill card states the destination rather than the route, has a "summary. Use when the user says ..." description, attended and unattended variants instead of "ask before bulk", and detail in `references/`. The `legacy-full-protocol.md` files are gone; their rules live in the references that use them.
+- **Weekly review is a journal record.** `maintain weekly` writes `journal/YYYY-MM/YYYY-MM-DD-weekly-review.md` (the sweep reads `inbox/pending/` as intake) and reads unattended lint records from `journal/YYYY-MM/YYYY-MM-DD-lint.md`.
+- **Session self-evaluation** is restated in core: one closing question per session, logged to `_system/backlog/` only on a yes, de-duplicated by occurrence count. The backlog schemas accept every key the shared backlog template writes.
+- **Briefing template** follows the 4.0 shapes (most important, proposals, weekly batches, draft status); the Monday daily briefing keeps the 7-day telemetry rollup.
+- **Mobile guidance** describes capture into swept sources and reading prepared drafts. Model names, citations to outside documents and "the assistant does not run in the background" are gone from skills and docs.
+- `commands/README.md` moved to `docs/COMMANDS.md` so it no longer registers as a command; the release inventory counts `skills/*/SKILL.md` and `commands/*.md`; `.mcp.json` points `PYTHONPATH` at the plugin root.
+
+- `read_extension` pages large files (`offset`, `complete`, `next_offset`); an extension counts as loaded only when its instructions have been read to the end.
+- `resolve_extension` returns every match and a `load` list.
+- The provider-bypass guard applies whatever skill is active, ignores detection patterns, and skips tool-name endings shared by several servers.
+- `SessionStart` no longer runs integration discovery; `refresh_integrations` runs in-process from the session's tools.
+- Workspace system seeds moved from `_system/` to `templates/system/` so packaged installs receive them.
+- `append_note` refuses living notes; memory updates in learn and meeting rewrite sections instead of appending dated blocks.
+- Backups moved from `.bak` files beside notes to `_system/backups/` with retention (legacy `.bak` copies are moved, never pruned); every write refreshes the keyword index and logs to `_system/changelog/`.
+- `create_note` honours `template`, stamps `tars-last-confirmed` or `tars-as-of`, errors when `schemas.yaml` is missing, and warns about keys outside the schema. `scaffold_workspace` writes `schemas.yaml`.
+- Search excludes superseded notes and `archive/` (except transcripts) by default and annotates results with nature and dates. `rerank` reads BM25 as lower-is-better, ranks living notes first and drops the transcript boost.
+- `entity_timeline` lists records only by default and flags superseded ones; answer, briefing and initiative use it for history.
+- Frontmatter values starting with a YAML indicator (such as `[[Link]]`) are now quoted, so wikilink properties stay strings.
+- Transcript formats are generic: `vtt`, `speaker-json`, `speaker-labelled`, `raw_text`.
+- Examples, tests, and templates use fictional people and providers; no named product is a default source.
+
+### Fixed
+
+- `fix-wikilinks.py`, `heal-wikilinks.py` and `health-check.py --fix-prefixes` write through the local TARS helper (`tars_vault.script_writes`): protected and extension-owned notes are refused, prior versions go to `_system/backups/`, the index is refreshed and each change is logged. They no longer leave `.pre-v3.1-wiki-backup` or `.pre-migration` copies beside notes.
+- Tag search, backlink checks and link rewrites skip `_system/backups/`, so de-duplication never matches a backup and a move never edits one.
+- Backup pruning never removes moved legacy `.bak` copies.
+- The brand pointer in communicate and create reads `_system/config.md` through `read_system_file` and caches with the protected-path flag; the old `read_note(file="config")` call never found the file.
+
+### Removed
+
+- `scripts/capability-classifier.py` and its YAML; classification lives in the helper's provider catalog.
+
+
 ## v3.7.3 (2026-06-16)
 
 ### Fixed
 
+- **Slash commands reach their skill.** Command wrappers pointed at `skills/<name>/` relative to the session folder, which does not exist inside a workspace, so `/doctor` and the others ran without their skill. They now read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md`.
+- **Tests never touch the real install pointer.** The regression suite and helper tests use a throwaway `TARS_INSTALL_POINTER`; automatic pointer registration never replaces a pointer that names another live workspace.
 - **Extension load acknowledgement works across Claude plugin mounts.** `PostToolUse` now recognizes TARS vault `read_extension` calls by normalized tool action and TARS/vault server identity instead of one canonical MCP tool name, so plugin-namespaced or hyphenated tool names can still unlock legitimate extension provider calls.
 
 

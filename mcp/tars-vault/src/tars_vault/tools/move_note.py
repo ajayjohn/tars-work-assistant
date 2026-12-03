@@ -25,7 +25,7 @@ from ..telemetry import append_event
 from . import extension_common as ext
 
 
-SKIP_DIRS = {".git", ".obsidian", ".claude"}
+SKIP_DIRS = {".git", ".obsidian", ".claude", "_system/backups"}
 
 
 def move_note(**kwargs: Any) -> dict:

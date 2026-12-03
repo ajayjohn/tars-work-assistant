@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: Check whether TARS is installed correctly and the local helper can read and write the workspace
+description: 'Checks and repairs the TARS install and workspace. Use when the user says "check TARS install", "diagnose TARS", "TARS setup is not working", "local TARS helper", "/doctor".'
 user-invocable: true
 triggers:
   - "/doctor"
@@ -20,39 +20,59 @@ help:
 
 # Doctor: check TARS install
 
-Use this skill when setup fails, TARS cannot write to the workspace, or the user asks whether their install is healthy.
+<!-- tars:preflight -->
+**Extension pre-flight (required).** Before this workflow reads sources, calls a provider, or briefs a subagent: call `mcp__tars_vault__resolve_extension` with the skill and mode, then read every id in `load` to the end with `mcp__tars_vault__read_extension` (page with `offset` until `complete` is true) and follow it. Resolve providers with `mcp__tars_vault__resolve_capability` and branch on `resolution` (`resolved`, `unresolved`, `ambiguous`). A subagent brief either includes the loaded extension instructions or states that the main agent makes all provider calls.
+<!-- tars:preflight:end -->
 
-## Step 1: Try the local helper check
+Use when setup fails, TARS cannot write to the workspace, or the user asks
+whether the install is healthy. The user is often nontechnical and mid-failure:
+the first answer is short, plain and ends with what to do next. Technical
+detail goes under `Details`, only when needed.
 
-Call `mcp__tars_vault__runtime_info` with the active workspace path if known.
+## Check and repair
 
-If it returns:
+Call `mcp__tars_vault__runtime_info(repair=true)`. Pass `vault` only when the
+user named a folder; otherwise the helper uses the active workspace. Do not ask
+before repairing: every repair is safe and reversible (restore a missing schema,
+register the install pointer, move stray `.bak` files into `_system/backups/`,
+re-index notes edited outside TARS, rename schema-key synonyms after a
+snapshot). Report `repairs` in one short block.
 
-- `required_runtime: "ok"`: tell the user the local TARS helper is connected.
-- `required_runtime: "error"`: show the recovery block in Step 3.
-- `optional_search: "degraded"`: mention that semantic search enhancements are unavailable, but setup and keyword search still work.
+| Result | Say |
+|---|---|
+| `required_runtime: "ok"` | the local TARS helper is connected |
+| `required_runtime: "error"` | the recovery message below |
+| `optional_search: "degraded"` | semantic search enhancements are unavailable; setup and keyword search still work |
 
-Do not treat missing `fastembed` or `sqlite-vec` as setup blockers.
+Missing `fastembed` or `sqlite-vec` is never a setup blocker.
 
-## Step 2: Check workspace consistency
+When the helper is connected and a workspace is known, summarise: the active
+workspace path, whether `_system/install.yaml` exists, whether the workspace is
+writable, and whether setup looks complete.
 
-If the helper is connected and a workspace path is known, summarize:
+Two checks need one answer from the user, in the same turn:
 
-- active workspace path
-- whether `_system/install.yaml` exists
-- whether the workspace is writable
-- whether setup looks complete
+- **`schema_keys` needs a decision.** Call `mcp__tars_vault__migrate_keys`
+  (plan only) and show one table: type, key, notes, sample values, recommended
+  action (keep adds the key to the schema; drop removes it, and the value stays
+  in the snapshot and changelog). Ask once: "Apply these?" On yes, call
+  `migrate_keys(apply=true, approved=true, accept_recommended=true,
+  decisions={...any the user changed})`. Never leave the keys for lint to keep
+  reporting.
+- **`install_pointer` records another workspace.** Ask once which folder is the
+  user's workspace; if it is this one, call
+  `runtime_info(vault=<this folder>, register_install=true)`. TARS never
+  switches the pointer without that answer, because the pointer decides where
+  every later write lands.
 
-Keep the first answer short. Put technical details under `Details` only if needed.
+## Missing local helper
 
-## Step 3: Missing local helper recovery
-
-If `mcp__tars_vault__runtime_info` is unavailable, do not mention raw MCP tool names in the user-facing response. Say:
+When `runtime_info` is unavailable, never name raw tool names. Say:
 
 ```markdown
 I can't safely finish TARS setup because the local TARS helper is not connected.
 
-This helper creates and checks the workspace in the background. This is not an Obsidian, calendar, task, email, or Slack issue. Those integrations are optional.
+This helper creates and checks the workspace in the background. This is not an Obsidian, calendar, task, email, or chat issue. Those integrations are optional.
 
 Try this:
 1. Make sure the TARS plugin is enabled in Claude.
@@ -63,18 +83,11 @@ Try this:
 Details: TARS needs Python 3.10+ and the bundled `tars-vault` helper. It does not require the Python `mcp` package for first setup. Semantic search packages are optional and can be added later.
 ```
 
-If the user is in a code checkout and asks for technical help, suggest:
+If the user is in a code checkout and asks for technical help, suggest
+`python3 scripts/doctor.py --workspace "<path to your TARS workspace>"`.
 
-```bash
-python3 scripts/doctor.py --workspace "<path to your TARS workspace>"
-```
+## Closeout
 
-## Step 4: Closeout
-
-If the check passes, end with:
-
-```markdown
-TARS is ready. If this is your first run, use `/welcome`, or just say "set up TARS."
-```
-
-If there are warnings only, say setup can continue and name the feature that will be degraded.
+- Check passed: "TARS is ready. If this is your first run, use `/welcome`, or
+  just say "set up TARS.""
+- Warnings only: setup can continue; name the feature that is degraded.

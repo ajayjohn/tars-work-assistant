@@ -4,7 +4,7 @@ tars-persona-name: Support / Operations Lead
 tars-persona-summary: Owns incidents, SLAs, customer escalations, runbooks, and on-call.
 tars-config-defaults:
   tars-bluf-level: high
-  tars-default-analysis-mode: B
+  tars-default-analysis-mode: room
   tars-review-gate-strictness: standard
   tars-briefing-style: operational
 tars-taxonomy-tags:
@@ -35,4 +35,4 @@ TARS will bias toward:
 - **Postmortem followthrough** — postmortem action items are tracked as tasks linked to the incident; open postmortem actions over 30 days old appear in the weekly briefing.
 - **Recurring-issue surfacing** — incidents grouped by `tars/recurring-issue` highlight repeat offenders that need engineering investment.
 
-Default analysis mode is `B` (Strategic Council) for postmortem reviews and prioritizing reliability investments.
+Default analysis mode is `room` (a multi-voice discussion you steer) for postmortem reviews and prioritizing reliability investments.

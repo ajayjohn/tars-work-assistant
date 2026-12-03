@@ -26,7 +26,7 @@ Persona frontmatter must include:
 Valid `tars-config-defaults` keys (subset; extend as needed):
 
 - `tars-bluf-level`: `high` | `medium` | `low`
-- `tars-default-analysis-mode`: `A` | `B` | `C` | `D` | `E` (per `skills/think/manifesto.md`)
+- `tars-default-analysis-mode`: a think mode the owner reaches for first: `analyze` | `refine` | `room` | `forge` | `review` | `deep` | `discovery` (see `skills/think/SKILL.md`)
 - `tars-review-gate-strictness`: `strict` | `standard` | `lenient`
 - `tars-briefing-style`: `executive` | `analytical` | `operational`
 

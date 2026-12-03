@@ -6,21 +6,38 @@ tars-summary: ""
 tars-status: active
 tars-owner: ""
 tars-staleness: seasonal
+tars-nature: living
+tars-last-confirmed: {{date}}
 tars-created: {{date}}
 tars-modified: {{date}}
 ---
 
-## Overview
+## Summary
 
 
-## Key features
+## Current state
 
 
-## Technical details
+## People and roles
 
 
-## Stakeholders
+## Commercials
 
 
-## Recent context
+## Architecture
+
+
+## Decisions in force
+
+
+## Open questions
+
+
+## Related
+
+
+## Sources
+
+
+## Milestones
 

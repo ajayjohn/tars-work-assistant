@@ -6,7 +6,10 @@ on:
       - 'skills/**'
       - 'scripts/**'
       - 'templates/**'
-      - '_system/**'
+      - 'commands/**'
+      - 'hooks/**'
+      - 'mcp/**'
+      - 'docs/**'
       - '_views/**'
       - '.claude-plugin/**'
       - 'tests/**'
@@ -43,7 +46,7 @@ jobs:
           # contexts/, inbox/, archive/ are vault-side — they live in the user's
           # working vault and must NEVER be checked into the plugin repo (per
           # CLAUDE.md "Plugin/vault boundary" guidance).
-          for dir in _system _views templates scripts skills tests; do
+          for dir in _views templates scripts skills tests; do
             if [ ! -d "$dir" ]; then
               echo "::error::Missing required directory: $dir"
               ERRORS=$((ERRORS + 1))
@@ -51,7 +54,7 @@ jobs:
           done
 
           # Check required system files
-          for f in _system/config.md _system/schemas.yaml _system/guardrails.yaml _system/alias-registry.md; do
+          for f in templates/system/schemas.yaml templates/system/guardrails.yaml templates/system/housekeeping-state.yaml templates/system/activity-ledger.yaml; do
             if [ ! -f "$f" ]; then
               echo "::error::Missing system file: $f"
               ERRORS=$((ERRORS + 1))

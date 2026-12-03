@@ -2,17 +2,63 @@
 
 ## Gather
 
-- Calendar events for target date
-- Tasks due or overdue
-- Workspace map: active initiatives, inbox count, recent journal
-- Context gaps
-- People profiles for high-priority attendees
+Briefs for parallel gathering are in `gather.md`.
+
+- Calendar events for the target date (after 5 PM local time, tomorrow).
+- Tasks and open focus areas, ranked by `freshness`: with a tasks provider pass
+  its tasks as `items` plus `scope="focus-areas"`; without one, `scope="workspace"`.
+  The daily list holds only fresh and aging items, ranked by a weight that fades
+  with age. Stale items wait for the weekly batch; never list them today.
+- Open proposals (`proposals(action="list")`) staged since the last briefing.
+- `context_gaps`, the last sweep (`sweep_state(action="status")`), inbox count.
+- For each meeting's main attendees and subject: `context_bundle` for current
+  state, `entity_timeline` for what changed since the last meeting.
+
+## Cross-reference
+
+- Match every attendee to a people note. Attendees with no note are listed
+  under "Unrecognized people" for the owner to act on; do not create notes.
+- Link tasks and proposals to meetings by person, focus area or topic.
+- Find open blocks of 30 minutes or more and pair them with the top priority.
+- Note responses the owner owes to people they meet today.
 
 ## Shape
 
-Start with the single most important thing. Then include schedule, priority
-tasks, meeting prep, initiative pulse, gaps, and one next ask if needed.
+Start with the single most important thing. Then, in order and only when
+there is content:
 
-Save as `journal/YYYY-MM/YYYY-MM-DD-daily-briefing.md` unless this is purely a
-re-entry orientation with no new durable content.
+- **Schedule**: time, meeting, key attendees, prep needed; open blocks shown
+  as focus time.
+- **Priorities**: today's ranked list; overdue items first and marked, with
+  the due date. Note which task relates to which meeting.
+- **People I'm meeting**: context, open items, responses owed, one thing to
+  ask about.
+- **New proposals** and anything the sweep held for confirmation.
+- **Focus opportunities**: open block, suggested task.
+- **Unrecognized people**.
+- **System status**: live counts, inbox items pending, last sweep.
+- **Next useful thing**: the one coaching slot (see the card).
+- **Telemetry rollup (last 7 days)**, Mondays only: the text output of
+  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/telemetry-rollup.py --vault <workspace>
+  --days 7 --format text`, indented two spaces. Leave the section out when the
+  script fails or reports no events. Weekly maintenance runs the same script,
+  so the numbers agree.
+- Footer: sources queried (meetings, tasks, notes read); older memory used
+  above is cited "as of DATE".
 
+## Save
+
+```text
+mcp__tars_vault__create_note(
+  name="YYYY-MM-DD Daily Briefing",
+  path="journal/YYYY-MM/YYYY-MM-DD-daily-briefing.md",
+  template="briefing",
+  frontmatter={"tags": ["tars/journal", "tars/briefing"],
+               "tars-date": "YYYY-MM-DD", "tars-briefing-type": "daily",
+               "tars-briefing-status": "draft", "tars-created": "YYYY-MM-DD"},
+  body=<briefing markdown>)
+```
+
+`draft` when prepared unattended; the converse pass marks it `final`. The
+helper adds the space-form alias, so `[[YYYY-MM-DD Daily Briefing]]` resolves.
+Show the full daily briefing to the owner.
