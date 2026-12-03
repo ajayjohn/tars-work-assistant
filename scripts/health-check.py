@@ -12,7 +12,6 @@ import os
 import json
 import re
 import argparse
-import shutil
 from pathlib import Path
 from datetime import datetime, date
 
@@ -39,7 +38,6 @@ KEY_MAP = {
     "created": "tars-created",
     "modified": "tars-modified",
     "updated": "tars-modified",
-    "health": "tars-health",
 }
 
 TAG_NAMESPACE_MAP = {
@@ -60,6 +58,15 @@ RESERVED_NON_PREFIX = {"tags", "aliases"}
 POLLUTION_SKIP_PREFIXES = ("_system/", "_views/", "archive/")
 FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n?", re.DOTALL)
 
+
+
+def _helper_rewrite():
+    """The local TARS helper's write path for scripts (backups, changelog, index, guards)."""
+    src = Path(__file__).resolve().parents[1] / "mcp" / "tars-vault" / "src"
+    if src.is_dir() and str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    from tars_vault.script_writes import rewrite_note  # noqa: E402
+    return rewrite_note
 
 def load_yaml_file(filepath):
     """Load a YAML file. Returns None on missing or unparseable input so callers
@@ -313,7 +320,7 @@ def check_missing_frontmatter(vault_path):
 def scan_flagged_markers(body):
     """Find <!-- tars-flag:negative YYYY-MM-DD --> markers and their content.
 
-    Merged in from the retired scripts/scan-flagged.py (PRD §7.4).
+    Merged in from the retired scripts/scan-flagged.py.
     """
     findings = []
     pattern = re.compile(
@@ -576,13 +583,13 @@ def fix_frontmatter_prefixes(vault_path, apply=False):
         summary["files"].append({"path": rel.as_posix(), **report})
         summary["unmapped_keys"].update(report["unmapped"])
         if apply:
-            backup = md_file.with_suffix(md_file.suffix + ".pre-migration")
-            if not backup.exists():
-                shutil.copy2(md_file, backup)
-            md_file.write_text(
-                "---\n" + emit_frontmatter_block(migrated) + "\n---\n" + body,
-                encoding="utf-8",
+            result = _helper_rewrite()(
+                vault, md_file, "---\n" + emit_frontmatter_block(migrated) + "\n---\n" + body,
+                tool="health-check", summary="namespaced frontmatter keys",
             )
+            if result.get("status") != "ok":
+                summary.setdefault("write_errors", []).append(
+                    {"path": rel.as_posix(), "reason": result.get("reason")})
 
     summary["unmapped_keys"] = sorted(summary["unmapped_keys"])
     return summary

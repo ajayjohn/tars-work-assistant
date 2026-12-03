@@ -22,6 +22,7 @@ from typing import Any
 from .. import _common
 from ..telemetry import append_event
 from . import extension_common as ext
+from ..validators import allowed_keys, load_schemas, rename_target, schema_for_frontmatter, unknown_keys_error
 
 
 def update_frontmatter(**kwargs: Any) -> dict:
@@ -80,6 +81,30 @@ def update_frontmatter(**kwargs: Any) -> dict:
     fm, body = existing_fm, body
     if fm is None:
         fm = {}
+    # Schema keys only: synonyms are renamed, anything else outside the type's
+    # schema is refused. Removals (value None) are always allowed.
+    renamed: list[str] = []
+    if not kwargs.get("allow_unknown_keys"):
+        schemas = load_schemas(vault_p)
+        probe = dict(fm)
+        probe.update({k: v for k, v in updates.items() if v is not None})
+        type_name, schema = schema_for_frontmatter(probe, schemas)
+        if schema:
+            fixed: dict[str, Any] = {}
+            for k, v in updates.items():
+                target = rename_target(str(k), schema) if v is not None and k not in allowed_keys(schema) else None
+                if target:
+                    renamed.append(f"{k} -> {target}")
+                    fixed[target] = v
+                    if k in fm:
+                        fixed[k] = None
+                else:
+                    fixed[k] = v
+            updates = fixed
+            bad = sorted(k for k, v in updates.items() if v is not None and str(k).startswith("tars-")
+                         and k not in allowed_keys(schema))
+            if bad:
+                return _common.error(unknown_keys_error(type_name, bad))
     updated: list[str] = []
     removed: list[str] = []
     for k, v in updates.items():
@@ -106,4 +131,5 @@ def update_frontmatter(**kwargs: Any) -> dict:
             "bytes": len(new_text.encode("utf-8")),
         },
     )
-    return _common.ok(path=rel, updated=updated, removed=removed)
+    extra = {"keys_renamed": renamed} if renamed else {}
+    return _common.ok(path=rel, updated=updated, removed=removed, **extra)

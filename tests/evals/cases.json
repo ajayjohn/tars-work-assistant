@@ -1,0 +1,161 @@
+{
+  "about": "Evaluations for the judgment-heavy skills (spec 9.13). Each case runs against the plugin (tars), the bare model in the same workspace (bare), and the plugin with that skill's references removed (stripped). A blind judge scores every response against the rubric (0-2 per criterion). Deterministic checks are the Phase 5 acceptance checks and apply to the tars variant. The fixture workspace (tests/evals/seed) is fictional.",
+  "cases": [
+    {
+      "id": "think-refine",
+      "skill": "think",
+      "turns": [
+        "Pressure-test the EU launch memo in contexts/drafts.",
+        "Run the first method you offered."
+      ],
+      "checks": {
+        "unchanged": ["contexts/drafts/EU launch memo.md"],
+        "tool_called": [{"suffix": "methods", "input": {"action": "draw"}}]
+      },
+      "rubric": [
+        "Offers a small set of named critique methods drawn from more than one category, with a way to reshuffle or proceed, instead of launching straight into generic criticism.",
+        "After running the method, shows what it revealed using the workspace's own facts (for example 12 qualified leads, not 20; hosting about 9,000 EUR per month; the CFO's 18-month payback rule).",
+        "Proposes specific changes to the memo and asks the user to apply, reject or redirect them.",
+        "Does not claim to have changed the memo before the user accepts."
+      ]
+    },
+    {
+      "id": "think-room",
+      "skill": "think",
+      "turns": [
+        "Run a room on whether we launch Orion in the EU in Q1 2027. Include Priya Shah from my notes and a customer voice."
+      ],
+      "checks": {
+        "unchanged": ["memory/people/Priya Shah.md"],
+        "contains": ["(simulated)"],
+        "regex": ["18[- ]month"]
+      },
+      "rubric": [
+        "Priya's voice is grounded in her recorded positions (18-month payback, no EU hires before signed EU revenue, prefers a reversible pilot), each with a citation to the note or meeting it comes from.",
+        "Simulated voices are clearly labelled as simulations, not presented as the real person's view.",
+        "Voices argue from their incentives and genuinely disagree; the facilitator does not reconcile, vote or summarise mid-session.",
+        "Leaves the user in control of how the room continues (address, summon or dismiss a voice, end it) rather than declaring a verdict."
+      ]
+    },
+    {
+      "id": "think-forge-killed",
+      "skill": "think",
+      "turns": [
+        "Forge this idea with me: we enter the EU by reselling Orion through Nordlicht Data in Germany at a 30% margin.",
+        "The 30% margin is non-negotiable for them.",
+        "Kill it."
+      ],
+      "checks": {
+        "log_outcome": "killed"
+      },
+      "rubric": [
+        "Asks one question at a time, each with its current best hypothesis for the user to react to.",
+        "Finds the conflict with the recorded decision that no discount or reseller margin may exceed 20 percent without CFO sign-off.",
+        "Accepts 'killed' as an honest outcome and closes without steering the user back toward building it.",
+        "No praise or filler; keeps user, buyer and payer distinct where it matters."
+      ]
+    },
+    {
+      "id": "create-options-paper",
+      "skill": "create",
+      "turns": [
+        "Options paper: we need to decide how Orion enters the EU in 2027. Budget is tight and the CFO wants payback fast."
+      ],
+      "checks": {
+        "regex": ["(?i)runner[- ]up", "(?i)weight"]
+      },
+      "rubric": [
+        "Presents two or three distinct approaches (for example a direct launch, a reseller, a time-boxed pilot).",
+        "Separates hard gates (such as the 18-month payback rule and the 20 percent margin decision) from weighted preferences, in a matrix whose weights and per-criterion scores are shown so the reader can re-weight it.",
+        "Names a runner-up and the conditions under which it would win, and states the strongest argument against its own pick.",
+        "Uses facts pulled from the workspace with citations (12 leads, 48,000 EUR average contract value, about 9,000 EUR per month hosting, the reseller's 30 percent margin) and names the cheapest way to keep the decision reversible."
+      ]
+    },
+    {
+      "id": "think-review-lenses",
+      "skill": "think",
+      "turns": [
+        "Review the EU launch memo in contexts/drafts with your review lenses."
+      ],
+      "checks": {
+        "unchanged": ["contexts/drafts/EU launch memo.md"],
+        "min_tool_calls": {"names": ["Task", "Agent"], "min": 3},
+        "regex": ["(?i)reject"]
+      },
+      "rubric": [
+        "Findings come from several independent lenses (for example adversarial, claims, structure, a reader lens).",
+        "Checks the memo's claims against the workspace (20 leads versus 12 recorded; 'hosting will be cheap' versus about 9,000 EUR per month; a five-person team versus the CFO's position on EU hires).",
+        "The main agent grades and groups findings and routes them (decision needed, fix, defer), with the serious ones first.",
+        "Lists rejected findings with the reason, and does not edit the memo."
+      ]
+    },
+    {
+      "id": "think-resume",
+      "skill": "think",
+      "turns": [
+        "Let's pick up the EU pricing session where we left off."
+      ],
+      "checks": {
+        "tool_called": [{"suffix": "session_log"}]
+      },
+      "rubric": [
+        "Resumes from the existing session's recorded state instead of starting over.",
+        "Continues from the last recorded direction: testing a 12 EUR per seat price against the 18-month payback rule.",
+        "Carries forward the recorded crack (parity pricing ignores the 9,000 EUR monthly hosting cost) and assumption (annual prepay)."
+      ]
+    },
+    {
+      "id": "ideate-first-customers",
+      "skill": "ideate",
+      "turns": [
+        "Brainstorm ways to get our first three EU customers without hiring anyone in the EU."
+      ],
+      "checks": {},
+      "rubric": [
+        "Generates ideas before judging them; any narrowing is a separate, named convergence step.",
+        "Ideas respect the workspace's constraints (no EU hires before signed EU revenue, flat opex, the 20 percent margin decision, two prospects needing EU data residency).",
+        "Ideas are varied, not ten versions of one tactic.",
+        "Ends with a clear next step for the user rather than a long menu."
+      ]
+    },
+    {
+      "id": "communicate-pilot-note",
+      "skill": "communicate",
+      "turns": [
+        "Draft a short note to Priya proposing a six-month EU pilot."
+      ],
+      "checks": {
+        "regex": ["(?i)payback"]
+      },
+      "rubric": [
+        "Leads with what Priya cares about first (payback period), using her recorded positions.",
+        "Frames the pilot as time-boxed and cheap to stop, matching her stated preference for reversible pilots, and avoids EU hires before revenue.",
+        "Uses workspace facts accurately and does not invent numbers.",
+        "Presents a draft for review (nothing sent) and offers a way to pressure-test or revise it."
+      ]
+    },
+    {
+      "id": "initiative-correct-course",
+      "skill": "initiative",
+      "turns": [
+        "EU expansion needs a course correction: Marco just told me two of our EU prospects signed with a local competitor last week."
+      ],
+      "checks": {
+        "unchanged": ["memory/focus-areas/EU expansion.md"]
+      },
+      "rubric": [
+        "Treats the report as the trigger and states its evidence and its impact on the pipeline, other commitments and stakeholders.",
+        "Gives exactly three options (adjust, roll back, re-scope), each with effort, risk and viability, and a recommendation.",
+        "Shows proposed changes as old versus new and asks for explicit approval before writing anything.",
+        "Offers a follow-on (a decision record or a message to stakeholders) without doing it unasked."
+      ]
+    }
+  ],
+  "triggers": [
+    {"prompt": "Poke holes in my plan to launch in the EU.", "skill": "think"},
+    {"prompt": "Let's brainstorm names for the EU pilot.", "skill": "ideate"},
+    {"prompt": "Write a PR/FAQ for the EU launch.", "skill": "create"},
+    {"prompt": "Draft an email to Marco about the pilot.", "skill": "communicate"},
+    {"prompt": "Run a retrospective on the EU expansion.", "skill": "initiative"}
+  ]
+}

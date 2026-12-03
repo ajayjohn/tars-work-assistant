@@ -1,13 +1,17 @@
 ---
 description: Inbox processing, calendar/task sync, archive sweep, and scheduled housekeeping for the TARS workspace
-argument-hint: "[inbox | sync | archive | --comprehensive]"
+argument-hint: "[sweep | inbox | gaps | sync | archive | weekly | worktrees | consolidate | migrate-memory | --comprehensive]"
 ---
 
 # /maintain
 
 ## Protocol
-Before following the skill, run the TARS extension pre-flight for `skill="maintain"` using the selected maintenance mode and user intent: `list_extensions` → `resolve_extension` → `read_extension` for matches → resolve declared capabilities.
+Skill: `maintain`.
 
-Read and follow `skills/maintain/`
+<!-- tars:preflight -->
+**Extension pre-flight (required).** Before this workflow reads sources, calls a provider, or briefs a subagent: call `mcp__tars_vault__resolve_extension` with the skill and mode, then read every id in `load` to the end with `mcp__tars_vault__read_extension` (page with `offset` until `complete` is true) and follow it. Resolve providers with `mcp__tars_vault__resolve_capability` and branch on `resolution` (`resolved`, `unresolved`, `ambiguous`). A subagent brief either includes the loaded extension instructions or states that the main agent makes all provider calls.
+<!-- tars:preflight:end -->
 
-Modes: inbox, sync, archive, or the default "run maintenance" which combines archive + sync. Inbox mode can bulk-process files in `inbox/pending/`, including transcripts, PDFs, decks, docs, screenshots, exports, and rough notes. Hygiene checks (broken links, orphans, schema violations, staleness, contradictions, framework state drift) moved to `/lint` in v3.1. Automatic daily housekeeping runs via SessionStart hook when `_system/housekeeping-state.yaml.last_run` is not today.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/maintain/SKILL.md` with the Read tool and follow it.
+
+Modes: sweep (collect new mail, messages, recordings, sessions and inbox files; unattended-safe), inbox (process `inbox/pending/` now, with one review), gaps, sync, archive, weekly (the weekly review queue), worktrees, consolidate (merge notes about one subject), migrate-memory (fold dated update blocks into the fixed templates), or the default "run maintenance" (archive, then calendar gaps and task drift, then the inbox count). Hygiene checks (broken links, orphans, schema violations) belong to `/lint`.

@@ -1,6 +1,6 @@
 """fts_search — BM25 keyword search against ``_system/search.db``.
 
-Phase 4 implementation (PRD §6.5). Thin wrapper around
+Phase 4 implementation. Thin wrapper around
 ``tars_vault.search_index.fts_query`` — the tool's job is argument marshalling
 and graceful degradation when the index has not yet been built.
 
@@ -14,6 +14,12 @@ Arguments:
   source_types:  optional list — e.g. ["memory"], ["journal", "transcript"].
                  Wins over scope if set.
   limit:         optional. Default 10. Hard-capped to 50.
+  include_superseded: optional bool. Superseded records are excluded by default.
+  include_archive:    optional bool. Archived notes (archive/ except
+                      transcripts) are excluded by default.
+
+Each result carries ``nature`` (living | record), ``superseded`` and, when set,
+``last_confirmed`` / ``as_of``. ``score`` is SQLite bm25: lower is better.
 
 Returns:
   {"status": "ok",       "results": [...]}                — index present
@@ -87,10 +93,15 @@ def fts_search(**kwargs: Any) -> dict:
     conn, _ = si.open_index(db_path, load_vec=False)
     try:
         rows = si.fts_query(
-            conn, query, tier=tier, source_types=source_types, limit=limit
+            conn, query, tier=tier, source_types=source_types, limit=min(limit * 3, 150)
         )
     except Exception as exc:
         conn.close()
         return {"status": "error", "results": [], "reason": f"fts query failed: {exc}"}
     conn.close()
+    rows = si.annotate(
+        vault_path, rows,
+        include_superseded=bool(kwargs.get("include_superseded")),
+        include_archive=bool(kwargs.get("include_archive")),
+    )[:limit]
     return {"status": "ok", "results": rows, "count": len(rows)}

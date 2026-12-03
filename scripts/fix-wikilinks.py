@@ -19,9 +19,10 @@ Two modes (compose freely):
     --apply only acts on auto_safe. needs_review and unresolvable are emitted
     in the JSON report for the user to triage.
 
-Per-file backup: <file>.pre-v3.1-wiki-backup (never overwritten).
+Writes go through the local TARS helper: the prior version is kept under
+_system/backups/ and each change is logged in _system/changelog/.
 
-Contract per PRD §26.15:
+Contract:
   --vault <path>      required
   --dry-run           default
   --apply             actually write
@@ -36,7 +37,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import subprocess
 import sys
 import unicodedata
@@ -65,6 +65,15 @@ SMART_QUOTE_MAP = {
 
 _WS_RE = re.compile(r"\s+")
 
+
+
+def _helper_rewrite():
+    """The local TARS helper's write path for scripts (backups, changelog, index, guards)."""
+    src = Path(__file__).resolve().parents[1] / "mcp" / "tars-vault" / "src"
+    if src.is_dir() and str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    from tars_vault.script_writes import rewrite_note  # noqa: E402
+    return rewrite_note
 
 def _normalize(text: str) -> str:
     if not text:
@@ -300,6 +309,7 @@ def main(argv: list[str]) -> int:
 
     totals = {"pipe_same": 0, "pipe_diff": 0, "triple_open": 0, "quad_leftover": 0}
     files_modified: list[Path] = []
+    write_errors: list[dict[str, Any]] = []
     processed = 0
     files = walk(vault, skip_dirs)
 
@@ -319,10 +329,11 @@ def main(argv: list[str]) -> int:
             totals[k] += counts[k]
         files_modified.append(md)
         if args.apply:
-            backup = md.with_suffix(md.suffix + ".pre-v3.1-wiki-backup")
-            if not backup.exists():
-                shutil.copy2(md, backup)
-            md.write_text(new, encoding="utf-8")
+            result = _helper_rewrite()(vault, md, new, tool="fix-wikilinks",
+                                       summary="repaired bracket artifacts")
+            if result.get("status") != "ok":
+                write_errors.append({"path": str(md.relative_to(vault)), "reason": result.get("reason")})
+                continue
         processed += 1
 
     broken_report: dict[str, Any] = {}
@@ -350,10 +361,11 @@ def main(argv: list[str]) -> int:
                     continue
                 new, applied = _apply_repairs(original, repairs)
                 if applied and new != original:
-                    backup = md.with_suffix(md.suffix + ".pre-v3.1-wiki-backup")
-                    if not backup.exists():
-                        shutil.copy2(md, backup)
-                    md.write_text(new, encoding="utf-8")
+                    result = _helper_rewrite()(vault, md, new, tool="fix-wikilinks",
+                                               summary=f"repaired {applied} broken link(s)")
+                    if result.get("status") != "ok":
+                        write_errors.append({"path": str(md.relative_to(vault)), "reason": result.get("reason")})
+                        continue
                     broken_files_modified.append(md)
 
     payload: dict[str, Any] = {
@@ -362,6 +374,7 @@ def main(argv: list[str]) -> int:
         "files_modified": len(files_modified),
         "totals": totals,
         "sample_files": [str(p.relative_to(vault)) for p in files_modified[:10]],
+        "write_errors": write_errors,
     }
     if args.repair_broken:
         payload["repair_broken"] = broken_report

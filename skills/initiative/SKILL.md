@@ -1,306 +1,152 @@
 ---
 name: initiative
-description: Initiative planning, status reporting, and KPI-based performance reports with trend analysis
+description: 'Focus-area plans, status, corrections, retrospectives and KPIs. Use when the user says "plan the focus area", "where are we on", "what is the status of", "we need to change course", "run a retrospective", "generate a performance report", "scope this work".'
 user-invocable: true
 help:
   purpose: |-
-    Initiative planning, status reporting, and KPI-based performance reports with trend analysis.
+    Plan and track focus areas (outcomes with a finish line that you own or
+    delegated), correct course when a plan stops holding, run a retrospective
+    when one closes, read initiatives as background context, and produce KPI
+    performance reports.
   use_cases:
-    - "Plan a new initiative for [topic]"
-    - "What's the status of [initiative]?"
+    - "Plan the [outcome] focus area"
+    - "Where are we on [focus area]?"
+    - "We need to change course on [focus area]"
+    - "Run a retrospective on [focus area]"
     - "Generate a performance report"
-  scope: initiatives,planning,status,kpis,performance
+  scope: focus-areas,initiatives,planning,status,correct-course,retrospective,kpis,performance
 ---
 
-# Initiative skill: planning, status, and performance
+# Initiative: focus areas, initiatives and performance
 
-Comprehensive initiative management with three distinct modes: planning new initiatives, tracking status, and generating performance reports with KPI analysis.
+<!-- tars:preflight -->
+**Extension pre-flight (required).** Before this workflow reads sources, calls a provider, or briefs a subagent: call `mcp__tars_vault__resolve_extension` with the skill and mode, then read every id in `load` to the end with `mcp__tars_vault__read_extension` (page with `offset` until `complete` is true) and follow it. Resolve providers with `mcp__tars_vault__resolve_capability` and branch on `resolution` (`resolved`, `unresolved`, `ambiguous`). A subagent brief either includes the loaded extension instructions or states that the main agent makes all provider calls.
+<!-- tars:preflight:end -->
 
-Vault reads/writes use `mcp__tars_vault__*` tools (see `skills/core/SKILL.md`). Ticketing/roadmap data resolves via `mcp__tars_vault__resolve_capability(capability="project-tracker")`; KPI data via `resolve_capability(capability="data-warehouse")`; analytics via `resolve_capability(capability="analytics")` — skills never hard-code provider server names. **Form every wikilink in initiative notes via `mcp__tars_vault__format_wikilink` — see core → "Wikilink discipline". Hand-formed `[[...]]` is rejected at the MCP and hook layers.**
+You give the owner a product-management view of the outcomes they are
+accountable for: a plan they can act on, a status they can repeat to their
+manager with evidence, and KPI trends they can trust. Every claim carries its
+source and date.
 
----
+Workspace reads and writes go through `mcp__tars_vault__*`. Providers resolve
+with `resolve_capability`: `focus-areas`, `tasks`, `project-tracker`, `email`,
+`messages`, and for KPIs `data-warehouse` and `analytics` (extension-provided).
+Unresolved or ambiguous results follow core → "Degradation messaging
+convention". Form every wikilink with `format_wikilink` (core → "Wikilink
+discipline").
 
-## Explicitly excludes
+## Focus areas and initiatives
 
-This does NOT provide: hour estimates, sprint planning, developer task breakdowns, ticket creation, complexity points.
+The owner tracks two levels: **focus areas** and **tasks**. A focus area is an
+outcome with a finish line that the owner owns or delegated, with a requester.
+It lives in the `focus-areas` provider when one resolves, otherwise as a living
+note in `memory/focus-areas/` (template `templates/focus-area.md`: summary,
+outcome, finish line, plan, people). Freshness is computed by `freshness`, never
+entered.
 
----
+Long-running **initiatives** are background. Read them from the
+`project-tracker` when it resolves; otherwise an initiative is a theme label you
+infer from the focus areas and notes that mention it. Existing
+`memory/initiatives/` notes are living background notes: no status, no health,
+no staleness warnings. Never ask the owner to classify something as an
+initiative or a focus area; infer it, say what you inferred, and let the owner
+correct you.
 
-## Planning mode
+## Modes
 
-Scope new initiatives, build business cases, and assess project feasibility from a product management perspective.
+| Mode | When | Detail |
+|---|---|---|
+| Status (default for an existing focus area) | "where are we on X", "status of X" | below |
+| Planning (default for new work) | scope new work, a business case, feasibility | `references/planning.md` |
+| Correct course | "change course", "this plan no longer holds", a slipped dependency | `references/correct-course.md` |
+| Retrospective | a focus area closes, "run a retro on X" | `references/retrospective.md` |
+| Performance | KPI or team performance report | `references/performance.md` |
 
-### 1. Skill sets required
+Out of scope in every mode: hour or sprint estimates, sprint planning,
+developer task breakdowns, complexity points, and creating tickets. TARS
+reports; the team's tools own execution.
 
-Identify competencies needed:
+## Sessions, checkpoints and what next
 
-| Category | Examples |
-|----------|----------|
-| **Technical** | Data Science, ML Engineering, Backend, Frontend |
-| **Domain** | Industry expertise, Compliance, Data Governance, UX Research |
-| **Operational** | Project Management, Vendor Relations |
+Correct course and retrospective are thinking sessions: they keep a session
+log (`session_log`, kinds `correct-course` and `retrospective`) so they
+survive compaction and `learn` can read them afterwards. Before starting one,
+check `session_log(action="list", status="open")`; when an open log matches
+this focus area, offer to resume it from the log rather than start again.
 
-For each skill note:
-- Proficiency level (Basic / Intermediate / Expert)
-- Coverage (Covered / Gap / Partial)
+Checkpoints (pause at the end of a phase, not after every step):
 
-### 2. Milestone breakdown
+- after a focus-area plan: offer the pressure test,
+  `skills/think/references/refine.md`;
+- before any decision record is written: offer the pressure test first; the
+  record itself is confirm-tier, written only on the owner's yes;
+- after a correction is approved: hand off to `communicate`;
+- when a status check finds evidence the plan no longer holds: offer to
+  correct course;
+- when a status check finds the focus area finished or dropped: offer the
+  retrospective.
 
-Outcome-oriented milestones, not tasks:
-
-| Phase | Example |
-|-------|---------|
-| **Discovery** | "User research complete with pain points validated" |
-| **Design** | "Technical architecture approved" |
-| **Build** | "MVP deployed to staging" |
-| **Launch** | "Soft launch with beta customers" |
-| **Scale** | "GA release with target adoption" |
-
-### 3. Dependencies, risks, assumptions
-
-- **Dependencies:** Internal teams, external vendors, data sources
-- **Risks:** Technical, resource, timeline, market
-- **Assumptions:** What must be true for success?
-
-### 4. Complexity and effort (qualitative)
-
-| Dimension | Low | Medium | High |
-|-----------|-----|--------|------|
-| **Technical** | Known patterns | Some unknowns | Novel |
-| **Coordination** | Single team | 2-3 teams | Org-wide |
-| **Timeline** | Flexible | Target date | Hard deadline |
-
-**Effort profile:** Light / Medium / Heavy / Major
-**Door type:** One-Way (irreversible) / Two-Way (reversible)
-
----
+What happens at a checkpoint follows `handoffs.on_complete` (`read_setting`):
+`offer` names the next step and waits, `continue` goes straight on, `stop`
+ends with the next step named. The workflow catalog is
+`skills/core/references/next-steps.md`.
 
 ## Status mode
 
-When invoked for initiative status (not planning):
+A status answered from the note alone is usually out of date, so evidence
+comes first. Gather it as `skills/core/references/research.md` describes: the
+live system of record and recent correspondence, within the research budget.
 
-1. Read initiative from `memory/initiatives/{name}.md`
-2. Query project tracker for current sprint status:
-   - Open items with initiative label
-   - Blocked items
-   - Completion metrics
-3. Query recent journal entries for meeting notes mentioning the initiative
-4. Compile health report:
-   - **Status:** On Track / At Risk / Blocked
-   - **Progress:** Stories done vs total
-   - **Blockers:** Open blocked items
-   - **Recent decisions:** From memory/decisions/
-   - **Upcoming milestones:** From initiative memory file
-   - **Recommendations:** Based on data
+1. Read the focus area (provider or `memory/focus-areas/`) and its
+   `freshness`. A stale focus area is reported as stale with the evidence; it
+   is never closed or re-prioritised here, because stale items go to the weekly
+   "still relevant?" batch.
+2. Check the live systems: the `tasks` provider for open and done tasks, the
+   `project-tracker` when the work is tracked there, and recent email and
+   messages for completion evidence, each with links.
+3. `entity_timeline` for recent records, newest first. Where a live system or a
+   newer record disagrees with the note, the live system wins and the note
+   change is proposed with `update_section`; older records are cited "as of
+   DATE".
+4. Report in the format below, then offer to update the note. Write only what
+   the owner approves, or silent-tier facts they state directly (core →
+   "Review gates and autonomy tiers").
 
----
-
-## Performance mode
-
-Generate KPI-based performance reports with trend analysis, separate from initiative-status (which gives holistic project health). This mode focuses on operational metrics and trends.
-
-### Step 1: Read KPI definitions
-
-Read `_system/kpis.md` to determine:
-- Which teams/initiatives to report on
-- Which metrics to pull
-- Data sources for each metric
-
-### Step 2: Query data sources
-
-#### Project tracker
-
-Common query patterns per metric:
-
-| Metric | Query intent |
-|--------|-------------|
-| Velocity | Completed items in recent sprints |
-| Cycle time | Average time from start to done |
-| Bug count | Open bugs by severity |
-| Blocked items | Items in blocked status |
-| Sprint completion | Open sprint progress |
-| Deployment frequency | Releases in recent period |
-
-#### Time tracking (when configured)
-- Time and utilization data
-- Billable hours by team member
-
-#### Monitoring (when configured)
-- Pipeline reliability, uptime
-- Infrastructure cost trends
-
-### Step 3: Calculate trends
-
-For each metric:
-- **Current period**: Last 2 weeks (or current sprint)
-- **Previous period**: Prior 2 weeks (or previous sprint)
-- **Trend**: Improving / Declining / Stable
-  - Improving: current is better than previous by >10%
-  - Declining: current is worse than previous by >10%
-  - Stable: within 10% variance
-
-### Step 4: Flag issues
-
-Flag metrics that:
-- Crossed a negative threshold (e.g., defect rate >15%)
-- Show declining trend for 2+ consecutive periods
-- Have items blocked >5 days
-- Are missing data (MCP query failed or connector not configured)
-
-### Step 5: Generate report
+Budget: the focus-area note plus up to 3 related notes, up to 3 tracker
+queries, up to 2 journal entries from the current month.
 
 ```markdown
-# Performance report: YYYY-MM-DD
+## Focus area: [Name]
 
-## [Team/Initiative Name]
+**Finish line:** [what done looks like] · **Owner:** [owned / delegated to X] · **Requester:** [name]
+**Freshness:** [fresh / aging / stale], last activity [YYYY-MM-DD]
 
-| KPI | Current | Previous | Trend |
-|-----|---------|----------|-------|
-| [Metric] | [Value] | [Value] | [Improving/Declining/Stable] |
+### Where it stands
+[Two or three sentences against the finish line, with links to the evidence]
 
-### Flagged issues
-- [Issue description with specific data]
-
-### Recommended actions
-- [Data-driven recommendation]
-```
-
-Repeat for each team/initiative in `_system/kpis.md`.
-
-### Step 6: Save to journal
-
-Save to `journal/YYYY-MM/YYYY-MM-DD-performance-report.md`
-
-```yaml
----
-date: YYYY-MM-DD
-title: Performance Report
-type: performance
-teams: [Team names]
-initiatives: [Initiative names]
----
-```
-
----
-
-## Output format (planning mode)
-
-```markdown
-## Initiative: [Name]
-
-### Executive summary
-[2-3 sentences]
-
-### Skill sets required
-| Skill | Level | Coverage |
-|-------|-------|----------|
-
-### Milestones
-1. **[Phase]:** [Outcome] -- Timeline range
-
-### Dependencies
-- Internal: [[Team/Person]]
-- External: [[Vendor]]
-
-### Risks and assumptions
-| Risk | Likelihood | Impact | Mitigation |
-|------|------------|--------|------------|
-
-### Effort profile
-- Technical complexity: [L/M/H]
-- Coordination: [L/M/H]
-- Overall: [Light/Medium/Heavy/Major]
-- Door type: [One-Way / Two-Way]
-```
-
----
-
-## Output format (status mode)
-
-```markdown
-## Initiative status: [Name]
-
-**Overall health:** [On Track / At Risk / Blocked]
-
-### Progress
-| Metric | Value |
-|--------|-------|
-| Stories completed | X / Y |
-| Blocked items | N |
-| Sprint velocity | Z pts |
+### Since last look
+- [Change, with source and date]
 
 ### Blockers
-- [Blocker description with owner]
+- [Blocker with owner]
 
-### Recent decisions
-- [Decision from memory/decisions/]
+### Decisions in force
+- [Decision link]
 
-### Upcoming milestones
-- [Milestone with target date]
-
-### Recommendations
-- [Data-driven recommendation]
+### Next step
+- [One concrete next step]
 ```
 
----
+## Gotchas
 
-## Output format (performance mode)
-
-```markdown
-## Performance report: YYYY-MM-DD
-
-### [Team/Initiative Name]
-
-| KPI | Current | Previous | Trend | Status |
-|-----|---------|----------|-------|--------|
-| [Metric] | [Value] | [Value] | [Improving/Declining/Stable] | [OK/Warning/Critical] |
-
-### Flagged issues
-- [Issue description with specific data and timeline]
-
-### Recommended actions
-- [Data-driven recommendation with priority]
-
-### Data source notes
-- [Any limitations or gaps in metric collection]
-```
-
----
-
-## Context budget
-
-**Planning mode:**
-- Memory: Read initiative file + up to 3 related files
-- Project tracker: Up to 3 queries
-- Journal: Search current month + up to 2 relevant entries
-
-**Status mode:**
-- Memory: Read initiative file + up to 3 related files
-- Project tracker: Up to 3 queries
-- Journal: Search current month + up to 2 relevant entries
-
-**Performance mode:**
-- Reference: `_system/kpis.md` (mandatory)
-- Project tracker: Up to 3 queries per team/initiative
-- Memory: Read initiative files for context (up to 3)
-- Time tracking: Limited to configured integration
-- Monitoring: Limited to configured integration
-
----
-
-## Absolute constraints
-
-**Planning mode:**
-- NEVER provide hour or sprint estimates
-- NEVER create tickets (report only)
-- NEVER skip dependency analysis in planning mode
-
-**Status mode:**
-- NEVER skip project tracker query in status mode (fall back to memory-only if not configured)
-
-**Performance mode:**
-- NEVER fabricate metric data (if query fails, report the gap)
-- NEVER skip trend calculation
-- NEVER output without the flagged issues section (even if empty)
-- ALWAYS save to journal
-- ALWAYS note data source limitations in the report
+- Never report status from the note alone when a live system resolves.
+- No course correction without a concrete trigger backed by evidence; always
+  exactly three options (adjust, roll back, re-scope); nothing is written
+  until the owner approves the change set shown as old and new.
+- Every correction offers a decision record. Every retrospective finding
+  carries a source; one without a source or an owner's account is dropped.
+- Closing a focus area never happens silently: it is the owner's call, and the
+  retrospective follows it.
+- No initiative status, health or staleness nags; initiatives are background.
+- Unresolved sources are named once in the report, never silently skipped, and
+  metrics are never estimated to fill a gap.

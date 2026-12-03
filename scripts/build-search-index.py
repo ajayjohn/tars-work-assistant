@@ -6,9 +6,9 @@ Tier B: FTS5 + sqlite-vec over ``journal/``, ``archive/transcripts/``,
         ``contexts/``. Embeddings via FastEmbed (``BAAI/bge-small-en-v1.5``).
 
 Writes ``_system/search.db`` and ``_system/search-index-state.json`` inside the
-vault. Per PRD §6.4 the build is incremental — SHA-256 per file gates re-work.
+vault. the build is incremental — SHA-256 per file gates re-work.
 
-Contract per PRD §26.15:
+Contract:
   --vault <path>   required
   --dry-run        report what would change, no writes
   --apply          write the index
@@ -41,7 +41,7 @@ from tars_vault import search_index as si  # noqa: E402
 
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
 FALLBACK_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-RUN_BUDGET_SECONDS = 600  # 10-minute cap per run (PRD §6.4 bounded).
+RUN_BUDGET_SECONDS = 600  # 10-minute cap per run (bounded).
 
 
 class IndexError(Exception):
@@ -74,7 +74,7 @@ def verify_vault(vault: Path) -> tuple[bool, str]:
 
 
 def verify_clean_worktree(vault: Path) -> tuple[bool, str]:
-    """Migration-script contract (§26.15): refuse to run on a dirty worktree."""
+    """Migration-script contract: refuse to run on a dirty worktree."""
     try:
         result = subprocess.run(
             ["git", "-C", str(vault), "status", "--porcelain"],

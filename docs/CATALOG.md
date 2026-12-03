@@ -78,7 +78,7 @@ TARS maintains a tiny derived state capsule, `_system/activity-ledger.yaml`, and
 
 ### Strategic and communication workflows
 
-TARS supports structured strategic analysis, stakeholder-aware drafting, initiative planning, and artifact creation while grounding those outputs in what the workspace already knows.
+TARS supports structured strategic analysis, stakeholder-aware drafting, focus-area planning, and artifact creation while grounding those outputs in what the workspace already knows. Thinking runs in a stance you choose (facilitator, partner, or do it for me); methods come from two catalogs served a few at a time; a pressure test proposes changes and applies none until accepted; the room gives each voice an incentive and labels simulated stakeholders; the forge ends hardened, killed, or clearer; review lenses run in parallel and the main agent triages their findings. Requirements documents and options papers draw their facts from the workspace. Every thinking session keeps an append-only log that survives interruption.
 
 ### Workspace extensions
 
@@ -107,7 +107,7 @@ Every wikilink TARS writes is formed via the local helper’s `format_wikilink` 
 
 ### Self-improvement loop (v3.2)
 
-A single weekly scheduled job (`tars-weekly-maintenance`, Sunday evening, enabled through `/welcome --setup-schedules` when a scheduler is available) opens a Claude session, rolls up telemetry, groups backlog issues, runs `/lint --actions`, surfaces user-model and workflow-alias proposals from `/learn --review-patterns`, runs the workspace-side curator (memory staleness 90d, workflow staleness 60d, persona-drift 30d with cooling-off windows), and writes everything to a numbered review queue at `inbox/pending/weekly-review-YYYY-MM-DD.md`. Nothing is auto-applied. The user reviews on next session.
+A single weekly scheduled job (`weekly-maintenance` in the `schedule` setting, registered with "set up my schedules") runs unattended, rolls up telemetry, groups backlog issues, runs `/lint --actions`, surfaces user-model and workflow-alias proposals from `/learn patterns`, runs the workspace-side curator (memory staleness 90d, workflow staleness 60d, persona-drift 30d with cooling-off windows), and writes everything to a numbered review queue at `inbox/pending/weekly-review-YYYY-MM-DD.md`. Nothing is auto-applied. The user reviews on next session.
 
 Archival is active-set management, not blind cleanup. TARS protects pinned notes, durable decisions, org context, active initiatives, and active-task references, while routing reviewed material into typed archive folders such as `archive/transcripts/`, `archive/inbox/`, and `archive/tasks/`.
 

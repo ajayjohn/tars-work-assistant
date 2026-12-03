@@ -102,18 +102,11 @@ jobs:
 
           # Generate skill inventory from plugin.json + frontmatter
           python3 -c "
-          import json, os, re
+          import glob, os, re
 
-          root = '.'
-          with open('.claude-plugin/plugin.json') as f:
-              manifest = json.load(f)
-
-          # Build skill table
+          # Inventory comes from disk: plugin.json does not list skills or commands.
           skills = []
-          for skill_path in manifest.get('skills', []):
-              full = os.path.join(root, skill_path)
-              if not os.path.isfile(full):
-                  continue
+          for full in sorted(glob.glob('skills/*/SKILL.md')):
               with open(full) as sf:
                   content = sf.read()
               fm = re.match(r'^---\s*\n(.*?)\n---', content, re.DOTALL)
@@ -132,10 +125,8 @@ jobs:
 
           # Build command table
           commands = []
-          for cmd_path in manifest.get('commands', []):
-              full = os.path.join(root, cmd_path)
-              if not os.path.isfile(full):
-                  continue
+          for full in sorted(glob.glob('commands/*.md')):
+              cmd_path = full
               with open(full) as cf:
                   content = cf.read()
               fm = re.match(r'^---\s*\n(.*?)\n---', content, re.DOTALL)

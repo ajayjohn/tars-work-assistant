@@ -6,21 +6,38 @@ tars-summary: ""
 tars-staleness: seasonal
 tars-key-contact: ""
 tars-contract-renewal: ""
+tars-nature: living
+tars-last-confirmed: {{date}}
 tars-created: {{date}}
 tars-modified: {{date}}
 ---
 
-## Overview
+## Summary
 
 
-## Products/Services
+## Current state
 
 
-## Key contacts
+## People and roles
 
 
-## Contract details
+## Commercials
 
 
-## Recent context
+## Products and services
+
+
+## Decisions in force
+
+
+## Open questions
+
+
+## Related
+
+
+## Sources
+
+
+## Milestones
 

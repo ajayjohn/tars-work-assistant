@@ -20,6 +20,16 @@ shortcuts for power users and tests.
 7. If genuinely ambiguous, ask one bounded question.
 8. If no route matches, use `answer`.
 
+Match the most specific signal first. When several intents co-occur, handle
+the primary one and offer the rest as a next step.
+
+## Observed preferences
+
+Read `_system/user-model.md` (`read_system_file`) once per session and use its
+non-empty fields as soft defaults: output detail, and a tiebreaker when a
+route is genuinely ambiguous. Declared settings (`read_setting`) and
+`_system/working-agreement.md` win over observed preferences.
+
 ## Workflow-first help labels
 
 Use these labels in `/help` and onboarding:
@@ -36,6 +46,6 @@ Use these labels in `/help` and onboarding:
 | Generate non-obvious ideas | ideate |
 | Draft a message | communicate |
 | Create an artifact | create |
-| Plan or check an initiative | initiative |
+| Plan or review a focus area or initiative | initiative |
 | Clean up stale or broken workspace state | lint / maintain |
 | Set up or diagnose TARS | welcome / doctor |

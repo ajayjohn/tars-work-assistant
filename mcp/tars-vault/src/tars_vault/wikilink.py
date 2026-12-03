@@ -4,8 +4,7 @@ Skills should never hand-form ``[[...]]`` from raw text. They call
 :func:`format_wikilink` (directly in tests, or via the MCP tool wrapper at
 ``tools/format_wikilink.py``) and trust the result.
 
-The pipeline is documented in the v3.2 plan §R8 and is intentionally
-deterministic: same vault state + same input always returns the same dict.
+The pipeline is deterministic: same vault state + same input always returns the same dict.
 """
 from __future__ import annotations
 
@@ -24,6 +23,7 @@ _ENTITY_FOLDERS: tuple[str, ...] = (
     "memory/competitors",
     "memory/products",
     "memory/initiatives",
+    "memory/focus-areas",
     "memory/decisions",
     "memory/org-context",
 )

@@ -26,7 +26,7 @@ has_text "## Help routing" skills/core \
 grep -q "skills/doctor/" skills/core/SKILL.md && pass "/doctor routed" || fail "/doctor route missing"
 grep -q -- "--continue-setup" skills/welcome/SKILL.md && pass "welcome continue setup documented" || fail "welcome continue setup missing"
 grep -q "Natural-language example" mcp/tars-vault/src/tars_vault/tools/scaffold_workspace.py && pass "generated index natural-language examples" || fail "index natural-language examples missing"
-grep -qi "process everything in my inbox" mcp/tars-vault/src/tars_vault/tools/scaffold_workspace.py commands/README.md && pass "inbox natural-language example" || fail "inbox natural-language example missing"
+grep -qi "process everything in my inbox" mcp/tars-vault/src/tars_vault/tools/scaffold_workspace.py docs/COMMANDS.md && pass "inbox natural-language example" || fail "inbox natural-language example missing"
 
 grep -q "workspace_type" templates/install.yaml && pass "install has workspace_type" || fail "install missing workspace_type"
 grep -q "workspace_path" templates/install.yaml && pass "install has workspace_path" || fail "install missing workspace_path"

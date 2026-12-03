@@ -4,7 +4,7 @@ tars-persona-name: Delivery / Project Manager
 tars-persona-summary: Owns schedule, scope, dependencies, and RAID across one or more programs.
 tars-config-defaults:
   tars-bluf-level: medium
-  tars-default-analysis-mode: C
+  tars-default-analysis-mode: analyze
   tars-review-gate-strictness: standard
   tars-briefing-style: operational
 tars-taxonomy-tags:
@@ -36,4 +36,4 @@ TARS will bias toward:
 - **Milestone awareness** — initiatives with `tars-target-date` within 14 days are foregrounded; `tars-health: red` initiatives appear in every briefing until they recover.
 - **Standard review gates** — schedule and milestone changes always confirm; standup notes auto-file.
 
-Default analysis mode is `C` (Critical Path) for surfacing the longest dependency chain and where slack has been consumed.
+Default analysis mode is `analyze` (strategic analysis, here of the critical path) for surfacing the longest dependency chain and where slack has been consumed.

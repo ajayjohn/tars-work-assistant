@@ -31,7 +31,6 @@ def context_gaps(**kwargs: Any) -> dict:
         generated_at=ledger.get("generated_at"),
         last=ledger.get("last"),
         gaps=ledger.get("context_gaps"),
-        stale_active_initiatives=ledger.get("initiatives", {}).get("stale_active", []),
         overdue_tasks=ledger.get("tasks", {}).get("overdue", []),
         inbox=ledger.get("inbox"),
     )
