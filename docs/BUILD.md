@@ -63,9 +63,10 @@ Use this sequence for release preparation:
 2. Update public docs and changelog.
 3. Update `.claude-plugin/plugin.json` if version or release metadata changed.
 4. Run validators from `tests/`, including harness-budget and framework-contract checks when the harness changes.
-5. Run `./build-plugin.sh`.
-6. Run `python3 tests/validate-release-artifact.py` to verify the packaged plugin contents, helper startup, and scaffold behavior.
-7. Tag and publish the GitHub release artifact.
+5. Run the skill evaluations: `python3 tests/evals/run_evals.py` (needs the `claude` CLI; every judgment-heavy skill must beat the bare model).
+6. Run `./build-plugin.sh`.
+7. Run `python3 tests/validate-release-artifact.py` to verify the packaged plugin contents, helper startup, and scaffold behavior.
+8. Tag and publish the GitHub release artifact.
 
 ## Repository versus distribution
 

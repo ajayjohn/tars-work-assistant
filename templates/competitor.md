@@ -4,21 +4,35 @@ tags:
 aliases: []
 tars-summary: ""
 tars-staleness: seasonal
+tars-nature: living
+tars-last-confirmed: {{date}}
 tars-created: {{date}}
 tars-modified: {{date}}
 ---
 
-## Overview
+## Summary
 
 
-## Competitive position
+## Positioning
 
 
-## Strengths
+## Products and pricing
 
 
-## Weaknesses
+## Strengths and weaknesses
 
 
-## Recent context
+## Current activity
+
+
+## Open questions
+
+
+## Related
+
+
+## Sources
+
+
+## Milestones
 

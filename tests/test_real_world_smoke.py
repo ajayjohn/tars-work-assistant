@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "mcp" / "tars-vault" / "src"))
 
 from tars_vault.tools.create_note import create_note
-from tars_vault.tools.append_note import append_note
+from tars_vault.tools.update_section import update_section
 from tars_vault.tools.archive_note import archive_note
 from tars_vault.tools.classify_file import classify_file
 from tars_vault.tools.detect_near_duplicates import detect_near_duplicates
@@ -46,7 +46,7 @@ class FreshInstallSmokeTests(unittest.TestCase):
         result = scaffold_workspace(
             vault=str(self.workspace),
             workspace_type="headless",
-            user_name="Ajay",
+            user_name="Alex Example",
             user_role="Product Leader",
             company="Acme",
             persona="product-leader",
@@ -93,13 +93,13 @@ class FreshInstallSmokeTests(unittest.TestCase):
 
         config = read_note(vault=str(self.workspace), file="_system/config.md")
         self.assertEqual(config["status"], "ok")
-        self.assertEqual(config["frontmatter"]["tars-user-name"], "Ajay")
+        self.assertEqual(config["frontmatter"]["tars-user-name"], "Alex Example")
         self.assertEqual(config["frontmatter"]["tars-user-title"], "Product Leader")
 
         created = create_note(
             vault=str(self.workspace),
             path="memory/people/sarah.md",
-            frontmatter={"tags": ["tars/person"], "tars-name": "Sarah"},
+            frontmatter={"tags": ["tars/person"], "tars-summary": "Owns onboarding", "tars-staleness": "durable", "tars-created": "2026-12-01", "tars-modified": "2026-12-01"},
             body="# Sarah\n\nOwns onboarding.",
         )
         self.assertEqual(created["status"], "ok", created)
@@ -149,8 +149,10 @@ class FreshInstallSmokeTests(unittest.TestCase):
             path="memory/people/alex.md",
             frontmatter={
                 "tags": ["tars/person"],
-                "tars-name": "Alex",
-                "tars-status": "active",
+                "tars-summary": "Owns renewal risk for Northwind",
+                "tars-staleness": "durable",
+                "tars-created": "2026-12-01",
+                "tars-modified": "2026-12-01",
             },
             body="# Alex\n\nAlex owns renewal risk for Northwind.",
         )
@@ -164,23 +166,28 @@ class FreshInstallSmokeTests(unittest.TestCase):
                 "tags": ["tars/task"],
                 "tars-status": "open",
                 "tars-owner": "Jordan",
+                "tars-priority": "medium",
+                "tars-source": "manual",
+                "tars-created": "2026-05-06",
                 "tars-due": "2026-05-08",
             },
             body="# Follow up\n\nSend renewal recap to [[memory/people/alex]].",
         )
         self.assertEqual(task["status"], "ok", task)
 
-        appended = append_note(
+        appended = update_section(
             vault=str(self.workspace),
             file="memory/people/alex.md",
-            content="\n\n## Update\n\nMentioned procurement timeline.",
+            heading="Current priorities",
+            content="Alex owns renewal risk for Northwind and mentioned the procurement timeline.",
+            source="2026-05-06 renewal call",
         )
         self.assertEqual(appended["status"], "ok", appended)
 
         updated = update_frontmatter(
             vault=str(self.workspace),
             file="memory/people/alex.md",
-            updates={"tars-relationship": "customer"},
+            updates={"tars-last-confirmed": "2026-05-06"},
         )
         self.assertEqual(updated["status"], "ok", updated)
 
@@ -188,7 +195,7 @@ class FreshInstallSmokeTests(unittest.TestCase):
             vault=str(self.workspace),
             tag="tars/person",
             query="procurement",
-            frontmatter={"tars-relationship": "customer"},
+            frontmatter={"tars-last-confirmed": "2026-05-06"},
         )
         self.assertEqual(people["status"], "ok")
         self.assertEqual(people["count"], 1)
@@ -233,7 +240,8 @@ class FreshInstallSmokeTests(unittest.TestCase):
             r = create_note(
                 vault=str(self.workspace),
                 path=f"contexts/artifacts/{name}",
-                frontmatter={"tags": ["tars/companion"]},
+                frontmatter={"tags": ["tars/companion"], "tars-original-file": f"contexts/artifacts/{name}.pdf",
+                             "tars-original-type": "pdf", "tars-created": "2026-05-06"},
                 body=artifact_body,
             )
             self.assertEqual(r["status"], "ok", r)

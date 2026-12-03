@@ -20,7 +20,7 @@ Thumbs.db
 node_modules/
 
 # Workspace runtime data (only exists in deployed vault, not in framework repo)
-data/
+/data/
 
 # Claude settings (except skills which are framework source)
 .claude/*
@@ -49,5 +49,18 @@ tests/regression/scenarios.json
 tests/regression/adversarial.json
 tests/regression/perf.json
 tests/regression/qa-reverify.json
+tests/regression/install-pointer.json
 tests/regression/scenario-vaults/
 tests/regression/perf-vault/
+
+# Contributor-local private-data denylist (never commit)
+.tars-private-denylist
+
+# Runtime workspace state never belongs in the framework repo; seeds live in templates/system/
+/_system/
+
+# Local dev sandbox and worktrees (see .claude/CLAUDE.md)
+/.dev/
+
+# Skill evaluation runs (tests/evals/run_evals.py)
+tests/evals/out/

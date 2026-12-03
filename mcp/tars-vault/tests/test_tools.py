@@ -50,6 +50,15 @@ from tars_vault.tools.write_note_from_content import write_note_from_content
 from tars_vault.server import _call_handler_sync
 
 
+PERSON_FM = {
+    "tags": ["tars/person"],
+    "tars-summary": "Test person",
+    "tars-staleness": "durable",
+    "tars-created": "2026-01-01",
+    "tars-modified": "2026-01-01",
+}
+
+
 class ToolTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp(prefix="tars-test-")
@@ -57,16 +66,17 @@ class ToolTests(unittest.TestCase):
         (self.vault / "memory" / "people").mkdir(parents=True)
         (self.vault / "journal" / "2026-04").mkdir(parents=True)
         (self.vault / "_system").mkdir(parents=True)
+        shutil.copy(REPO / "templates" / "system" / "schemas.yaml", self.vault / "_system" / "schemas.yaml")
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _install_owned_tasks_extension(self, *, paths: str = "tasks/**", tags: str = "tars/task") -> None:
-        ext_dir = self.vault / "extensions" / "tasks.airtable"
+        ext_dir = self.vault / "extensions" / "tasks.acme"
         ext_dir.mkdir(parents=True, exist_ok=True)
         (ext_dir / "extension.yaml").write_text(
-            "id: tasks.airtable\n"
-            "name: Airtable Tasks\n"
+            "id: tasks.acme\n"
+            "name: Acme Tasks\n"
             "version: \"1.0.0\"\n"
             "tars_extension_version: \"1\"\n"
             "type: provider-adapter\n"
@@ -91,19 +101,19 @@ class ToolTests(unittest.TestCase):
             "  tags:\n"
             f"    - {tags}\n"
             "  provider_tools:\n"
-            "    - mcp__airtable__.*\n"
+            "    - mcp__acme_tasks__.*\n"
             "  enforcement: fail_closed\n"
         )
-        (ext_dir / "instructions.md").write_text("# Airtable Tasks\n")
-        (ext_dir / "tool-contract.yaml").write_text("provider: airtable\n")
+        (ext_dir / "instructions.md").write_text("# Acme Tasks\n")
+        (ext_dir / "tool-contract.yaml").write_text("provider: acme-tasks\n")
         (self.vault / "_system" / "extensions.yaml").write_text(
             "version: \"1\"\n"
             "extensions:\n"
-            "  tasks.airtable:\n"
+            "  tasks.acme:\n"
             "    enabled: true\n"
             "    source: local\n"
             "    root: workspace\n"
-            "    path: extensions/tasks.airtable\n"
+            "    path: extensions/tasks.acme\n"
             "    installed_version: \"1.0.0\"\n"
         )
 
@@ -113,13 +123,13 @@ class ToolTests(unittest.TestCase):
         r = create_note(
             vault=str(self.vault),
             path="memory/people/alice.md",
-            frontmatter={"tags": ["tars/person"], "tars-name": "Alice"},
+            frontmatter={**PERSON_FM, "tars-summary": "Alice"},
             body="# Alice\n\nA test note.",
         )
         self.assertEqual(r["status"], "ok")
         r = read_note(vault=str(self.vault), file="memory/people/alice.md")
         self.assertEqual(r["status"], "ok")
-        self.assertEqual(r["frontmatter"]["tars-name"], "Alice")
+        self.assertEqual(r["frontmatter"]["tars-summary"], "Alice")
         self.assertIn("Alice", r["body"])
 
     def test_scaffold_workspace_creates_first_run_structure(self) -> None:
@@ -127,7 +137,7 @@ class ToolTests(unittest.TestCase):
         r = scaffold_workspace(
             vault=str(workspace),
             workspace_type="headless",
-            user_name="Ajay",
+            user_name="Alex Example",
             user_role="Product",
             company="Acme",
             persona="product-leader",
@@ -151,7 +161,7 @@ class ToolTests(unittest.TestCase):
         self.assertIn("Slash commands are optional shortcuts", index)
         self.assertIn("Process everything in my inbox", index)
         config = (workspace / "_system" / "config.md").read_text()
-        self.assertIn("tars-user-name: Ajay", config)
+        self.assertIn("tars-user-name: Alex Example", config)
         install = (workspace / "_system" / "install.yaml").read_text()
         self.assertIn("workspace_type: headless", install)
         self.assertIn("persona: \"product-leader\"", install)
@@ -165,7 +175,7 @@ class ToolTests(unittest.TestCase):
         r = scaffold_workspace(
             vault=str(workspace),
             workspace_type="obsidian",
-            user_name="Ajay",
+            user_name="Alex Example",
             user_role="Product",
             company="Acme",
             persona="product-leader",
@@ -186,7 +196,7 @@ class ToolTests(unittest.TestCase):
         r = create_note(
             vault=str(self.vault),
             path="memory/people/bob.md",
-            frontmatter={"tags": ["tars/person"]},
+            frontmatter={**PERSON_FM},
         )
         self.assertEqual(r["status"], "error")
         self.assertIn("already exists", r["reason"])
@@ -195,7 +205,7 @@ class ToolTests(unittest.TestCase):
         r = create_note(
             vault=str(self.vault),
             path="memory/people/carol.md",
-            frontmatter={"tags": ["tars/person"], "random_key": "x"},
+            frontmatter={**PERSON_FM, "random_key": "x"},
         )
         self.assertEqual(r["status"], "error")
         self.assertIn("not tars-prefixed", r["reason"])
@@ -216,7 +226,7 @@ class ToolTests(unittest.TestCase):
 
     def test_update_frontmatter_adds_removes(self) -> None:
         (self.vault / "memory" / "people" / "dan.md").write_text(
-            "---\ntags: [tars/person]\ntars-role: Eng\n---\nbody\n"
+            "---\ntags: [team-roster]\ntars-role: Eng\n---\nbody\n"
         )
         r = update_frontmatter(
             vault=str(self.vault),
@@ -287,6 +297,17 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(r["status"], "ok")
         self.assertEqual(r["count"], 1)
 
+    def test_search_by_tag_skips_backups(self) -> None:
+        note = "---\ntags: [tars/backlog, tars/issue]\ntars-status: open\n---\nSweep spend error.\n"
+        issues = self.vault / "_system" / "backlog" / "issues"
+        issues.mkdir(parents=True)
+        (issues / "sweep-spend.md").write_text(note)
+        backup = self.vault / "_system" / "backups" / "_system" / "backlog" / "issues" / "sweep-spend.md"
+        backup.mkdir(parents=True)
+        (backup / "20261203T000000Z.md").write_text(note)
+        r = search_by_tag(vault=str(self.vault), tag="tars/issue")
+        self.assertEqual([x["path"] for x in r["results"]], ["_system/backlog/issues/sweep-spend.md"])
+
     def test_search_by_tag_query_and_frontmatter_filters(self) -> None:
         (self.vault / "memory" / "initiatives").mkdir(parents=True)
         (self.vault / "memory" / "initiatives" / "search.md").write_text(
@@ -351,7 +372,7 @@ class ToolTests(unittest.TestCase):
         gap_types = {item["type"] for item in gaps["gaps"]}
         self.assertIn("pending_inbox", gap_types)
         self.assertIn("overdue_tasks", gap_types)
-        self.assertIn("stale_active_initiatives", gap_types)
+        self.assertNotIn("stale_active_initiatives", gap_types)  # 4.0: initiatives are background notes
 
         timeline = entity_timeline(vault=str(self.vault), query="Alice", limit=10)
         self.assertEqual(timeline["status"], "ok")
@@ -476,27 +497,31 @@ class ToolTests(unittest.TestCase):
 
     def test_resolve_capability_unresolved_without_registry(self) -> None:
         r = resolve_capability(vault=str(self.vault), capability="calendar")
-        self.assertEqual(r["status"], "unresolved")
+        self.assertEqual(r["status"], "ok")
+        self.assertEqual(r["resolution"], "unresolved")
+        self.assertIn("refresh_integrations", r["reason"])
 
     def test_resolve_capability_finds_connected_server(self) -> None:
         (self.vault / "_system" / "integrations.md").write_text(
             "---\ntars-config-version: '2.0'\n---\n\n```yaml\n"
             "capabilities:\n"
-            "  calendar: { preferred: [workiq], required: true }\n"
+            "  calendar: { preferred: [acme-calendar], required: true }\n"
             "```\n"
         )
         (self.vault / "_system" / "tools-registry.yaml").write_text(
             "discovered_at: 2026-04-18T00:00:00-05:00\n"
             "ttl_hours: 24\n"
             "mcp_servers:\n"
-            "  workiq:\n"
+            "  acme-calendar:\n"
             "    status: connected\n"
             "    capabilities_provided: [calendar]\n"
             "    tools: []\n"
         )
         r = resolve_capability(vault=str(self.vault), capability="calendar")
         self.assertEqual(r["status"], "ok")
-        self.assertEqual(r["server"], "workiq")
+        self.assertEqual(r["resolution"], "resolved")
+        self.assertEqual(r["server"], "acme-calendar")
+        self.assertTrue(r["required"])
 
     # --- extensions ---
 
@@ -623,7 +648,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(r["classification"], "clean")
 
     def test_scan_secrets_blocks_common_tokens(self) -> None:
-        shutil.copy(REPO / "_system" / "guardrails.yaml", self.vault / "_system" / "guardrails.yaml")
+        shutil.copy(REPO / "templates" / "system" / "guardrails.yaml", self.vault / "_system" / "guardrails.yaml")
         samples = {
             "slack_bot_token": "xoxb-1234567890-abcdef0123456",
             "github_pat": "ghp_" + "A" * 36,
@@ -647,7 +672,7 @@ class ToolTests(unittest.TestCase):
         r = write_note_from_content(
             vault=str(self.vault),
             path="memory/people/h.md",
-            frontmatter={"tags": ["tars/person"]},
+            frontmatter={**PERSON_FM},
             body="x",
         )
         self.assertEqual(r["status"], "ok")
@@ -689,7 +714,7 @@ class ToolTests(unittest.TestCase):
         )
         self.assertEqual(r["status"], "error")
         self.assertTrue(r["blocked"])
-        self.assertEqual(r["extension_id"], "tasks.airtable")
+        self.assertEqual(r["extension_id"], "tasks.acme")
         self.assertIn("fail_closed", r["reason"])
         self.assertFalse((self.vault / "tasks" / "local-task.md").exists())
 
@@ -737,7 +762,7 @@ class ToolTests(unittest.TestCase):
             {
                 "vault": str(self.vault),
                 "path": "memory/people/extra.md",
-                "frontmatter": {"tags": ["tars/person"]},
+                "frontmatter": {**PERSON_FM},
                 "body": "x",
                 "garbage": "x",
             },
@@ -768,7 +793,7 @@ class ToolTests(unittest.TestCase):
             {
                 "vault": str(self.vault),
                 "path": "memory/blocked.md",
-                "frontmatter": {"tags": ["tars/person"]},
+                "frontmatter": {**PERSON_FM},
                 "body": "x",
             },
             "",
@@ -815,7 +840,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(r["data"]["items"], ["a", "b"])
 
     def test_create_note_schema_validation(self) -> None:
-        shutil.copy(REPO / "_system" / "schemas.yaml", self.vault / "_system" / "schemas.yaml")
+        shutil.copy(REPO / "templates" / "system" / "schemas.yaml", self.vault / "_system" / "schemas.yaml")
         r = create_note(
             vault=str(self.vault),
             path="memory/people/schema-missing.md",
@@ -839,7 +864,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(r["status"], "ok")
 
     def test_create_note_schema_validate_false_escape_hatch(self) -> None:
-        shutil.copy(REPO / "_system" / "schemas.yaml", self.vault / "_system" / "schemas.yaml")
+        shutil.copy(REPO / "templates" / "system" / "schemas.yaml", self.vault / "_system" / "schemas.yaml")
         r = create_note(
             vault=str(self.vault),
             path="memory/people/schema-skip.md",

@@ -1,9 +1,13 @@
 ---
 description: Deterministic first-run TARS workspace setup and context gathering
-argument-hint: "[--continue-setup | --enable-obsidian | --disable-obsidian | --relocate | --change-persona]"
+argument-hint: "[--continue-setup | --enable-obsidian | --disable-obsidian | --relocate | --change-persona | --setup-schedules]"
 ---
 
 # /welcome
+
+<!-- tars:preflight -->
+**Extension pre-flight (required).** Before this workflow reads sources, calls a provider, or briefs a subagent: call `mcp__tars_vault__resolve_extension` with the skill and mode, then read every id in `load` to the end with `mcp__tars_vault__read_extension` (page with `offset` until `complete` is true) and follow it. Resolve providers with `mcp__tars_vault__resolve_capability` and branch on `resolution` (`resolved`, `unresolved`, `ambiguous`). A subagent brief either includes the loaded extension instructions or states that the main agent makes all provider calls.
+<!-- tars:preflight:end -->
 
 ## Protocol
 
@@ -36,7 +40,7 @@ self-contained fallback contract instead:
    > I can't safely finish TARS setup because the local TARS helper is not connected.
    >
    > This helper creates and checks the workspace in the background. This is not
-   > an Obsidian, calendar, task, email, or Slack issue. Those integrations are optional.
+   > an Obsidian, calendar, task, email, or chat issue. Those integrations are optional.
    >
    > Please make sure the TARS plugin is enabled, restart Claude, and run `/doctor`
    > or ask "check my TARS install." Then run `/welcome` again.
@@ -75,7 +79,7 @@ Slash commands are optional. You do not need to remember them; natural language 
 |---|---|
 | `/maintain inbox` | "Process everything in my inbox" |
 | `/meeting` | "Process this meeting transcript" |
-| `/learn` | "Remember that Sarah owns onboarding" |
+| `/learn` | "Remember that Alex owns onboarding" |
 | `/help` | "What can TARS do?" |
 
 ### Try this now

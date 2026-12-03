@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import re
 import sys
 from pathlib import Path
@@ -72,7 +73,7 @@ def validate_tool_references() -> None:
 
 
 def validate_command_registry() -> None:
-    commands = {path.stem for path in (ROOT / "commands").glob("*.md") if path.name != "README.md"}
+    commands = {path.stem for path in (ROOT / "commands").glob("*.md")}
     missing: list[str] = []
     for skill in (ROOT / "skills").iterdir():
         skill_file = skill / "SKILL.md"
@@ -86,17 +87,17 @@ def validate_command_registry() -> None:
     else:
         pass_("every user-invocable skill has a command wrapper")
 
-    table = read(ROOT / "commands" / "README.md")
+    table = read(ROOT / "docs" / "COMMANDS.md")
     if "Natural-language example" not in table:
-        fail("commands/README.md lacks natural-language examples")
+        fail("docs/COMMANDS.md lacks natural-language examples")
     else:
         pass_("command registry includes natural-language examples")
 
     missing_rows = sorted(cmd for cmd in commands if f"`/{cmd}`" not in table)
     if missing_rows:
-        fail(f"commands missing from commands/README.md: {missing_rows}")
+        fail(f"commands missing from docs/COMMANDS.md: {missing_rows}")
     else:
-        pass_("commands/README.md lists every command")
+        pass_("docs/COMMANDS.md lists every command")
 
 
 def validate_user_facing_docs() -> None:
@@ -137,7 +138,7 @@ def validate_welcome_contract() -> None:
         "Markdown files are\n> plain text files",
         "If you don't know what Obsidian is, leave it disabled",
         "local TARS helper is not connected",
-        "not an\nObsidian, calendar, task, email, or Slack issue",
+        "not an\nObsidian, calendar, task, email, or chat issue",
         "Paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes",
         "memory candidates, journal notes, and\ntasks",
     ):
@@ -155,6 +156,9 @@ def validate_required_tool_surface() -> None:
         "scaffold_workspace",
         "read_note",
         "read_system_file",
+        "read_setting",
+        "methods",
+        "session_log",
         "write_note_from_content",
         "create_note",
         "append_note",
@@ -190,7 +194,6 @@ def validate_extension_preflight_contract() -> None:
     sync = read(ROOT / "skills" / "maintain" / "references" / "sync.md")
     required_core = [
         "Extension pre-flight",
-        "mcp__tars_vault__list_extensions",
         "mcp__tars_vault__resolve_extension",
         "mcp__tars_vault__read_extension",
         "mcp__tars_vault__resolve_capability",
@@ -202,7 +205,7 @@ def validate_extension_preflight_contract() -> None:
         if path.name in {"README.md", "doctor.md", "help.md", "welcome.md"}:
             continue
         text = read(path)
-        for needle in ("extension pre-flight", "list_extensions", "resolve_extension", "read_extension"):
+        for needle in ("Extension pre-flight", "resolve_extension", "read_extension", "resolve_capability"):
             if needle not in text:
                 command_missing.append(f"{path.relative_to(ROOT)} missing {needle}")
                 break
@@ -219,7 +222,8 @@ def validate_extension_preflight_contract() -> None:
         fail("maintain inbox reference missing extension pre-flight before scanning")
     elif "Before checking calendar gaps" not in sync:
         fail("maintain sync reference missing extension pre-flight before drift checks")
-    elif '"matcher": "mcp__.*|Bash"' not in hooks:
+    elif not any("mcp__.*" in str(entry.get("matcher", "")).split("|")
+                 for entry in json.loads(hooks).get("hooks", {}).get("PreToolUse", [])):
         fail("PreToolUse hook must watch provider MCP calls for extension bypass guard")
     elif "enabled_extension_policies" not in pre_tool or "extension_loaded" not in pre_tool:
         fail("PreToolUse hook missing provider bypass guard markers")

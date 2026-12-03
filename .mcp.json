@@ -5,7 +5,7 @@
       "command": "python3",
       "args": ["-m", "tars_vault"],
       "env": {
-        "PYTHONPATH": "mcp/tars-vault/src",
+        "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}/mcp/tars-vault/src",
         "TARS_VAULT_PATH": "${TARS_VAULT_PATH}"
       }
     }

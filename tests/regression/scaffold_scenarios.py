@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SYSTEM_SEED = REPO_ROOT / "_system"
+SYSTEM_SEED = REPO_ROOT / "templates" / "system"
 
 SCENARIOS = [
     "s1-empty",
@@ -220,7 +220,7 @@ def scaffold(base: Path) -> dict:
         '---\n'
         'tars-summary: A canonical initiative\n'
         'tars-status: active\n'
-        'tars-owner: "[[Alison Slowes]]"\n'
+        'tars-owner: "[[Jordan Example]]"\n'
         f'tars-created: "{yesterday.isoformat()}"\n'
         f'tars-modified: "{yesterday.isoformat()}"\n'
         'tags: [tars/initiative]\n'
@@ -229,7 +229,7 @@ def scaffold(base: Path) -> dict:
     (p / "memory" / "initiatives" / "polluted-init.md").write_text(
         '---\n'
         'title: Polluted Initiative\n'
-        'pm: Alison Slowes\n'
+        'pm: Jordan Example\n'
         'status: active\n'
         f'start: {next_month}\n'
         f'end: {following_month}\n'

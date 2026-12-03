@@ -108,14 +108,14 @@ Switch later with `/welcome --enable-obsidian` or `/welcome --disable-obsidian`.
 
 ## Integrations
 
-TARS is strongest when it has calendar and task access, but the framework treats integrations generically. Skills look for configured providers through `_system/integrations.md` (capability-preference map, v3.1 format) and `_system/tools-registry.yaml` (auto-discovered by the SessionStart hook, 24-hour TTL). SessionStart refreshes that registry silently and only asks you to run `/doctor` if refresh fails. All skill calls resolve via `mcp__tars_vault__resolve_capability(capability=…)` — no hardcoded server names.
+TARS is strongest when it has calendar and task access, but the framework treats integrations generically. Skills look for configured providers through `_system/integrations.md` (capability-preference map, v3.1 format) and `_system/tools-registry.yaml` (built from the tools in your session by `/doctor` or `mcp__tars_vault__refresh_integrations`, 24-hour TTL). Enabled extensions that declare `provides` take precedence over both. All skill calls resolve via `mcp__tars_vault__resolve_capability(capability=…)` — no hardcoded server names.
 
-Capabilities TARS understands out of the box: `calendar`, `tasks`, `email`, `meeting-recording`, `office-docs`, `file-storage`, `design`, `data-warehouse`, `analytics`, `project-tracker`, `documentation`, `monitoring`, `communication`.
+Core capabilities: `calendar`, `tasks`, `focus-areas`, `email`, `messages`, `meeting-recording`, `sessions`, `documents`, `project-tracker`, `wiki`, `people-directory`, `scheduler`. Older names (`documentation`, `communication`, `office-docs`, `file-storage`) still resolve as aliases.
 
 Recommended setup rules:
 - connect calendar access so briefings and meeting matching can use real events
 - connect task access so reviewed tasks can sync into your external system
-- connect a meeting-recording provider (Minutes.app, Microsoft 365 with recordings, etc.) so `/meeting` can import transcripts directly instead of requiring paste
+- connect a meeting-recording provider so `/meeting` can import transcripts directly instead of requiring paste
 - keep `.mcp.json` or equivalent integration configuration beside the workspace or repository as appropriate for your environment
 
 If integrations are not configured, TARS still works for local memory, journal, transcripts, strategic analysis, and communication drafting. Briefings and meeting processing simply lose some automation.
@@ -126,7 +126,7 @@ The first time `/answer` or any skill triggers a semantic search, FastEmbed down
 
 ### Office output prerequisites
 
-`/create` delegates `.pptx`, `.docx`, `.xlsx`, `.pdf`, and HTML rendering to Anthropic's first-party skills. `/welcome` probes which are available in your Claude Code install and stores the list in `_system/config.md.tars-anthropic-skills`. If a format is missing, `/create` informs you with a one-line install hint and falls back to markdown-only for that session.
+`/create` delegates `.pptx`, `.docx`, `.xlsx`, `.pdf`, and HTML rendering to Anthropic's first-party skills. `/create` checks the host's skill roster once per session. If a format is missing, `/create` informs you with a one-line install hint and falls back to markdown-only for that session.
 
 ## Your first workflows
 
@@ -242,7 +242,7 @@ After installing the updated build:
 
 ## Self-learning
 
-TARS has a reviewed self-learning loop. It watches lightweight telemetry and journal patterns for repeated behavior, then proposes updates to `_system/user-model.md` or `_system/workflows.yaml` through `/learn --review-patterns` and the weekly maintenance review queue. It does not auto-apply those proposals. You approve, skip, or edit them before anything changes.
+TARS has a reviewed self-learning loop. It watches lightweight telemetry and journal patterns for repeated behavior, then proposes updates to `_system/user-model.md` or `_system/workflows.yaml` through `/learn patterns` and the weekly maintenance review queue. It does not auto-apply those proposals. You approve, skip, or edit them before anything changes.
 
 ## Operating habits that make TARS valuable
 
@@ -259,4 +259,4 @@ If you want to understand the system in more depth:
 - read [README.md](README.md) for the product overview
 - read [ARCHITECTURE.md](ARCHITECTURE.md) for the full framework model
 - read [CLAUDE.md](CLAUDE.md) for the live agent operating rules
-- read [docs/MOBILE-USAGE.md](docs/MOBILE-USAGE.md) to use TARS from a phone via Claude Remote Control
+- read [docs/MOBILE-USAGE.md](docs/MOBILE-USAGE.md) to capture from your phone and read prepared briefings

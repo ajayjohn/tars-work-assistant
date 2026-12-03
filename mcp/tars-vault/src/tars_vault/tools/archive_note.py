@@ -1,6 +1,6 @@
 """archive_note — Add tars/archived tag + move into typed archive paths.
 
-Guardrails (PRD §19.2):
+Guardrails:
   * Refuse if the note has backlinks in the last 90 days (`--force` overrides).
   * Refuse if `tars-archive-exempt: true`.
   * Refuse if note has `tars/decision` or `tars/org-context` tag (durable).
@@ -30,7 +30,7 @@ from .update_frontmatter import update_frontmatter
 
 
 DURABLE_TAGS = {"tars/decision", "tars/org-context"}
-SKIP_DIRS = {".git", ".obsidian", ".claude", "_system/embedding-cache"}
+SKIP_DIRS = {".git", ".obsidian", ".claude", "_system/embedding-cache", "_system/backups"}
 
 
 def _tags(fm: dict[str, Any]) -> list[str]:

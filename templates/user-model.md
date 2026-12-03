@@ -21,7 +21,7 @@ This note captures patterns TARS has inferred passively from telemetry — what 
 
 ## How this gets updated
 
-`/learn` runs a pattern-detection pass during `/maintain --weekly` (cron-fired) and inside an explicit `/learn --review-patterns` invocation. A pattern needs to repeat **at least 3 times in 14 days** of telemetry before it proposes an update. Every change is reviewed before persist — nothing is auto-applied.
+`/learn` runs a pattern-detection pass during `/maintain weekly` (a scheduled run) and inside an explicit `/learn patterns` invocation. A pattern needs to repeat **at least 3 times in 14 days** of telemetry before it proposes an update. Every change is reviewed before persist — nothing is auto-applied.
 
 The pass is read-mostly:
 

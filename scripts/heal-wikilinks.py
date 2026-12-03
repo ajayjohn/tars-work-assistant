@@ -74,6 +74,15 @@ _SMART_QUOTE_MAP = {
 }
 
 
+
+def _helper_rewrite():
+    """The local TARS helper's write path for scripts (backups, changelog, index, guards)."""
+    src = Path(__file__).resolve().parents[1] / "mcp" / "tars-vault" / "src"
+    if src.is_dir() and str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    from tars_vault.script_writes import rewrite_note  # noqa: E402
+    return rewrite_note
+
 def _fold_text(text: str) -> str:
     """Normalize for fuzzy comparison: NFC, smart-quote folding, lowercase,
     collapse whitespace/hyphens/underscores, strip punctuation."""
@@ -376,9 +385,12 @@ def _apply_fixes_to_file(
         return 0, None
 
     try:
-        path.write_text(new_text, encoding="utf-8")
-    except OSError as exc:
+        result = _helper_rewrite()(vault, path, new_text, tool="heal-wikilinks",
+                                   summary=f"repaired {applied} wikilink(s)")
+    except (OSError, ImportError) as exc:
         return 0, str(exc)
+    if result.get("status") != "ok":
+        return 0, result.get("reason", "write refused")
 
     return applied, None
 

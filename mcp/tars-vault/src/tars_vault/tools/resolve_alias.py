@@ -38,13 +38,16 @@ def resolve_alias(**kwargs: Any) -> dict:
 
     matches = alias_registry.lookup(vault_p, name, kind_hint=kind)
     if not matches:
+        # Fall back to note frontmatter aliases (renamed subjects, name variants).
+        matches = alias_registry.note_alias_lookup(vault_p, name)
+    if not matches:
         return _common.ok(
             resolution_status="unresolved",
             name=name,
             canonical=None,
             wikilink=None,
             candidates=[],
-            reason="No alias registry entry matched.",
+            reason="No alias registry entry or note alias matched.",
         )
 
     if context:

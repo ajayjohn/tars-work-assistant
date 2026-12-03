@@ -22,7 +22,6 @@ def workspace_map(**kwargs: Any) -> dict:
 
     initiatives = dict(ledger.get("initiatives") or {})
     initiatives["active"] = initiatives.get("active", [])[:limit]
-    initiatives["stale_active"] = initiatives.get("stale_active", [])[:limit]
 
     recent_journal = list(ledger.get("recent_journal") or [])[:limit]
     tasks = dict(ledger.get("tasks") or {})

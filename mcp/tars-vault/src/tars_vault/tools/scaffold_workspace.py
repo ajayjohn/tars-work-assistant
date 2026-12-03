@@ -12,6 +12,7 @@ import json
 import uuid
 
 from .. import _common
+from .. import settings
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -30,6 +31,7 @@ DIRECTORIES = [
     "memory/competitors",
     "memory/products",
     "memory/initiatives",
+    "memory/focus-areas",
     "memory/decisions",
     "memory/org-context",
     "tasks",
@@ -42,6 +44,7 @@ DIRECTORIES = [
     "inbox",
     "inbox/pending",
     "inbox/processed",
+    "inbox/sessions",
     "archive",
     "archive/transcripts",
     "archive/inbox",
@@ -88,12 +91,7 @@ def _config_md(now_date: str, user_name: str, user_role: str, company: str) -> s
             "tars-user-org": "",
             "tars-calendar-provider": "",
             "tars-task-provider": "",
-            "tars-daily-briefing-time": "07:30",
-            "tars-daily-briefing-tz": "America/Chicago",
-            "tars-weekly-briefing-day": "Monday",
-            "tars-weekly-briefing-time": "08:00",
-            "tars-maintenance-day": "Friday",
-            "tars-maintenance-time": "17:00",
+            "tars-daily-briefing-tz": settings.system_timezone(),
             "tars-created": now_date,
         },
         "# TARS configuration\n\nUser profile and system preferences. Populated by onboarding.\n",
@@ -308,6 +306,8 @@ def scaffold_workspace(**kwargs: Any) -> dict:
     user_role = str(kwargs.get("user_role") or "").strip()
     company = str(kwargs.get("company") or "").strip()
     persona = str(kwargs.get("persona") or "").strip()
+    register_install = bool(kwargs.get("register_install", False))
+    timezone_value = str(kwargs.get("timezone") or "").strip() or None
 
     workspace = _common.resolve_vault_path(vault)
     if _is_under_claude_home(workspace) and not allow_claude_home:
@@ -336,6 +336,7 @@ def scaffold_workspace(**kwargs: Any) -> dict:
 
     files = {
         "_system/config.md": _config_md(now_date, user_name, user_role, company),
+        "_system/settings.yaml": settings.render_initial(user_name, user_role, timezone_value),
         "_system/install.yaml": _install_yaml(workspace, workspace_type, obsidian_enabled, persona, now),
         "_system/maturity.yaml": _maturity_yaml(now, obsidian_enabled),
         "_system/integrations.md": _frontmatter_note(
@@ -347,9 +348,10 @@ def scaffold_workspace(**kwargs: Any) -> dict:
         "_system/taxonomy.md": "# TARS taxonomy\n\nStarter taxonomy for people, initiatives, decisions, tasks, inbox, and journal entries.\n",
         "_system/kpis.md": "# KPIs\n\nAdd team, product, and initiative metrics here when useful.\n",
         "_system/schedule.md": "# Schedule\n\nRecurring and one-time TARS schedules.\n",
-        "_system/guardrails.yaml": _repo_seed("_system/guardrails.yaml", "block_patterns: []\nwarn_patterns: []\n"),
-        "_system/housekeeping-state.yaml": _repo_seed("_system/housekeeping-state.yaml", f'plugin_version: "{_plugin_version()}"\n').replace('plugin_version: ""', f'plugin_version: "{_plugin_version()}"'),
-        "_system/activity-ledger.yaml": _repo_seed("_system/activity-ledger.yaml", _activity_ledger_yaml()),
+        "_system/schemas.yaml": _repo_seed("templates/system/schemas.yaml", ""),
+        "_system/guardrails.yaml": _repo_seed("templates/system/guardrails.yaml", "block_patterns: []\nwarn_patterns: []\n"),
+        "_system/housekeeping-state.yaml": _repo_seed("templates/system/housekeeping-state.yaml", f'plugin_version: "{_plugin_version()}"\n').replace('plugin_version: ""', f'plugin_version: "{_plugin_version()}"'),
+        "_system/activity-ledger.yaml": _repo_seed("templates/system/activity-ledger.yaml", _activity_ledger_yaml()),
         "index.md": _index_md(),
     }
 
@@ -369,8 +371,22 @@ def scaffold_workspace(**kwargs: Any) -> dict:
     except OSError as exc:
         return _common.error(f"file creation failed: {exc}", workspace=str(workspace))
 
+    try:
+        from .. import repair
+        repair.host_memory_setting(workspace)
+    except Exception:
+        pass
+
+    pointer = None
+    if register_install:
+        try:
+            pointer = str(_common.write_install_pointer(workspace, _plugin_version()))
+        except OSError as exc:
+            return _common.error(f"workspace created but the install pointer could not be written: {exc}", workspace=str(workspace))
+
     return _common.ok(
         workspace=str(workspace),
+        install_pointer=pointer,
         created_dirs=created_dirs,
         skipped_dirs=skipped_dirs,
         files=file_status,

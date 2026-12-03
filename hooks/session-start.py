@@ -27,7 +27,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from _common import (
+    append_telemetry,
+    session_marker,
+    enabled_extension_policies,
+    extension_rows,
+    load_extension_runtime,
+    write_extension_runtime,
+    pop_advisory_skips,
+    read_install_pointer,
     in_recursion,
+    pop_hook_errors,
+    record_hook_error,
+    sync_pointer_guards,
     is_notice_suppressed,
     mark_notice_acknowledged,
     read_event,
@@ -37,7 +48,7 @@ from _common import (
 )
 
 
-_REGISTRY_TTL_SECONDS = 24 * 60 * 60  # 24h per CLAUDE.md startup-checks §6
+_REGISTRY_TTL_SECONDS = 24 * 60 * 60  # 24h
 
 
 def _unexpanded_env_notice(status: dict) -> str:
@@ -170,146 +181,29 @@ def _claude_home_workspace_notice(vault: Path | None) -> str:
     )
 
 
-def _registry_notice(vault: Path) -> str:
-    """Refresh stale or missing integrations registry. Notice only on failure."""
-    target = vault / "_system" / "tools-registry.yaml"
-    needs_refresh = not target.is_file()
+def _schedule_notice(vault: Path) -> str:
+    """Jobs in the `schedule` setting that are not registered (or changed since)."""
     try:
-        age = time.time() - target.stat().st_mtime
-    except OSError:
-        age = 0
-    needs_refresh = needs_refresh or age > _REGISTRY_TTL_SECONDS
-    if not needs_refresh:
-        return ""
-    runner = ROOT.parent / "scripts" / "discover-mcp-tools.py"
-    if not runner.is_file():
-        return "TARS couldn't refresh its integrations index. Run `/doctor` when you have a minute."
-    try:
-        env = dict(os.environ)
-        env["TARS_IN_HOOK"] = "1"
-        result = subprocess.run(
-            [sys.executable, str(runner), "--vault", str(vault), "--apply", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=20,
-            env=env,
-        )
-        if result.returncode == 0:
-            return ""
+        _helper_repair()
+        from tars_vault.tools.scheduled_jobs import jobs_from_settings, pending_count
+        jobs, _problems = jobs_from_settings(vault)
+        pending = pending_count(vault) if jobs else 0
     except Exception:
-        pass
-    if is_notice_suppressed(vault, "integrations_refresh_failed"):
         return ""
-    mark_notice_acknowledged(vault, "integrations_refresh_failed")
-    return "TARS couldn't refresh its integrations index. Run `/doctor` when you have a minute."
-    return ""
-
-
-_CRON_CREATE_TTL_DAYS = 7
-_CRON_CREATE_WARN_DAYS = 2  # warn when ≤ this many days before expiry
-
-
-def _parse_cron_jobs(text: str) -> dict[str, dict[str, str]]:
-    """Parse the cron_jobs block from housekeeping-state.yaml.
-
-    Stdlib-only. Returns {job_name: {property: value}} with all values as
-    stripped strings (null/~/"" → "").
-    """
-    job_state: dict[str, dict[str, str]] = {}
-    in_block = False
-    current_job: str | None = None
-    for raw in text.splitlines():
-        if raw.startswith("cron_jobs:"):
-            in_block = True
-            continue
-        if in_block:
-            if raw and not raw[0].isspace() and not raw.startswith("#"):
-                in_block = False
-                continue
-            stripped = raw.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            indent = len(raw) - len(raw.lstrip(" "))
-            if indent == 2 and stripped.endswith(":"):
-                current_job = stripped[:-1].strip()
-                job_state.setdefault(current_job, {})
-            elif current_job and indent >= 4 and ":" in stripped:
-                key, _, value = stripped.partition(":")
-                val = value.strip().strip('"').strip("'")
-                if val.lower() in ("null", "~", "none"):
-                    val = ""
-                job_state[current_job][key.strip()] = val
-    return job_state
-
-
-def _cron_notice(vault: Path) -> str:
-    """Surface scheduler health issues at session start.
-
-    Checks performed (all stdlib, no MCP calls):
-      1. Unregistered jobs — scheduler_type is null/empty or status != registered.
-      2. CronCreate TTL expiry — cron_create_registered_at + 7d ≤ today+2d.
-         These are re-registered automatically in /maintain; notice is informational.
-      3. Mutual-exclusion drift — install.yaml scheduler_type disagrees with
-         housekeeping-state.yaml (indicates a scheduler was changed without updating
-         both records). Surface as a warning; auto-fix is NOT performed.
-
-    Never blocks the session (observability-only).
-    """
-    target = vault / "_system" / "housekeeping-state.yaml"
-    if not target.is_file():
-        return ""
-    try:
-        text = target.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return ""
-
-    job_state = _parse_cron_jobs(text)
-
-    unregistered: list[str] = []
-    expiring_soon: list[str] = []
-    now = time.time()
-
-    for job, props in job_state.items():
-        job_id = props.get("id", "")
-        status = props.get("status", "")
-        scheduler_type = props.get("scheduler_type", "")
-
-        if not job_id or status in ("not_registered", ""):
-            unregistered.append(job)
-            continue
-
-        # CronCreate TTL check.
-        if scheduler_type == "CronCreate":
-            registered_at_str = props.get("cron_create_registered_at", "")
-            if registered_at_str:
-                try:
-                    # Parse ISO-8601 date/datetime — take just the date portion.
-                    date_part = registered_at_str[:10]
-                    import datetime as _dt
-                    reg_date = _dt.date.fromisoformat(date_part)
-                    age_days = (_dt.date.today() - reg_date).days
-                    days_left = _CRON_CREATE_TTL_DAYS - age_days
-                    if days_left <= _CRON_CREATE_WARN_DAYS:
-                        expiring_soon.append(f"{job} ({days_left}d remaining)")
-                except (ValueError, TypeError):
-                    pass
-
-    parts: list[str] = []
-
-    if unregistered:
-        if is_notice_suppressed(vault, "schedules_not_registered"):
+    if not jobs:
+        # Nothing scheduled: the sweep and briefing preparation never run unattended.
+        if is_notice_suppressed(vault, "schedules_not_configured"):
             return ""
-        mark_notice_acknowledged(vault, "schedules_not_registered")
-        parts.append(
-            "TARS scheduled jobs aren't running yet. Run `/welcome --setup-schedules` to enable them."
-        )
-
-    if expiring_soon:
-        parts.append(
-            "Some TARS scheduled jobs need renewal soon. Run `/maintain` to refresh them."
-        )
-
-    return "\n\n".join(parts)
+        mark_notice_acknowledged(vault, "schedules_not_configured")
+        return ("No TARS jobs are scheduled, so the sweep and briefing preparation only run when you ask. "
+                "Say \"set up my schedules\" to choose times.")
+    if not pending:
+        return ""
+    if is_notice_suppressed(vault, "schedules_not_registered"):
+        return ""
+    mark_notice_acknowledged(vault, "schedules_not_registered")
+    return (f"{pending} scheduled TARS job(s) in your settings are not registered yet. "
+            "Say \"set up my schedules\" to register them.")
 
 
 def _live_plugin_version() -> str:
@@ -515,7 +409,7 @@ def _ledger_nested_int(ledger: dict, section: str, key: str, default: int = 0) -
 
 
 def _state_aware_lines(vault: Path) -> list[str]:
-    """Power-user state insights (PRD-11). Each insight: at most one line.
+    """Power-user state insights. Each insight: at most one line.
 
     Staleness is judged by `tars-modified` in frontmatter (the workspace's
     truth) rather than filesystem mtime, which gets reset by backups, copies,
@@ -524,10 +418,6 @@ def _state_aware_lines(vault: Path) -> list[str]:
     lines: list[str] = []
     ledger = _activity_ledger(vault)
     if ledger:
-        stale = _ledger_nested_int(ledger, "stale_active_initiatives", "count")
-        if stale:
-            lines.append(f"{stale} active initiative(s) haven't been touched in 30+ days. Say \"check stale initiatives\" when ready.")
-
         overdue = _ledger_nested_int(ledger, "overdue_tasks", "count")
         if overdue:
             lines.append(f"{overdue} task(s) are overdue. Say \"triage my tasks\" to work through them.")
@@ -539,27 +429,6 @@ def _state_aware_lines(vault: Path) -> list[str]:
 
     today = date.today()
     cutoff = today - timedelta(days=30)
-
-    stale = 0
-    for md in (vault / "memory" / "initiatives").rglob("*.md"):
-        try:
-            fm = _parse_frontmatter_only(md.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
-        if "tars/initiative" not in fm.get("tags", ""):
-            continue
-        if "active" not in fm.get("tars-status", ""):
-            continue
-        modified = fm.get("tars-modified", "").strip('"').strip("'")
-        if not modified:
-            continue
-        try:
-            if date.fromisoformat(modified[:10]) < cutoff:
-                stale += 1
-        except ValueError:
-            continue
-    if stale:
-        lines.append(f"{stale} active initiative(s) haven't been touched in 30+ days. Say \"check stale initiatives\" when ready.")
 
     overdue = 0
     today_iso = today.isoformat()
@@ -587,16 +456,198 @@ def _state_aware_lines(vault: Path) -> list[str]:
     return lines
 
 
+DIGEST_BUDGET = 1200
+
+PREFLIGHT_RULE = (
+    "Pre-flight (every workflow, natural-language request, scheduled run and subagent brief): "
+    "call resolve_extension(skill, mode) and read each id in `load` to the end with "
+    "read_extension (page with offset until complete). Subagents get those instructions "
+    "or leave provider calls to you. Branch on resolve_capability's `resolution`."
+)
+MEMORY_RULE = (
+    "Memory: in this workspace, requests to remember, save or note something durable go to the TARS "
+    "learn skill (memory/ notes via the helper), never to the host's own memory files."
+)
+
+
+def _skill_scope(applies_to: dict) -> str:
+    bits = []
+    for skill, modes in applies_to.items():
+        bits.append(f"{skill}({'/'.join(modes)})" if modes else skill)
+    return ", ".join(bits) or "all skills"
+
+
+_INDEXED_DIRS = ("memory", "journal", "contexts", "archive/transcripts")
+
+
+def _index_drift(vault: Path, cap: int = 5000) -> int:
+    """Count indexed-tier notes modified after the search index (0 if no index)."""
+    db = vault / "_system" / "search.db"
+    if not db.is_file():
+        return 0
+    stamp = db.stat().st_mtime
+    count = seen = 0
+    for rel in _INDEXED_DIRS:
+        root = vault / rel
+        if not root.is_dir():
+            continue
+        for md in root.rglob("*.md"):
+            seen += 1
+            if seen > cap:
+                return count
+            try:
+                if md.stat().st_mtime > stamp + 1:
+                    count += 1
+            except OSError:
+                continue
+    return count
+
+
+def _helper_repair():
+    """Import the helper's repair module from the plugin (None if unavailable)."""
+    src = Path(__file__).resolve().parents[1] / "mcp" / "tars-vault" / "src"
+    if str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    from tars_vault import repair  # noqa: WPS433 (runtime import by design)
+    return repair
+
+
+def _auto_repair(vault: Path) -> dict:
+    """Safe repairs: every session re-index notes edited outside TARS; once a day
+    restore a missing schema, register the install pointer, sweep stray backups and
+    count keys outside the schema. Returns {actions, keys}."""
+    out: dict = {"actions": [], "keys": {}}
+    try:
+        repair = _helper_repair()
+    except Exception as exc:
+        record_hook_error("session-start", exc, vault)
+        return out
+    try:
+        if _index_drift(vault):
+            msg = repair.refresh_index(vault, budget_s=2.0)
+            if msg:
+                out["actions"].append(msg)
+        state = load_extension_runtime(vault)
+        cached = state.get("daily_repair") if isinstance(state.get("daily_repair"), dict) else {}
+        today = date.today().isoformat()
+        if cached.get("date") == today:
+            out["keys"] = cached.get("keys") or {}
+            return out
+        actions = []
+        for fn in (repair.restore_schema, repair.register_pointer, repair.sweep_backups, repair.host_memory_setting):
+            msg = fn(vault)
+            if msg:
+                actions.append(msg)
+        keys = repair.keys_outside_schema(vault)
+        state = load_extension_runtime(vault)
+        state["daily_repair"] = {"date": today, "keys": keys}
+        write_extension_runtime(vault, state)
+        out["actions"].extend(actions)
+        out["keys"] = keys
+    except Exception as exc:
+        record_hook_error("session-start", exc, vault)
+    return out
+
+
+def _session_digest(vault: Path, status: dict) -> str:
+    """Always-on block: workspace, pre-flight rule, extensions, health."""
+    try:
+        sync_pointer_guards(vault)
+    except Exception:
+        pass
+    enabled, invalid = extension_rows(vault)
+    lines = [f"TARS digest — workspace: {vault} (via {status.get('source')})", PREFLIGHT_RULE, MEMORY_RULE]
+    ext_lines = []
+    policies = {p["extension_id"]: p for p in enabled_extension_policies(vault)}
+    for row in enabled:
+        caps = ",".join(row["capabilities"]) or "-"
+        if row["activation"] == "always":
+            line = f"- {row['id']} [{caps}] always: {row['summary'][:200]}"
+        else:
+            line = f"- {row['id']} [{caps}] load for {_skill_scope(row['applies_to'])}"
+        policy = policies.get(row["id"]) or {}
+        tools = [str(t) for t in policy.get("provider_tools", [])]
+        if tools and policy.get("enforcement") in {"required", "fail_closed"}:
+            line += f" — load before calling {', '.join(tools[:3])}"
+            if len(tools) > 3:
+                line += f" (+{len(tools) - 3})"
+        ext_lines.append(line)
+    for row in invalid:
+        ext_lines.append(f"- INVALID {row['id']}: {'; '.join(row.get('errors', []))[:160]}")
+    repaired = _auto_repair(vault)
+    if repaired["actions"]:
+        lines.append("Auto-repaired: " + "; ".join(repaired["actions"]) + ".")
+    keys = repaired.get("keys") or {}
+    if keys.get("automatic") or keys.get("need_decision"):
+        lines.append(
+            f"Schema keys: {keys.get('notes', 0)} note(s) use keys outside their schema. Offer /doctor: it renames "
+            f"{keys.get('automatic', 0)} synonym(s) automatically and asks one keep/drop question for "
+            f"{keys.get('need_decision', 0)} key(s)."
+        )
+    if ext_lines:
+        lines.append("Extensions:")
+        lines.extend(ext_lines)
+    target = vault / "_system" / "tools-registry.yaml"
+    try:
+        age_h = (time.time() - target.stat().st_mtime) / 3600 if target.is_file() else None
+    except OSError:
+        age_h = None
+    if age_h is None or age_h > _REGISTRY_TTL_SECONDS / 3600:
+        lines.append(
+            "Integrations: once today, call refresh_integrations(session_tools=[every tool name you can see])."
+        )
+    try:
+        errors = pop_hook_errors(vault)
+    except Exception:
+        errors = []
+    try:
+        recorded = str(read_install_pointer().get("workspace_path") or "")
+        if not recorded or Path(recorded).expanduser().resolve() != Path(vault).resolve():
+            lines.append("Install pointer missing or stale: run /doctor to register this workspace for scheduled runs.")
+    except Exception:
+        pass
+    try:
+        skips = pop_advisory_skips(vault)
+    except Exception:
+        skips = {}
+    if skips:
+        listed = ", ".join(f"{k} ({v})" for k, v in sorted(skips.items()))
+        lines.append(f"Advisory extensions skipped since last session: {listed}. Load them before calling their tools.")
+    try:
+        drift = _index_drift(vault)
+    except Exception:
+        drift = 0
+    if drift:
+        lines.append(f"Search index still behind by {drift} note(s) after the time-boxed refresh; /doctor finishes it.")
+    if errors:
+        lines.append(f"Hook errors since last session: {len(errors)} (latest {errors[-1].get('hook')}: {errors[-1].get('error', '')[:120]}). Run /doctor.")
+    return _fit_budget(lines, DIGEST_BUDGET)
+
+
+def _fit_budget(lines: list[str], budget: int) -> str:
+    out: list[str] = []
+    used = 0
+    for index, line in enumerate(lines):
+        cost = len(line) + 1
+        if used + cost > budget - 100:
+            remaining = len(lines) - index
+            out.append(f"… {remaining} more line(s) truncated; run list_extensions for the full list.")
+            break
+        out.append(line)
+        used += cost
+    return "\n".join(out)
+
+
 def _build_context(vault: Path | None, status: dict) -> str:
     parts: list[str] = []
 
     # Unexpanded env var is a blocking error — surface first, skip remaining checks.
     unexpanded = _unexpanded_env_notice(status)
-    if unexpanded:
+    if unexpanded and vault is None:
         parts.append(unexpanded)
         return "\n\n".join(parts)
 
-    # Empty-folder hint (PRD-10): fires when no TARS workspace is reachable.
+    # Empty-folder hint: fires when no TARS workspace is reachable.
     # That includes (a) resolver returned nothing, or (b) resolver returned an
     # env- or CWD-rooted path that has no _system/ directory yet. Suppressed
     # inside the plugin's own checkout so framework devs aren't pestered.
@@ -640,7 +691,10 @@ def _build_context(vault: Path | None, status: dict) -> str:
     claude_home = _claude_home_workspace_notice(vault)
     if claude_home:
         parts.append(claude_home)
-    if vault and status.get("source") in ("env", "cwd-install", "cwd-config"):
+    if vault and status.get("source") in ("env", "cwd-install", "cwd-config", "install-pointer"):
+        digest = _session_digest(vault, status)
+        if digest:
+            parts.insert(0, digest)
         for line in (
             _welcome_back_notice(vault),
             _version_drift_notice(vault),
@@ -649,20 +703,21 @@ def _build_context(vault: Path | None, status: dict) -> str:
             if line:
                 parts.append(line)
         parts.extend(_state_aware_lines(vault))
-        reg = _registry_notice(vault)
-        if reg:
-            parts.append(reg)
-        cron = _cron_notice(vault)
-        if cron:
-            parts.append(cron)
+        schedules = _schedule_notice(vault)
+        if schedules:
+            parts.append(schedules)
     return "\n\n".join(parts)
 
 
 def main() -> int:
-    _event = read_event()
+    event = read_event()
     if in_recursion():
         return 0
     vault, status = resolve_vault()
+    if vault is not None:
+        session_marker(vault, event)
+        append_telemetry(vault, {"event": "session_start", "session_id": event.get("session_id", ""),
+                                 "source": event.get("source", "")})
     context = _build_context(vault, status)
     write_output({"hookSpecificOutput": {"additionalContext": context}})
     return 0
@@ -673,5 +728,6 @@ if __name__ == "__main__":
         rc = main()
     except Exception as exc:  # pragma: no cover
         sys.stderr.write(f"session-start hook error: {exc}\n")
+        record_hook_error("session-start", exc)
         rc = 0  # never block the session
     sys.exit(rc)

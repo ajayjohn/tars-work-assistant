@@ -1,0 +1,610 @@
+# TARS Frontmatter Schema Definitions
+# Used by scripts/validate-schema.py to enforce data quality
+# All TARS properties use the tars- prefix
+# Knowledge model (4.0): types with `sections` are living notes (current truth,
+# edited in place, no dated blocks; carry tars-last-confirmed). Every other type
+# is a record (point-in-time; carries tars-as-of; may be superseded).
+# Schema version: 4.0.0 (tracked in this comment — the validator treats any
+# top-level key as an entity type, so the version lives in a comment rather
+# than a top-level scalar).
+
+person:
+  required_tags: [tars/person]
+  required_properties:
+    - tars-summary
+    - tars-staleness
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-last-confirmed
+    - aliases
+    - tars-has-flagged-content
+  property_rules:
+    tars-staleness:
+      enum: [durable, seasonal, transient]
+    tars-has-flagged-content:
+      type: checkbox
+  sections:
+    - Summary
+    - Role and responsibilities
+    - Working style
+    - Current priorities
+    - Relationships
+    - Open questions
+    - Related
+    - Sources
+    - Milestones
+
+# Initiative: long-running background context (a living note). Status and health
+# tracking moved to focus areas in 4.0; migrate_keys retires tars-status and
+# tars-health. A project-tracker provider, when connected, is the live record.
+initiative:
+  required_tags: [tars/initiative]
+  required_properties:
+    - tars-summary
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-last-confirmed
+    - aliases
+    - tars-owner
+    - tars-target-date
+    - tars-staleness
+  property_rules: {}
+  sections:
+    - Summary
+    - Outcome
+    - Current state
+    - People and roles
+    - Scope
+    - Risks and dependencies
+    - Decisions in force
+    - Open questions
+    - Related
+    - Sources
+    - Milestones
+
+# Focus area: an outcome with a finish line that the owner owns or delegated,
+# with a requester. Living note under memory/focus-areas/ unless a provider owns
+# the focus-areas capability. Freshness is computed, never entered.
+focus-area:
+  required_tags: [tars/focus-area]
+  required_properties:
+    - tars-summary
+    - tars-ownership
+    - tars-status
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-last-confirmed
+    - aliases
+    - tars-owner
+    - tars-requester
+    - tars-due
+    - tars-initiative
+    - tars-closed
+  property_rules:
+    tars-ownership:
+      enum: [owned, delegated]
+    tars-status:
+      enum: [active, closed]
+  sections:
+    - Summary
+    - Outcome
+    - Finish line
+    - Current state
+    - Plan
+    - People and roles
+    - Open questions
+    - Related
+    - Sources
+
+decision:
+  required_tags: [tars/decision]
+  required_properties:
+    - tars-summary
+    - tars-status
+    - tars-date
+    - tars-decided-by
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-stakeholders
+    - tars-affects
+    - tars-modified
+    - tars-staleness
+  property_rules:
+    tars-status:
+      enum: [proposed, decided, implemented, superseded, rejected]
+
+meeting:
+  required_tags: [tars/journal, tars/meeting]
+  required_properties:
+    - tars-date
+    - tars-participants
+    - tars-source
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-meeting-datetime
+    - tars-organizer
+    - tars-topics
+    - tars-initiatives
+    - tars-calendar-title
+    - tars-transcript
+    - tars-transcript-format
+    - tars-source-file
+  property_rules:
+    tars-source:
+      enum: [calendar, transcript, notes, manual]
+    tars-transcript-format:
+      enum: [vtt, speaker-json, speaker-labelled, raw_text, unknown]
+
+task:
+  required_tags: [tars/task]
+  required_properties:
+    # `title` is required for TaskNotes plugin compatibility. TaskNotes' only
+    # hardcoded structural requirements are (a) the `tags` frontmatter key as
+    # task identifier and (b) a title sourced from frontmatter or filename;
+    # everything else (field names, status/priority enums, the task tag value)
+    # is remappable in TaskNotes settings. TARS uses date-prefixed slug
+    # filenames, so a frontmatter `title` is the readable source. Existing
+    # tasks without `title` are backfilled by /lint's one-time migration.
+    - title
+    - tars-status
+    - tars-owner
+    - tars-priority
+    - tars-source
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-due
+    - tars-project
+    - tars-modified
+    # v3.1 additions — backward-compatible.
+    - tars-blocked-by          # list of wikilinks or relative paths
+    - tars-initiative
+    - tars-category            # active | delegated | backlog
+    - tars-completed
+    - tars-completed-by
+  property_rules:
+    tars-status:
+      enum: [open, in-progress, done, cancelled, archived]
+    tars-priority:
+      enum: [critical, high, medium, low]
+    tars-category:
+      enum: [active, delegated, backlog]
+
+briefing:
+  required_tags: [tars/journal, tars/briefing]
+  required_properties:
+    - tars-date
+    - tars-briefing-type
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-week-start
+    - tars-week-end
+    - tars-briefing-status
+  property_rules:
+    tars-briefing-type:
+      enum: [daily, weekly]
+    tars-briefing-status:
+      enum: [draft, final]
+
+wisdom:
+  required_tags: [tars/journal, tars/wisdom]
+  required_properties:
+    - tars-date
+    - tars-source-type
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-author
+    - tars-topics
+    - tars-source-title
+  property_rules:
+    tars-source-type:
+      enum: [article, podcast, book, transcript, video, conversation]
+
+vendor:
+  required_tags: [tars/vendor]
+  required_properties:
+    - tars-summary
+    - tars-staleness
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-last-confirmed
+    - aliases
+    - tars-key-contact
+    - tars-contract-renewal
+  property_rules:
+    tars-staleness:
+      enum: [durable, seasonal, transient]
+  sections:
+    - Summary
+    - Current state
+    - People and roles
+    - Commercials
+    - Products and services
+    - Decisions in force
+    - Open questions
+    - Related
+    - Sources
+    - Milestones
+
+competitor:
+  required_tags: [tars/competitor]
+  required_properties:
+    - tars-summary
+    - tars-staleness
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-last-confirmed
+    - aliases
+  property_rules:
+    tars-staleness:
+      enum: [durable, seasonal, transient]
+  sections:
+    - Summary
+    - Positioning
+    - Products and pricing
+    - Strengths and weaknesses
+    - Current activity
+    - Open questions
+    - Related
+    - Sources
+    - Milestones
+
+product:
+  required_tags: [tars/product]
+  required_properties:
+    - tars-summary
+    - tars-status
+    - tars-owner
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-last-confirmed
+    - aliases
+    - tars-staleness
+  property_rules:
+    tars-status:
+      enum: [active, planned, deprecated]
+  sections:
+    - Summary
+    - Current state
+    - People and roles
+    - Commercials
+    - Architecture
+    - Decisions in force
+    - Open questions
+    - Related
+    - Sources
+    - Milestones
+
+org_context:
+  required_tags: [tars/org-context]
+  required_properties:
+    - tars-summary
+    - tars-staleness
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-last-confirmed
+  property_rules:
+    tars-staleness:
+      enum: [durable, seasonal, transient]
+  sections:
+    - Summary
+    - Current state
+    - People and roles
+    - How it works
+    - Decisions in force
+    - Open questions
+    - Related
+    - Sources
+    - Milestones
+
+# Session digest: one record per day listing what the sweep learned from Claude
+# sessions that TARS did not capture live.
+session-digest:
+  required_tags: [tars/journal, tars/session-digest]
+  required_properties:
+    - tars-date
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+
+# Append-only thinking-session log (session_log tool): one line per entry under
+# "## Log"; closed with an outcome. learn reads closed logs afterwards.
+session-log:
+  required_tags: [tars/journal, tars/session-log]
+  required_properties:
+    - tars-date
+    - tars-created
+    - tars-skill
+    - tars-status
+    - tars-topic
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-kind
+    - tars-outcome
+    - tars-closed
+    - tars-summary
+  property_rules:
+    tars-status:
+      enum: [open, closed]
+    tars-outcome:
+      enum: [hardened, killed, clearer, complete, abandoned]
+
+transcript:
+  required_tags: [tars/transcript]
+  required_properties:
+    - tars-journal-entry
+    - tars-date
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-meeting-datetime
+    - tars-participants
+    - tars-format
+    - tars-source
+    - tars-source-file
+  property_rules:
+    tars-format:
+      enum: [vtt, speaker-json, speaker-labelled, raw_text, unknown]
+
+companion:
+  required_tags: [tars/companion]
+  required_properties:
+    - tars-original-file
+    - tars-original-type
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-added-date
+    - tars-file-size
+    - tars-source
+    - tars-summary
+    - tars-topics
+    # v3.1 companion additions for office artifacts.
+    - tars-companion-of
+    - tars-generated-by
+    - tars-orchestrated-by
+    - tars-generated-at
+    - tars-brand-applied
+    - tars-source-initiative
+    - tars-source-data
+    - tars-sha256
+    - tars-modified
+  property_rules:
+    tars-original-type:
+      enum: [pdf, docx, png, jpg, xlsx, pptx, html, other]
+
+# Context artifact (for brand guidelines and other persistent reference material
+# that lives under contexts/).
+context-artifact:
+  required_tags: [tars/context]
+  required_properties:
+    - tars-summary
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-brand          # boolean — flags this note as a brand-guidelines source
+    - tars-brand-name
+    - tars-draft-status   # enum: active | sent | expired — draft lifecycle
+    - tars-topics
+    - tars-owner
+  property_rules:
+    tars-brand:
+      type: checkbox
+    tars-draft-status:
+      enum: [active, sent, expired]
+
+issue:
+  required_tags: [tars/backlog, tars/issue]
+  required_properties:
+    - tars-issue-type
+    - tars-severity
+    - tars-occurrence-count
+    - tars-status
+    - tars-first-seen
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-last-seen
+    - tars-context
+    - tars-backlog-type
+    - tars-requested-by
+  property_rules:
+    tars-issue-type:
+      enum: [mcp-error, cli-error, skill-error, data-error, other]
+    tars-severity:
+      enum: [critical, warning, info]
+    tars-status:
+      enum: [open, acknowledged, resolved]
+
+idea:
+  required_tags: [tars/backlog, tars/idea]
+  required_properties:
+    - tars-status
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-requested-by
+    - tars-backlog-type
+    - tars-context
+    # The shared backlog-item template also carries the issue counters.
+    - tars-issue-type
+    - tars-severity
+    - tars-occurrence-count
+    - tars-first-seen
+    - tars-last-seen
+  property_rules:
+    tars-status:
+      enum: [proposed, accepted, implemented, rejected]
+
+# Observed-preference user model. Single living note at
+# _system/user-model.md. Updated passively by /learn during /maintain weekly
+# when a pattern repeats 3+ times in 14d of telemetry. Never auto-applied —
+# proposals land in journal/YYYY-MM/YYYY-MM-DD-weekly-review.md for review.
+user-model:
+  required_tags: [tars/user-model]
+  required_properties:
+    - tars-summary
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-last-pattern-scan
+    - tars-bluf-tolerance
+    - tars-decision-speed
+    - tars-default-skill
+    - tars-meeting-cadence
+    - tars-recurring-concerns
+    - tars-vendor-sentiment
+    - tars-observed-skill-mix
+    - tars-pinned-fields
+  property_rules:
+    tars-bluf-tolerance:
+      enum: ["", high, medium, low]
+    tars-decision-speed:
+      enum: ["", fast, deliberate, slow]
+    tars-meeting-cadence:
+      enum: ["", daily, several-per-day, a-few-per-week, rare]
+
+# Ideation project configuration (one per project; lives in contexts/ideation/[slug]/project.md).
+# Created by /ideate on first session; updated each subsequent session.
+# Domain family history stored in tars-domain-families for deepen/refresh continuity.
+ideation-project:
+  required_tags: [tars/ideation-project]
+  required_properties:
+    - tars-slug
+    - tars-objective
+    - tars-status
+    - tars-session-count
+    - tars-last-session
+    - tars-created
+    - tars-modified
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - aliases
+    - tars-constraints
+    - tars-forbidden-topics
+    - tars-reference-source-types
+    - tars-domain-families
+    - tars-related-initiative
+    - tars-related-product
+  property_rules:
+    tars-status:
+      enum: [active, paused, completed]
+
+# Ideation session record (one per run; lives in contexts/ideation/[slug]/session-NNN.md).
+# Created at the end of each /ideate session.
+ideation-session:
+  required_tags: [tars/ideation-session]
+  required_properties:
+    - tars-project
+    - tars-session-number
+    - tars-date
+    - tars-mode
+    - tars-strategy
+    - tars-ideas-generated
+    - tars-ideas-passing-score
+    - tars-loved-count
+    - tars-liked-count
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-domains-used
+    - tars-combos-run
+    - tars-skip-count
+  property_rules:
+    tars-mode:
+      enum: [quick, deep, deepen]
+    tars-strategy:
+      enum: [fresh, deepen, refresh, combined]
+
+# Individual curated idea (loved or liked; lives in contexts/ideation/[slug]/ideas/).
+# Created when the exec flags an idea as loved or liked after a session.
+ideation-idea:
+  required_tags: [tars/ideation-idea]
+  required_properties:
+    - tars-project
+    - tars-session
+    - tars-score
+    - tars-flag
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-supersedes
+    - tars-superseded-by
+    - tars-has-collision
+    - tars-collision-domain
+    - tars-collision-mechanism
+    - tars-challenge
+    - tars-next-step
+    - tars-combo
+    - tars-linked-initiative
+    - tars-linked-product
+    - tars-modified
+  property_rules:
+    tars-flag:
+      enum: [loved, liked]
+    tars-has-collision:
+      type: checkbox

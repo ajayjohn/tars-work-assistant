@@ -14,7 +14,7 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-ALL_TESTS="structure frontmatter references routing templates scripts harness-budget notice-strings"
+ALL_TESTS="structure frontmatter references routing templates scripts harness-budget notice-strings skill-links framework-contracts phase5-6 docs real-world-smoke script-writes evals"
 
 test_script_for() {
     case "$1" in
@@ -26,6 +26,13 @@ test_script_for() {
         scripts) echo "validate-scripts.py" ;;
         harness-budget) echo "validate-harness-budget.py" ;;
         notice-strings) echo "test_notice_strings.py" ;;
+        skill-links) echo "validate-skill-links.py" ;;
+        framework-contracts) echo "validate-framework-contracts.py" ;;
+        phase5-6) echo "validate-phase5-6.py" ;;
+        docs) echo "validate-docs.py" ;;
+        real-world-smoke) echo "test_real_world_smoke.py" ;;
+        script-writes) echo "test_script_writes.py" ;;
+        evals) echo "validate-evals.py" ;;
         *) return 1 ;;
     esac
 }
@@ -104,15 +111,29 @@ $(git ls-files --others --exclude-standard 2>/dev/null || true)"
                     add_test references
                     add_test routing
                     add_test harness-budget
+                    add_test skill-links
+                    add_test phase5-6
+                    add_test evals
                     ;;
                 commands/*)
                     add_test structure
                     add_test references
+                    add_test skill-links
+                    ;;
+                docs/*|README.md|CLAUDE.md)
+                    add_test docs
+                    add_test skill-links
+                    ;;
+                mcp/*)
+                    add_test framework-contracts
+                    add_test real-world-smoke
+                    add_test skill-links
                     ;;
                 scripts/*)
                     add_test scripts
+                    add_test script-writes
                     ;;
-                _system/*)
+                templates/system/*)
                     add_test templates
                     ;;
                 .claude-plugin/*|*plugin.json)
@@ -121,6 +142,8 @@ $(git ls-files --others --exclude-standard 2>/dev/null || true)"
                     ;;
                 hooks/*)
                     add_test notice-strings
+                    add_test framework-contracts
+                    add_test skill-links
                     ;;
             esac
         done <<EOF

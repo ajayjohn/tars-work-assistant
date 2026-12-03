@@ -1,0 +1,119 @@
+# Learning and capture
+
+How TARS keeps learning without being asked, and how it turns what it hears
+into proposals rather than surprises. Companion to
+[KNOWLEDGE-MODEL.md](KNOWLEDGE-MODEL.md) (where facts live and which source
+wins) and [SETTINGS.md](SETTINGS.md) (every limit below is a setting).
+
+## Autonomy tiers
+
+Every change TARS wants to make to the workspace is applied by tier:
+
+| Tier | What | How |
+|---|---|---|
+| Silent | Additive or refreshing facts the owner states directly; `tars-last-confirmed` stamps; records | Written at once; logged in `_system/changelog/`; reversible from `_system/backups/` |
+| Confirm | Replacing or contradicting a living fact from an indirect source; decisions; working-preference changes; anything evaluative about a person; guardrail warn matches; merges; deletions | Held for one numbered review |
+| Never | Guardrail block matches | Not written |
+
+The working agreement (`_system/working-agreement.md`, from `learn calibrate`)
+may move a class of change between silent and confirm. Tasks are never silent:
+they are proposals until the owner promotes them.
+
+## Live capture
+
+During any session TARS keeps a ledger of commitments, asks, decisions,
+corrections, status changes, new people and roles, and working preferences.
+Facts are applied by tier as they come; commitments and asks are staged as
+proposals. At most one summary line per exchange.
+
+## Sessions TARS did not see live
+
+Hooks write one marker per Claude session on the machine into
+`inbox/sessions/<session id>.json`: the session id, the transcript pointer, the
+working directory, and whether TARS wrote anything during it. The workspace is
+found through the install pointer, so a session started in any folder is
+marked, except folders listed in `sessions.excluded_projects` (no marker is
+written for those).
+
+The sweep's built-in `sessions` source (`session_digest`) lists unread markers,
+skips sessions captured live, reads each remaining conversation once (user and
+assistant text only; tool output and system reminders are dropped), applies
+what it learned by tier, and appends a section to the day's session-digest
+record in `journal/`.
+
+## The sweep
+
+`maintain sweep` is safe to run unattended. Sources are resolved by capability:
+`email`, `messages`, `meeting-recording`, `sessions`, and files in
+`inbox/pending/`. Each has a watermark in `_system/sweep-state.json`.
+
+- **Metadata first.** Mail is triaged from sender, recipients, subject, snippet
+  and headers. Bulk senders, notifications, announcements and copy-only mail
+  are never opened. Relevance comes from settings (internal domains, manager,
+  one-to-one people) and from correspondents the owner wrote to recently.
+- **Hard read budget.** Before opening a body the sweep asks
+  `sweep_state(action="spend")`; one read per conversation per run, and per-run
+  and per-day limits from `mail.read_budget`. When it says no, reading stops.
+- **Declared scope.** A messages provider must list the conversations the sweep
+  may read; nothing outside that list is read.
+- **Intake routing.** A short note is extracted for facts and proposals. A long
+  item that reads as a transcript goes whole to the meeting workflow, matched
+  to the nearest calendar event.
+- **Caps.** Proposals are capped per source item and per run
+  (`sweep.caps`). The helper enforces the caps and drops duplicates.
+- **Health.** Each run records per-source health and, when the tasks provider
+  declares `supports_heartbeat`, a heartbeat. No questions, no promotion.
+
+## Proposals
+
+Candidates are a `task` or a `discussion` point (something to raise with a
+person; closed when a meeting covers it). They wait in the owner's private
+queue (`_system/proposals.json`, never indexed or shared) and, when the tasks
+provider declares `supports_proposed`, in its private proposed view too.
+Promotion needs the owner's reply. Without such a provider nothing about task
+creation changes except that unattended runs stage instead of asking.
+
+## Focus areas and initiatives
+
+The owner tracks two levels: focus areas (an outcome with a finish line, owned
+or delegated, with a requester) and tasks. A `focus-areas` provider owns them
+when connected; otherwise they are living notes in `memory/focus-areas/`.
+Initiatives are long-running background: read from the `project-tracker` when
+connected, otherwise an inferred theme. Initiative notes carry no status or
+health, and there are no stale-initiative warnings. TARS never asks the owner
+to classify one.
+
+## Freshness
+
+Freshness is computed from last activity, never entered (`freshness`). Ranking
+fades with age. Stale items never appear in daily priorities; they come back
+once a week in a "still relevant?" batch with any evidence of completion.
+Nothing is closed automatically. Thresholds are `staleness.*` settings.
+
+## Briefing: prepare and converse
+
+A scheduled `prepare` run gathers, ranks and writes a draft, asking nothing.
+The conversation has three passes, one question each: the assistant's read,
+the owner's corrections and additions, the plan. No reply means nothing is
+promoted. The weekly variant adds proposal triage, the still-relevant batch
+and an understanding check of up to five beliefs (oldest or contradicted by
+newer records first).
+
+## Calibration
+
+`learn calibrate` is a short conversation that writes the user model and the
+working agreement after the owner reviews them. Every unattended run reads
+both first.
+
+## Scheduling
+
+Jobs and times live only in the `schedule` setting. `scheduled_jobs` generates
+each job's prompt (with the extension pre-flight and the unattended contract)
+and tracks registrations in `_system/schedule-state.json`. Jobs are registered
+through the `scheduler` capability; there is no expiry timer to renew.
+
+## Telemetry
+
+Hooks record `session_start`, `session_end`, `session_compact`,
+`skill_invoked` and `vault_write` events in `_system/telemetry/`. The test suite
+fails when a session or skill event is missing.
