@@ -19,6 +19,10 @@ instead; the forge is the long, interactive version.
    prior decisions, the focus areas it competes with, the people whose money
    or time it needs, numbers already recorded. Ask nothing the workspace
    already answers.
+   Then check decisions in force against each concrete term of the idea (a
+   price, margin, discount, partner, hire, market, date):
+   `search_by_tag(tag="tars/decision", query=<term>)` per term. A recorded
+   decision the idea breaks is the first crack you raise, with its citation.
 3. **Question map.** Privately list the questions the idea must survive, in
    dependency order: who has the problem and how badly, before whether this
    solves it; whether it solves it, before whether anyone will pay; whether

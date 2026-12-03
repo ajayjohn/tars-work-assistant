@@ -1,6 +1,6 @@
 ---
 name: ideate
-description: Ideas from served techniques and distant-domain collisions. Use when the user says "surprising angles for", "non-obvious approaches to", "what haven't we thought of", "run an ideation session", "more ideas like the ones I loved".
+description: Ideas from served techniques and distant-domain collisions. Use when the user says "surprising angles for", "non-obvious approaches to", "what haven't we thought of", "brainstorm", "give me ideas for", "run an ideation session", "more ideas like the ones I loved".
 attribution: "Bisociation engine design based on Open Collider (github.com/CL-ML/open-collider)"
 user-invocable: true
 help:
@@ -35,8 +35,13 @@ kills the long tail where the useful ideas are.
    open ideation log matches the topic, offer to resume it (read it, restate
    where it stopped, continue). Otherwise `session_log(action="start",
    topic=..., skill="ideate", kind="ideation")`.
-2. **Ground.** Load workspace context and confirm a short brief
-   (`references/discovery.md`). Never ask what the workspace can answer.
+2. **Ground.** Load workspace context and state the brief in two or three
+   lines: the goal and the constraints the workspace records (people's
+   positions, decisions in force, numbers). Never ask what the workspace can
+   answer. Ask first only when the goal itself is unclear; otherwise state the
+   brief and diverge in the same reply, and the user corrects it as they
+   react. Collision is the exception: its brief is confirmed before any
+   subagent runs (`references/discovery.md`).
 3. **Diverge** with one technique at a time (`references/techniques.md`). No
    scores, objections or "that won't work" until the user is ready to narrow.
 4. **Converge** with ONE move that fits the decision, named out loud
@@ -62,7 +67,7 @@ a category.
 | Collision mode | Signal |
 |---|---|
 | `discovery-escalation` | think discovery passed a brief seed; quick depth, the seed replaces brief construction |
-| `quick` (default) | "quick ideas", `/ideate quick` |
+| `quick` (default collision depth) | "quick ideas", `/ideate quick` |
 | `deep` | "deep ideation", `/ideate deep` |
 | `deepen` | "more like the ones I loved", `/ideate deepen`; start from `references/review.md` → "Deepen shortcut" |
 | `review` | "show my past ideas for X", `/ideate review`; no generation, `references/review.md` |

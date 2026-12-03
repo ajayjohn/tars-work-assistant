@@ -1,6 +1,6 @@
 ---
 name: think
-description: Strategic analysis, pressure tests, debate rooms and reviews. Use when the user says "analyze this strategy", "stress-test this decision", "launch the council", "help me think through this", "deep dive", "pressure test this", "convene the room", "forge this idea", "review this document".
+description: Strategic analysis, pressure tests, debate rooms and reviews. Use when the user says "analyze this strategy", "stress-test this decision", "launch the council", "help me think through this", "deep dive", "pressure test this", "convene the room", "forge this idea", "review this document", "poke holes in my plan", "pick up where we left off".
 user-invocable: true
 help:
   purpose: |-
