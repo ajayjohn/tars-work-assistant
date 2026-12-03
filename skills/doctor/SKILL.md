@@ -34,7 +34,8 @@ detail goes under `Details`, only when needed.
 Call `mcp__tars_vault__runtime_info(repair=true)`. Pass `vault` only when the
 user named a folder; otherwise the helper uses the active workspace. Do not ask
 before repairing: every repair is safe and reversible (restore a missing schema,
-register the install pointer, move stray `.bak` files into `_system/backups/`,
+upgrade an older schema to the installed plugin's while keeping the workspace's
+own additions, register the install pointer, move stray `.bak` files into `_system/backups/`,
 re-index notes edited outside TARS, rename schema-key synonyms after a
 snapshot). Report `repairs` in one short block.
 

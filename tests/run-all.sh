@@ -14,7 +14,7 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-ALL_TESTS="structure frontmatter references routing templates scripts harness-budget notice-strings skill-links framework-contracts phase5-6 docs real-world-smoke script-writes evals"
+ALL_TESTS="structure frontmatter references routing templates scripts harness-budget notice-strings skill-links framework-contracts phase5-6 docs real-world-smoke script-writes evals schema-history"
 
 test_script_for() {
     case "$1" in
@@ -33,6 +33,7 @@ test_script_for() {
         real-world-smoke) echo "test_real_world_smoke.py" ;;
         script-writes) echo "test_script_writes.py" ;;
         evals) echo "validate-evals.py" ;;
+        schema-history) echo "validate-schema-history.py" ;;
         *) return 1 ;;
     esac
 }
@@ -135,6 +136,7 @@ $(git ls-files --others --exclude-standard 2>/dev/null || true)"
                     ;;
                 templates/system/*)
                     add_test templates
+                    add_test schema-history
                     ;;
                 .claude-plugin/*|*plugin.json)
                     add_test structure
