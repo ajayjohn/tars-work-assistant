@@ -32,7 +32,10 @@ jobs:
         run: |
           tests/run-all.sh --full
           tests/validate-workspace.sh
-          python3 scripts/validate-schema.py .
+          WS="$RUNNER_TEMP/ci-workspace"
+          TARS_INSTALL_POINTER="$RUNNER_TEMP/install.json" PYTHONPATH=mcp/tars-vault/src python3 -c "import sys; from tars_vault.tools.scaffold_workspace import scaffold_workspace; r = scaffold_workspace(vault=sys.argv[1], user_name='CI'); print(r['status']); sys.exit(r['status'] != 'ok')" "$WS"
+          python3 scripts/validate-schema.py "$WS"
+          python3 scripts/scan-secrets.py "$WS"
 
       - name: Run regression suite (9 scenarios + adversarial + perf + qa-reverify)
         run: |

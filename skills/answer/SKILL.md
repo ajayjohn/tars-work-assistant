@@ -92,9 +92,9 @@ search. In short:
   (core → "Knowledge model") and the tiers in core → "Review gates and
   autonomy tiers"; offer them after the answer, do not write mid-lookup.
 
-Unresolved or ambiguous capabilities follow core → "Degradation messaging
-convention". In an unattended run, follow core → "Unattended runs": ask
-nothing and end with what was not checked.
+Unresolved or ambiguous capabilities follow core →
+"Degradation messaging convention". In an unattended run, follow core →
+"Unattended runs": ask nothing and end with what was not checked.
 
 ## Gotchas
 
