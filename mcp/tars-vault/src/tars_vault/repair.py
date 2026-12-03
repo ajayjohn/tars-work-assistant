@@ -29,6 +29,131 @@ def restore_schema(vault: Path) -> str | None:
     return "restored _system/schemas.yaml"
 
 
+def _type_blocks(text: str) -> dict[str, str]:
+    """Top-level type name -> its block of text (key line through the last
+    indented line), without leading comments."""
+    lines = text.split("\n")
+    blocks: dict[str, str] = {}
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line and not line[0].isspace() and not line.startswith("#") and line.rstrip().endswith(":"):
+            name = line.rstrip()[:-1]
+            j = i + 1
+            while j < len(lines) and (not lines[j] or lines[j][0].isspace()):
+                j += 1
+            while j > i + 1 and not lines[j - 1].strip():
+                j -= 1
+            blocks[name] = "\n".join(lines[i:j])
+            i = j
+        else:
+            i += 1
+    return blocks
+
+
+def _extend_enum(text: str, type_name: str, prop: str, values: list[str]) -> str:
+    """Append values to ``type_name.property_rules.prop.enum`` in place."""
+    lines = text.split("\n")
+    start = next((i for i, l in enumerate(lines) if l.rstrip() == f"{type_name}:"), None)
+    if start is None:
+        return text
+    end = next((i for i in range(start + 1, len(lines)) if lines[i] and not lines[i][0].isspace()
+                and not lines[i].lstrip().startswith("#")), len(lines))
+    rule = next((i for i in range(start + 1, end) if lines[i].rstrip() == f"    {prop}:"), None)
+    if rule is None:
+        return text
+    for i in range(rule + 1, end):
+        if not lines[i].startswith("      "):
+            break
+        stripped = lines[i].strip()
+        if stripped.startswith("enum:") and stripped.endswith("]"):
+            inner = stripped[len("enum:"):].strip()[1:-1]
+            current = [v.strip() for v in inner.split(",") if v.strip()]
+            lines[i] = "      enum: [" + ", ".join(current + values) + "]"
+            return "\n".join(lines)
+    return text
+
+
+SCHEMA_HISTORY = Path(__file__).resolve().parent / "data" / "schema-history.txt"
+
+
+def _shipped_entries() -> set[str]:
+    """Every ``type.property`` and ``type.property=value`` a shipped seed has had."""
+    try:
+        text = SCHEMA_HISTORY.read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    return {l.strip() for l in text.splitlines() if l.strip() and not l.startswith("#")}
+
+
+def merge_schema_text(seed_text: str, workspace_text: str, shipped: set[str] | None = None) -> tuple[str, list[str]]:
+    """The plugin seed, plus what this workspace added on top of it: extra
+    properties (as optional), extra enum values, and whole types the seed does
+    not define. The seed wins on everything it defines (required properties,
+    tags, sections). Anything an earlier seed shipped and this one dropped
+    (``shipped``) is retired, not kept, so the key migration can retire it from
+    notes; only the workspace's own additions survive."""
+    from .validators import _parse_schemas_yaml, add_optional_properties
+
+    shipped = _shipped_entries() if shipped is None else shipped
+    seed = _parse_schemas_yaml(seed_text)
+    mine = _parse_schemas_yaml(workspace_text)
+    kept: list[str] = []
+    text = seed_text.rstrip("\n") + "\n"
+    extra_keys: dict[str, list[str]] = {}
+    for name, schema in mine.items():
+        if name not in seed:
+            continue
+        seed_schema = seed[name]
+        seed_keys = set(seed_schema.get("required_properties") or []) | set(seed_schema.get("optional_properties") or [])
+        for key in list(schema.get("required_properties") or []) + list(schema.get("optional_properties") or []):
+            if key not in seed_keys and f"{name}.{key}" not in shipped and key not in extra_keys.get(name, []):
+                extra_keys.setdefault(name, []).append(key)
+        seed_rules = seed_schema.get("property_rules") or {}
+        for prop, rule in (schema.get("property_rules") or {}).items():
+            theirs = rule.get("enum") if isinstance(rule, dict) else None
+            ours = (seed_rules.get(prop) or {}).get("enum")
+            if isinstance(theirs, list) and isinstance(ours, list):
+                extra = [v for v in theirs if v not in ours and f"{name}.{prop}={v}" not in shipped]
+                if extra:
+                    text = _extend_enum(text, name, prop, extra)
+                    kept += [f"{name}.{prop}={v}" for v in extra]
+    if extra_keys:
+        text, added = add_optional_properties(text, extra_keys)
+        kept += added
+    blocks = _type_blocks(workspace_text)
+    for name in mine:
+        if name not in seed and name in blocks:
+            text = text.rstrip("\n") + "\n\n# Kept from this workspace (not in the plugin seed).\n" + blocks[name] + "\n"
+            kept.append(name)
+    return text, kept
+
+
+def upgrade_schema(vault: Path) -> str | None:
+    """Bring an existing workspace's schema up to the installed plugin's seed,
+    keeping the workspace's own additions. Writes only when the parsed schema
+    would change, after a backup."""
+    from .validators import _parse_schemas_yaml
+
+    target = vault / "_system" / "schemas.yaml"
+    if not target.is_file() or not SCHEMA_SEED.is_file():
+        return None
+    current = target.read_text(encoding="utf-8")
+    merged, kept = merge_schema_text(SCHEMA_SEED.read_text(encoding="utf-8"), current)
+    if _parse_schemas_yaml(merged) == _parse_schemas_yaml(current):
+        return None
+    knowledge.backup_note(target, vault)
+    target.write_text(merged, encoding="utf-8")
+    added_types = sorted(set(_parse_schemas_yaml(merged)) - set(_parse_schemas_yaml(current)))
+    summary = "upgraded to the plugin schema"
+    if added_types:
+        summary += "; new types: " + ", ".join(added_types)
+    if kept:
+        summary += "; kept from this workspace: " + ", ".join(kept)
+    knowledge.log_change(vault, "_system/schemas.yaml", "repair", summary)
+    return "schema " + summary
+
+
 def sweep_backups(vault: Path) -> str | None:
     moved = knowledge.sweep_all_stray_backups(vault)
     pruned = 0
@@ -143,7 +268,7 @@ def run(vault: Path, *, migrate_key_synonyms: bool = False, budget_s: float = 2.
     """Run every safe repair. ``migrate_key_synonyms`` also applies the automatic
     key renames and folds (bulk note rewrite, snapshot first) — /doctor only."""
     actions: list[str] = []
-    for fn in (restore_schema, register_pointer, sweep_backups, host_memory_setting):
+    for fn in (restore_schema, upgrade_schema, register_pointer, sweep_backups, host_memory_setting):
         try:
             msg = fn(vault)
         except Exception as exc:  # repairs never break the caller

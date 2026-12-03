@@ -1,6 +1,15 @@
 # Changelog
 
 
+## v4.0.1 (2026-12-03)
+
+### Fixed
+- **Existing workspaces now get the 4.0 schema.** Upgrading from 3.x left `_system/schemas.yaml` at its old version, so 4.0 types (focus areas, session logs, session digests) were never validated and retired 3.x keys were never flagged for migration. A new repair step (`upgrade_schema`, run at session start and by `/doctor`) brings the workspace schema up to the installed plugin's seed. It keeps the workspace's own additions (keys kept through key migration, extra enum values, custom types) and drops properties and values that only older seeds shipped, so key migration can retire them from notes. It writes only when the schema would change, after a backup, and logs the change.
+- **CI runs the schema and secret checks on a scaffolded workspace**, since system files now ship from `templates/system/`.
+
+### Added
+- `mcp/tars-vault/src/tars_vault/data/schema-history.txt`: every property and enum value any shipped seed has contained, so the upgrade can tell a user's addition from a retired plugin key. `tests/validate-schema-history.py` fails when the seed gains entries the history lacks (`--write` regenerates it).
+
 ## v4.0.0 (2026-12-03)
 
 ### Added
