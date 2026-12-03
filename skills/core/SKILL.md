@@ -105,8 +105,9 @@ Common natural-language routes:
 | "Calibrate", "what do you know about how I work" | `skills/learn/` (calibrate) |
 | "What do we know about...", "who is...", "when did..." | `skills/answer/` |
 | "Extract tasks", "what's on my plate", "mark done" | `skills/tasks/` |
-| Strategy, tradeoffs, stress test, council, risk analysis | `skills/think/` |
-| Non-obvious ideas, naming, positioning, creative options | `skills/ideate/` |
+| Strategy, tradeoffs, stress test, poke holes, room, forge, risk analysis | `skills/think/` |
+| Brainstorm, non-obvious ideas, naming, positioning, creative options | `skills/ideate/` |
+| "Pick up where we left off", resume a session | `session_log(action="list")`, then the skill in the log's `tars-skill` |
 | Draft or refine stakeholder communication | `skills/communicate/` |
 | Focus area or initiative plan, status, performance | `skills/initiative/` |
 | Deck, memo, doc, brief, requirements, PR/FAQ, options paper | `skills/create/` |
