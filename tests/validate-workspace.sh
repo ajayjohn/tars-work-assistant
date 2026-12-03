@@ -43,7 +43,7 @@ grep -q "local TARS helper is not connected" skills/welcome/SKILL.md commands/we
 grep -q "Markdown files are" skills/welcome/SKILL.md && pass "welcome explains Markdown plainly" || fail "welcome Markdown explanation missing"
 grep -q "If you don't know what Obsidian is" skills/welcome/SKILL.md && pass "welcome explains Obsidian plainly" || fail "welcome Obsidian explanation missing"
 grep -q "Never create generic product-management folders" skills/welcome/SKILL.md && pass "welcome forbids generic workspace folders" || fail "welcome generic-folder guard missing"
-grep -q "Sonnet or a stronger model" CLAUDE.md && pass "runtime contract sets Sonnet-or-stronger setup expectation" || fail "Sonnet setup expectation missing"
+grep -q "follows multi-step tool" CLAUDE.md && pass "runtime contract sets a capable-model setup expectation" || fail "setup model expectation missing"
 ! grep -qi "Haiku" CLAUDE.md skills/welcome/SKILL.md && pass "welcome setup no longer promises Haiku support" || fail "Haiku setup wording remains"
 grep -q "mcp__tars_vault__scaffold_workspace" commands/welcome.md && pass "welcome command fallback uses scaffold" || fail "welcome command fallback missing scaffold"
 grep -q "INBOX.md" commands/welcome.md && pass "welcome command forbids root inbox file" || fail "welcome command inbox guard missing"
@@ -76,19 +76,19 @@ grep -q -- "--change-persona" skills/welcome/SKILL.md && pass "change persona mo
 grep -q "Do not re-scaffold" skills/welcome/SKILL.md && pass "relocate avoids rescaffold" || fail "relocate rescaffold guard missing"
 grep -q "Existing identity, memory, schedule, and integrations were left untouched" skills/welcome/SKILL.md && pass "persona preserves state" || fail "persona preservation missing"
 
-grep -q "coaching:" _system/maturity.yaml && pass "maturity has coaching state" || fail "coaching state missing"
-grep -q "deferred_setup:" _system/maturity.yaml && pass "maturity has deferred setup state" || fail "deferred setup state missing"
+grep -q "^coaching:" mcp/tars-vault/src/tars_vault/tools/scaffold_workspace.py && pass "scaffolded maturity has coaching state" || fail "coaching state missing"
+grep -q "^deferred_setup:" mcp/tars-vault/src/tars_vault/tools/scaffold_workspace.py && pass "scaffolded maturity has deferred setup state" || fail "deferred setup state missing"
 has_text "Next useful thing" skills/briefing \
   && pass "briefing coaching slot" || fail "briefing coaching missing"
 has_text "--continue-setup" skills/briefing \
   && pass "briefing deferred setup reminder" || fail "briefing deferred setup reminder missing"
-grep -q "Empty-workspace response" skills/answer/SKILL.md && pass "answer empty-workspace coaching" || fail "answer empty-workspace missing"
-grep -q "embedding model" skills/answer/SKILL.md && pass "FastEmbed warning" || fail "FastEmbed warning missing"
+grep -q "^## New workspace" skills/answer/references/answer-format.md && grep -q "empty-workspace" skills/answer/SKILL.md && pass "answer empty-workspace coaching" || fail "answer empty-workspace missing"
+has_text "embedding model" skills/answer && pass "FastEmbed warning" || fail "FastEmbed warning missing"
 
 has_text "Degradation messaging convention" skills/core \
   && pass "degradation convention" || fail "degradation convention missing"
 for s in answer briefing meeting tasks create maintain; do
-  has_text "degradation messaging convention" "skills/$s" \
+  grep -R -i -F -q -- "degradation messaging convention" "skills/$s" \
     && pass "$s references degradation convention" \
     || fail "$s missing degradation convention"
 done
