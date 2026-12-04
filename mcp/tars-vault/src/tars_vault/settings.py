@@ -43,6 +43,7 @@ SCHEMA: dict[str, tuple[str, Any, str]] = {
     "research.query_budget": ("int", 3, "Queries per evidence source per question"),
     "research.freshness_windows": ("map", {"status": 14, "metrics": 30, "org": 90}, "Days a fact of each kind stays fresh"),
     "memory.host_auto_memory": ("enum:off|on", "off", "Claude Code's own auto-memory inside the workspace; off sends remember requests to TARS"),
+    "availability.work_days": ("list", ["mon", "tue", "wed", "thu", "fri"], "Days the owner normally works (away planning and weekly capacity)"),
     "handoffs.on_complete": ("enum:offer|continue|stop", "offer", "What a skill does at a checkpoint when the next step is known"),
 }
 
@@ -168,3 +169,152 @@ def render_initial(user_name: str = "", user_role: str = "", timezone: str | Non
         "people:\n"
         "  one_on_one: []\n"
     )
+
+
+# --- writing -------------------------------------------------------------------
+# write_setting edits one key in place: comments, key order and every other line
+# of the file stay as the owner wrote them.
+
+def _render_scalar(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    text = " ".join(str(value).splitlines())  # settings are one line each
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _render_value(value: Any, indent: int) -> tuple[str, list[str]]:
+    """(inline text after ``key:``, block lines below it)."""
+    pad = " " * indent
+    if isinstance(value, dict):
+        if not value:
+            return " {}", []
+        lines: list[str] = []
+        for k, v in value.items():
+            inline, block = _render_value(v, indent + 2)
+            lines.append(f"{pad}{k}:{inline}")
+            lines.extend(block)
+        return "", lines
+    if isinstance(value, list):
+        if all(not isinstance(v, (dict, list)) for v in value):
+            return " [" + ", ".join(_render_scalar(v) for v in value) + "]", []
+        lines = []
+        for item in value:
+            if isinstance(item, dict) and item:
+                first = True
+                for k, v in item.items():
+                    inline, block = _render_value(v, indent + 4)
+                    lines.append(f"{pad}{'- ' if first else '  '}{k}:{inline}")
+                    lines.extend(block)
+                    first = False
+            else:
+                inline, block = _render_value(item, indent + 2)
+                lines.append(f"{pad}-{inline if inline.strip() else ''}")
+                lines.extend(block)
+        return "", lines
+    return " " + _render_scalar(value), []
+
+
+def _block_end(lines: list[str], start: int, indent: int) -> int:
+    """Index after the block owned by the key on line ``start``."""
+    j = start + 1
+    last = start
+    while j < len(lines):
+        raw = lines[j]
+        if raw.strip() and not raw.strip().startswith("#"):
+            if len(raw) - len(raw.lstrip(" ")) <= indent:
+                break
+            last = j
+        j += 1
+    return last + 1
+
+
+def set_in_text(text: str, key: str, value: Any) -> str:
+    import re
+
+    lines = text.split("\n")
+    parts = key.split(".")
+    lo, hi, indent = 0, len(lines), 0
+    for depth, part in enumerate(parts):
+        pattern = re.compile(r"^" + " " * indent + re.escape(part) + r"\s*:(\s|$)")
+        found = None
+        i = lo
+        while i < hi:
+            raw = lines[i]
+            if raw.strip() and not raw.strip().startswith("#"):
+                cur = len(raw) - len(raw.lstrip(" "))
+                if cur == indent and pattern.match(raw):
+                    found = i
+                    break
+            i += 1
+        if found is None:
+            # Insert the rest of the path at the end of the enclosing block.
+            nested: Any = value
+            for missing in reversed(parts[depth + 1:]):
+                nested = {missing: nested}
+            inline, block = _render_value(nested, indent + 2)
+            new = [" " * indent + f"{part}:{inline}"] + block
+            insert_at = hi
+            while insert_at > lo and not lines[insert_at - 1].strip():
+                insert_at -= 1
+            lines[insert_at:insert_at] = new
+            return "\n".join(lines)
+        end = _block_end(lines, found, indent)
+        if depth == len(parts) - 1:
+            inline, block = _render_value(value, indent + 2)
+            comment = ""
+            m = re.search(r"\s+#[^\"']*$", lines[found])
+            if m and not block:
+                comment = m.group(0)
+            lines[found:end] = [" " * indent + f"{part}:{inline}{comment}"] + block
+            return "\n".join(lines)
+        # Descend: a flow or scalar value on the line is replaced by a block.
+        head = lines[found]
+        if not re.match(r"^\s*" + re.escape(part) + r"\s*:\s*(#.*)?$", head):
+            lines[found:end] = [" " * indent + f"{part}:"]
+            end = found + 1
+        lo, hi = found + 1, end
+        indent += 2
+        # Use the block's real indent when it has children.
+        for j in range(lo, hi):
+            raw = lines[j]
+            if raw.strip() and not raw.strip().startswith("#"):
+                indent = len(raw) - len(raw.lstrip(" "))
+                break
+    return "\n".join(lines)
+
+
+def write(vault: Path, key: str, value: Any) -> dict[str, Any]:
+    """Validate and write one setting; returns the read-back result."""
+    from . import _common, knowledge
+
+    key = str(key or "").strip()
+    if not key:
+        return {"error": "missing 'key'"}
+    if key not in SCHEMA and not key.startswith("extensions."):
+        near = [k for k in SCHEMA if k.startswith(key + ".")]
+        hint = f"; set one of {', '.join(near)}" if near else f"; known keys: {', '.join(sorted(SCHEMA))}"
+        return {"error": f"unknown setting {key!r}{hint}"}
+    problem = _type_error(key, value)
+    if problem:
+        return {"error": problem.replace("; using the default", "")}
+    path = vault / SETTINGS_REL
+    created = not path.is_file()
+    text = path.read_text(encoding="utf-8") if not created else render_initial()
+    new_text = set_in_text(text, key, value)
+    if not new_text.endswith("\n"):
+        new_text += "\n"
+    check = _flatten(ext.parse_yaml_subset(new_text))
+    got = check.get(key, {k[len(key) + 1:]: v for k, v in check.items() if k.startswith(key + ".")} or None)
+    if got != value and not (isinstance(value, dict) and not value and got in ({}, None)):
+        return {"error": f"could not write {key!r} without changing other settings; edit {SETTINGS_REL} by hand"}
+    if not created:
+        knowledge.backup_note(path, vault)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _common.write_note_text(path, new_text, backup=False)
+    knowledge.log_change(vault, SETTINGS_REL, "write_setting", f"{key} set" + (" (file created)" if created else ""),
+                         tier="confirmed")
+    return {"key": key, "value": value, "created": created}

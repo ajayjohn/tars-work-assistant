@@ -52,7 +52,9 @@ def _vault_basenames(vault: Path) -> dict[str, list[str]]:
 
 def _build_link(basename: str, display_text: str) -> str:
     """Render ``[[basename]]`` or ``[[basename|display]]`` based on equality."""
-    if display_text and display_text != basename:
+    # The display is the normalized input; a title that only differs by its
+    # typography (an em dash where the user typed a hyphen) needs no pipe.
+    if display_text and display_text != basename and display_text != normalize_text(basename):
         return f"[[{basename}|{display_text}]]"
     return f"[[{basename}]]"
 

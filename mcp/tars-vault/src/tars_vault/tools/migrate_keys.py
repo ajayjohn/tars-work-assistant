@@ -103,8 +103,7 @@ def migrate_keys(**kwargs: Any) -> dict:
         vault_p = _common.resolve_vault_path(vault)
     except ValueError as exc:
         return _common.error(str(exc))
-    schemas = load_schemas(vault_p)
-    if not schemas:
+    if not load_schemas(vault_p):
         return _common.error("_system/schemas.yaml is missing; run /doctor to restore it first")
     decisions = kwargs.get("decisions") or {}
     if not isinstance(decisions, dict):
@@ -112,6 +111,21 @@ def migrate_keys(**kwargs: Any) -> dict:
     apply = bool(kwargs.get("apply"))
     if apply and kwargs.get("approved") is not True:
         return _common.error("applying key migration rewrites notes in bulk: pass approved=true after the user agreed")
+    # Plan and apply against the schema the installed plugin ships, so the plan
+    # is the same whether or not the schema upgrade ran first. Apply performs the
+    # (safe, backed-up) upgrade before touching notes; plan only reads.
+    from .. import repair
+    from ..validators import _parse_schemas_yaml
+
+    schema_upgrade = None
+    if apply:
+        schema_upgrade = repair.upgrade_schema(vault_p)
+        schemas = load_schemas(vault_p)
+    else:
+        pending = repair.pending_schema(vault_p)
+        schemas = _parse_schemas_yaml(pending[1]) if pending else load_schemas(vault_p)
+        if pending:
+            schema_upgrade = "pending: apply (or /doctor) upgrades the schema first"
 
     notes = _scan(vault_p, schemas)
     renames: dict[str, int] = {}
@@ -142,7 +156,7 @@ def migrate_keys(**kwargs: Any) -> dict:
         "unmapped": sorted(unmapped.values(), key=lambda r: (-r["count"], r["type"], r["key"])),
     }
     if not apply:
-        return _common.ok(plan=plan)
+        return _common.ok(plan=plan, schema_upgrade=schema_upgrade)
 
     accept = bool(kwargs.get("accept_recommended"))
     resolved: dict[tuple[str, str], str] = {}
@@ -234,5 +248,5 @@ def migrate_keys(**kwargs: Any) -> dict:
     remaining = _scan(vault_p, load_schemas(vault_p))
     return _common.ok(
         plan=plan, applied=counts, schema_keys_added=schema_added,
-        snapshot=snap.get("snapshot"), notes_still_outside_schema=len(remaining),
+        snapshot=snap.get("snapshot"), notes_still_outside_schema=len(remaining), schema_upgrade=schema_upgrade,
     )

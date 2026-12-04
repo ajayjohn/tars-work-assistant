@@ -447,11 +447,37 @@ def _next_yaml_content(lines: list[str], index: int) -> int | None:
     return None
 
 
+def _shared_yaml_parse():
+    """The helper's YAML reader (``tars_vault.yaml_lite``), so hooks and helper
+    read manifests and the registry the same way. It is one stdlib-only module
+    shipped beside the hooks; the local subset parser stays as a fallback."""
+    try:
+        import importlib.util
+
+        src = Path(__file__).resolve().parents[1] / "mcp" / "tars-vault" / "src" / "tars_vault" / "yaml_lite.py"
+        spec = importlib.util.spec_from_file_location("_tars_yaml_lite", src)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.parse
+    except Exception:
+        return None
+
+
+_YAML_PARSE = _shared_yaml_parse()
+
+
 def read_yaml_subset(path: Path) -> dict[str, Any]:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return {}
+    if _YAML_PARSE is not None:
+        try:
+            return _YAML_PARSE(text, empty={})
+        except Exception:
+            pass
     parsed, _ = _parse_yaml_mapping(text.splitlines(), 0, 0)
     return parsed
 

@@ -206,6 +206,8 @@ initiative.tars-status=completed
 initiative.tars-status=paused
 initiative.tars-status=planning
 initiative.tars-summary
+initiative.tars-superseded-by
+initiative.tars-supersedes
 initiative.tars-target-date
 issue.tars-as-of
 issue.tars-backlog-type

@@ -202,7 +202,7 @@ on `status`:
 - `error`: write plain text.
 
 Links returned by search may be reused as they are. Create link targets before
-the notes that cite them. The helper and hooks reject links with smart quotes
+the notes that cite them. The helper and hooks reject links with curly quotes
 or illegal characters; fix the call, not the content.
 
 ## Degradation

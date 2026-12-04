@@ -1,5 +1,9 @@
 """rename_note — Rename a subject's note, keep the old title as an alias, rewrite links.
 
+Links are repointed at the new title. A link without display text keeps its old
+wording: ``[[Old Name]]`` becomes ``[[New Name|Old Name]]``, so older notes still
+read as they did when written. Piped links keep their display text.
+
 Arguments:
   vault, file: required.
   new_title:   required. New title; becomes the file name (same folder).
@@ -48,4 +52,5 @@ def rename_note(**kwargs: Any) -> dict:
     links = knowledge.rewrite_links(note["vault"], [old_stem, old_rel_noext], new_title, skip=[new_path])
     rel_new = new_path.relative_to(note["vault"]).as_posix()
     knowledge.log_change(note["vault"], rel_new, "rename_note", f"from {note['rel']}; {links} link(s) rewritten", tier="confirmed")
-    return _common.ok(**{"from": note["rel"], "to": rel_new, "links_rewritten": links, "alias_added": alias_added})
+    return _common.ok(**{"from": note["rel"], "to": rel_new, "links_rewritten": links, "alias_added": alias_added,
+                         "link_display": "kept: plain links now read [[new|old]]"})

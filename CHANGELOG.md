@@ -1,6 +1,31 @@
 # Changelog
 
 
+## v4.0.2 (2026-12-03)
+
+Fixes found while upgrading a real 3.x workspace to 4.0.1.
+
+### Fixed
+- **Helper finds the workspace when the host passes `${TARS_VAULT_PATH}` unexpanded.** The literal text is treated as unset and the helper falls back to the working directory and the install pointer, as before; what was missing was the pointer itself on upgraded workspaces. The first call that passes `vault=` now records the pointer when none exists, the error says to pass `vault=`, and `/doctor` reports an unexpanded variable.
+- **One YAML reader everywhere.** Frontmatter, system files, extension manifests, the registry, settings and the hooks all use a new stdlib reader (`yaml_lite`). It handles block scalars (`|`, `>`, with chomping), nesting at any depth, lists of mappings, scalars wrapped over several lines, flow collections and trailing comments, so the documented manifest's `summary: >-` and `activation: matched  # or "always"` read correctly and the registry no longer flattens. Quoted values unescape only `\"` and `\\`, so values written by older versions read the same.
+- **Schedules respect the `timezone` setting.** `scheduled_jobs plan` converts each cron from the owner's zone to the scheduler's (`scheduler_timezone`, default the computer's zone) and returns `scheduler_cron`, a `title_note` and `valid_until` (the next daylight-saving change, after which the job shows up for update). Schedules that cannot be converted are reported in `problems`.
+- **Repair records the installed version.** After the safe repairs, `plugin_version` (and `plugin_version_updated`) in `_system/install.yaml`, `_system/extensions.yaml` and `_system/housekeeping-state.yaml`, and the install pointer's version, are set to the installed plugin.
+- **Session start upgrades the schema.** 4.0.1 said the schema upgrade ran at session start, but only `/doctor` ran it; the daily session-start repair now includes it.
+- **`migrate_keys` plans against the upgraded schema**, so its plan is the same whether or not the upgrade ran first; applying runs the upgrade before touching notes.
+- **Repair never rewrites notes.** `runtime_info(repair=true)` no longer bulk-renames keys; `/doctor` shows the `migrate_keys` plan and applies it only after the owner agrees.
+- **`resolve_extension` sets `ambiguous` only for a capability or provider lookup** whose top candidates tie; several matches for a skill are normal and all load.
+- **Wikilinks may contain em dashes, en dashes and ellipses.** Only curly quotes are rejected, and `format_wikilink` no longer adds a display pipe for typography-only differences.
+- **Renames keep what older notes say.** `rename_note` and `merge_notes` rewrite a plain `[[Old Name]]` to `[[New Name|Old Name]]`; piped links keep their text.
+- **`allow_protected_paths` works the same on every write tool.** `archive_note` now honours it, `replace_text` and `update_section` accept it, and the refusal names the dedicated tool and the flag.
+
+### Added
+- **`write_setting`**: set one key in `_system/settings.yaml`, type-checked, edited in place so comments and other keys stay, backed up and logged.
+- **`uninstall_extension`** (`approved=true`): removes the registry entry, moves the folder to `archive/extensions/`, removes empty directories and drops the extension's fail-closed guards from the install pointer.
+- **Always-on extensions reach the agent without hook context.** The helper's first successful reply in a session carries `session_digest`, `resolve_extension` returns `always_on`, and `/doctor` reports what the SessionStart hook last emitted. `docs/HOSTS.md` records which hosts show hook context.
+- **Initiatives can be retired into a successor** with `supersede_note`, which sets `tars-superseded-by` (initiatives still carry no status).
+- **Optional `availability` capability and `away_plan`.** An extension may provide the owner's away periods; briefing, weekly review and task review turn them into per-day facts with `away_plan` (capacity, zone changes, items due while away, preparation and catch-up days) and follow `skills/briefing/references/away.md`. New setting `availability.work_days`. The sweep never turns trip logistics into tasks.
+- Docs: the sweep and briefing order in `docs/SETTINGS.md` (`briefing-prepare` drafts from the last sweep and does not run one).
+
 ## v4.0.1 (2026-12-03)
 
 ### Fixed
