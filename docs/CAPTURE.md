@@ -55,7 +55,23 @@ record in `journal/`.
   `sweep_state(action="spend")`; one read per conversation per run, and per-run
   and per-day limits from `mail.read_budget`. When it says no, reading stops.
 - **Declared scope.** A messages provider must list the conversations the sweep
-  may read; nothing outside that list is read.
+  may read; nothing outside that list is read. A message search always carries
+  at least one scoping filter, and an unattended run never calls one without.
+  For the owner's chat with themself, set both sender and recipient to the
+  owner's own address. Anything still returned from outside the scope is
+  dropped unread, and the status line counts it ("dropped as out of scope").
+- **No gaps, no rereads.** Each source is listed oldest first from its
+  watermark. Every decided item is recorded with
+  `sweep_state(action="record")`, so the next run gets it back as `seen` and
+  drops it before reading. At finish the watermark is the time of the last
+  recorded item: the helper refuses a later one (unless the listing from the
+  old watermark returned nothing more) and keeps the old watermark, so a capped
+  run never skips older items. Health reports how many items are still ahead
+  of the watermark.
+- **Hand-filled folders.** A folder or label the owner fills by hand takes no
+  date watermark, because items arrive after their received date. It is
+  checked by ids: recorded ids are dropped, and health reports how many items
+  in the folder are not yet recorded.
 - **Intake routing.** A short note is extracted for facts and proposals. A long
   item that reads as a transcript goes whole to the meeting workflow, matched
   to the nearest calendar event.

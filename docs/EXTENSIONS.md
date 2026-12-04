@@ -285,7 +285,14 @@ Other optional fields:
     after each run.
   - `scope: [conversations]` (messages, required): the only conversations the
     sweep may read. A messages provider without a scope fails validation, and
-    the sweep skips anything outside it.
+    the sweep skips anything outside it. The extension's instructions must say
+    how to scope the provider's search to those conversations: a message
+    search is never called without at least one scoping filter. When the
+    search cannot name a conversation, scope by participants (for the owner's
+    chat with themself, sender and recipient both set to the owner's address).
+    A capture extension should also follow the sweep's watermark pattern
+    (`docs/CAPTURE.md`, "No gaps, no rereads"): list oldest first, record
+    decided ids, and treat a hand-filled folder as a folder source.
 - `applies_to` accepts three forms: a list of skills (`[maintain, meeting]`), a
   skill-to-modes map (shown above), or the older `{skills: [...], modes: [...]}`
   form. In every form modes rank matches but never exclude one: an extension

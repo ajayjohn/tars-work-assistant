@@ -52,22 +52,27 @@ tasks (those reach the owner only in the weekly "still relevant?" batch).
 
 ## Run
 
-1. Run the read-only scanners and helper checks in `references/checks.md`;
-   knowledge-model checks come from `scripts/knowledge-lint.py`
-   (`references/knowledge.md`).
+1. Run the scanners with `lint_scan` (one call, `check="all"`); it runs
+   them inside the helper, so lint needs no shell access to the plugin
+   folder. Secrets: `scan_secrets(path=".")`. Add the helper-backed checks
+   in `references/checks.md`; knowledge-model checks are in
+   `references/knowledge.md`.
 2. Apply the repair tier at once: `runtime_info(repair=true)` (missing
-   schema, install pointer, stray backups, stale index entries, schema-key
-   synonyms, retired task keys), then the deterministic file fixes listed as
-   repair in `checks.md` (bracket artifacts, high-confidence link targets,
-   unfiled journal notes, computable schema values, task title backfill,
-   hydration counters, activity ledger).
+   schema, install pointer, stray backups, stale index entries), then
+   `lint_scan(check="wikilinks", apply=true)`, then
+   `lint_scan(check="heal", apply=true)`, then
+   `lint_scan(check="hydration", apply=true)`, and the other deterministic
+   fixes listed as repair in `checks.md` (unfiled journal notes, computable
+   schema values, task title backfill, activity ledger).
 3. Reconcile or migrate the rest: build one numbered review of every fix
    that needs a choice, grouped so like items are accepted together
    (`references/actions.md`). Key drift goes through one `migrate_keys`
    decision; dated update blocks and duplicate subjects are routed to
    maintain `migrate-memory` / `consolidate`.
-4. Attended or unattended, as below, then record `last_health_check` in
-   housekeeping state.
+4. Attended or unattended, as below, then record the run with
+   `housekeeping_state(action="record", section="last_health_check",
+   values={schema_errors, broken_links, alias_issues, stale_content})`; the
+   date is today's.
 
 ## Attended and unattended
 
@@ -88,7 +93,8 @@ prompt, or the run says it is unattended); follow that contract.
 Lint runs on a schedule only when the `schedule` setting has a `lint` job;
 `scheduled_jobs` generates and registers it through the `scheduler`
 capability. Change the time in the setting, not here. A scheduled run skips
-itself when `last_health_check` shows a lint in the last 12 hours.
+itself when `housekeeping_state` shows a `last_health_check` in the last 12
+hours.
 
 ## Gotchas
 
@@ -102,8 +108,9 @@ itself when `last_health_check` shows a lint in the last 12 hours.
 - Never echo a matched secret back; give the file and line only.
 - Never delete files; archive through `archive_note`, and show its refusal
   reason rather than forcing.
-- All writes go through `mcp__tars_vault__*` tools or the listed scripts'
-  `--apply` modes; never edit workspace files directly.
+- All writes go through `mcp__tars_vault__*` tools (`lint_scan` with
+  `apply=true` for the scanners' repairs); never edit workspace files
+  directly.
 - Run `heal-wikilinks` after bracket artifacts are fixed, or it proposes
   targets for links that were only malformed.
 - Old open tasks and initiatives are not lint findings; do not nag about
@@ -111,8 +118,8 @@ itself when `last_health_check` shows a lint in the last 12 hours.
 - At most 50 items per report; narrow with `--focus` or page.
 - Circuit breaker: after three helper errors in one run, stop and report
   status (partial or blocked) instead of pushing through.
-- A scanner that fails to run skips its checks with one line in the report;
-  the rest of lint continues.
+- A check `lint_scan` lists in `failed` is skipped with one line in the
+  report; the rest of lint continues. Report the run as partial only then.
 
 ## References
 
