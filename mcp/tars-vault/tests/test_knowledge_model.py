@@ -188,7 +188,8 @@ class KnowledgeModelTests(unittest.TestCase):
         self.assertEqual(r["status"], "ok", r)
         new_rel = r["to"]
         self.assertIn("orion", self._text(new_rel))
-        self.assertIn(f"[[{Path(new_rel).stem}]]", self._text("journal/2026-11/meet.md"))
+        # The link points at the new title and keeps the wording it was written with.
+        self.assertIn(f"[[{Path(new_rel).stem}|orion]]", self._text("journal/2026-11/meet.md"))
         from tars_vault.tools.resolve_alias import resolve_alias
         found = resolve_alias(vault=self.v, name="Orion")
         self.assertEqual(found["resolution_status"], "resolved", found)
@@ -242,7 +243,7 @@ class KnowledgeModelTests(unittest.TestCase):
         target = self._text("memory/products/orion.md")
         self.assertIn("columnar store", target)
         self.assertIn("orion-platform", target)  # alias kept
-        self.assertIn("[[orion]]", self._text("journal/2026-11/meet.md"))
+        self.assertIn("[[orion|orion-platform]]", self._text("journal/2026-11/meet.md"))
         archived = list((self.vault / "archive" / "merged").rglob("orion-platform.md"))
         self.assertEqual(len(archived), 1)
         self.assertIn("tars-superseded-by", archived[0].read_text())
@@ -361,14 +362,23 @@ class KnowledgeModelTests(unittest.TestCase):
         r = runtime_info(vault=self.v, repair=True)
         self.assertEqual(r["status"], "ok", r)
         joined = " ".join(r["repairs"])
-        for expected in ("restored _system/schemas.yaml", "stray backup", "renamed 1"):
+        for expected in ("restored _system/schemas.yaml", "stray backup"):
             self.assertIn(expected, joined)
         self.assertTrue((self.vault / "_system" / "schemas.yaml").is_file())
         self.assertEqual(list(self.vault.rglob("*.bak")), [])
+        # Repair never rewrites notes: the synonym is reported, not renamed.
+        self.assertNotIn("renamed", joined)
+        fm = read_note(vault=self.v, file="memory/people/ann.md")["frontmatter"]
+        self.assertEqual(fm.get("tars-updated"), "2026-05-01")
+        keys = [c for c in r["checks"] if c["check"] == "schema_keys"]
+        self.assertEqual(keys[0]["status"], "warning", keys)
+        self.assertIn("approved=true", keys[0]["message"])
+        # The owner-approved migration renames it.
+        from tars_vault.tools.migrate_keys import migrate_keys
+        out = migrate_keys(vault=self.v, apply=True, approved=True)
+        self.assertEqual(out["applied"]["renamed"], 1, out)
         fm = read_note(vault=self.v, file="memory/people/ann.md")["frontmatter"]
         self.assertEqual(fm.get("tars-modified"), "2026-05-01")
-        keys = [c for c in r["checks"] if c["check"] == "schema_keys"]
-        self.assertEqual(keys[0]["status"], "ok", keys)
 
     def test_create_from_template_living_note(self) -> None:
         r = create_note(vault=self.v, path="memory/people/bo.md", template="person",

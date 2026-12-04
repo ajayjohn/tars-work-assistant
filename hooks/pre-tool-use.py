@@ -64,7 +64,7 @@ _MUTATION_ACTIONS = frozenset(
 # Mirrors the canonical sets in tars_vault/sanitize.py. Duplicated here so
 # the hook stays stdlib-only without importing the MCP package (which adds
 # fastembed/sqlite-vec runtime requirements the hook should not depend on).
-_SMART_QUOTES = "‘’‚‛“”„‟′″–—…"
+_SMART_QUOTES = "‘’‚‛“”„‟"  # curly quotes only; dashes and ellipses are valid in titles
 _FORBIDDEN_FN_CHARS = '\\/:*?"<>|'  # excluding # and | which separate heading/display
 _WIKILINK_RE = re.compile(r"\[\[([^\[\]\n]+?)\]\]")
 
@@ -82,7 +82,7 @@ def _scan_bad_wikilinks(text: str) -> list[str]:
             out.append(f"[[{raw}]] has empty target")
             continue
         if any(ch in _SMART_QUOTES for ch in raw):
-            out.append(f"[[{raw}]] contains smart quotes — normalize to straight ASCII")
+            out.append(f"[[{raw}]] contains curly quotes — use straight quotes")
             continue
         if any(ch in _FORBIDDEN_FN_CHARS for ch in body):
             out.append(

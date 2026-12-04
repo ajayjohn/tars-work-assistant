@@ -1,8 +1,8 @@
 """Shared helpers for tars-vault tool handlers.
 
-Stdlib-only frontmatter parser with graceful fallback. Handles the
-subset of YAML that TARS frontmatter actually uses (scalars, lists,
-nested mappings one level deep). Full PyYAML is not a dependency.
+Stdlib-only frontmatter handling. Parsing goes through the shared reader in
+``yaml_lite`` so every tool reads a file the same way. Full PyYAML is not a
+dependency.
 
 All tools read/write UTF-8. All file paths are relative to the vault root.
 """
@@ -45,9 +45,10 @@ def resolve_vault_strict(
         # Hosts pass "${TARS_VAULT_PATH}" literally when the variable is unset.
         # Fall through to the working directory and the install pointer.
         unexpanded_error = (
-            f'TARS_VAULT_PATH was passed as the literal string "{raw_env}". '
-            "Set it to the real path to your TARS workspace, or run from inside "
-            "that workspace."
+            f'TARS_VAULT_PATH reached the helper as the literal text "{raw_env}" (the host '
+            "did not expand it), and there is no install pointer to fall back on. Pass "
+            "vault=<workspace folder> on this call. The first call that names a TARS "
+            "workspace records the install pointer, so later calls work without it."
         )
         raw_env = None
     if raw_env:
@@ -216,7 +217,11 @@ def protected_path_reason(vault: Path, path: Path) -> str:
         rel = str(path.resolve().relative_to(Path(vault).resolve())).replace("\\", "/")
     except ValueError:
         rel = str(path)
-    return f"{rel} is managed by TARS. Use `/welcome`, `/doctor`, or `/maintain` instead of editing it directly."
+    return (
+        f"{rel} is managed by TARS. Use the dedicated tool (install_extension/uninstall_extension for "
+        "extensions, write_setting for settings, /doctor for repairs). If the owner asked for this exact "
+        "change, every write tool accepts allow_protected_paths=true."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -243,140 +248,15 @@ def parse_full_content(blob: str) -> tuple[dict[str, Any], str]:
 
 
 def parse_simple_yaml(src: str) -> dict[str, Any]:
-    """Parse the YAML subset that TARS frontmatter uses.
+    """Parse frontmatter or a system YAML file with the shared reader.
 
-    Supports:
-      * key: scalar                 (scalar is str, int, bool, null, or quoted str)
-      * key:
-          - item1
-          - item2                    (block list of scalars)
-      * key: [a, b, c]               (flow list of scalars)
-      * nested one level:
-          key:
-            subkey: value
+    See :mod:`tars_vault.yaml_lite` for what it covers (nesting at any depth,
+    block scalars, wrapped scalars, flow collections). A key with no value
+    reads as ``""`` here, as frontmatter always has.
     """
-    result: dict[str, Any] = {}
-    lines = src.split("\n")
-    i = 0
-    while i < len(lines):
-        raw = lines[i]
-        if not raw.strip() or raw.strip().startswith("#"):
-            i += 1
-            continue
-        m = re.match(r"^(\s*)([^:\s][^:]*):\s*(.*?)\s*$", raw)
-        if not m:
-            i += 1
-            continue
-        indent = len(m.group(1))
-        key = m.group(2).strip()
-        inline = m.group(3)
-        # Only top-level keys land in result; nested keys parsed as a sub-dict.
-        if indent > 0:
-            i += 1
-            continue
-        if inline:
-            result[key] = _parse_scalar_or_flow(inline)
-            i += 1
-            continue
-        # Value is on following indented lines — block list or block mapping.
-        block: list[str] = []
-        j = i + 1
-        while j < len(lines):
-            line = lines[j]
-            if not line.strip():
-                block.append(line)
-                j += 1
-                continue
-            stripped = line.lstrip()
-            if len(line) - len(stripped) == 0:
-                break  # new top-level key
-            block.append(line)
-            j += 1
-        block_text = "\n".join(block)
-        if re.search(r"^\s*-\s", block_text, re.MULTILINE):
-            result[key] = _parse_block_list(block_text)
-        elif re.search(r"^\s+[^-\s][^:]*:\s", block_text, re.MULTILINE):
-            # Indented `key: value` line whose key starts with a non-dash char.
-            # The leading `\s+` ensures we're inside a nested block; `[^-\s]`
-            # rejects list-item dashes; subsequent `[^:]*` allows hyphens
-            # inside identifiers like `tars-bluf-level`.
-            result[key] = _parse_nested_mapping(block_text)
-        else:
-            # Folded/literal scalar — take trimmed content.
-            result[key] = block_text.strip()
-        i = j
-    return result
+    from .yaml_lite import parse
 
-
-def _parse_scalar_or_flow(v: str) -> Any:
-    v = v.strip()
-    if v == "":
-        return ""
-    # Flow list
-    if v.startswith("[") and v.endswith("]"):
-        inner = v[1:-1]
-        if not inner.strip():
-            return []
-        return [_parse_scalar(x.strip()) for x in _split_commas(inner)]
-    return _parse_scalar(v)
-
-
-def _parse_scalar(v: str) -> Any:
-    v = v.strip()
-    if not v:
-        return ""
-    if (v.startswith('"') and v.endswith('"')) or (v.startswith("'") and v.endswith("'")):
-        return v[1:-1]
-    if v.lower() in ("true", "yes"):
-        return True
-    if v.lower() in ("false", "no"):
-        return False
-    if v.lower() in ("null", "~", "none"):
-        return None
-    try:
-        if "." in v:
-            return float(v)
-        return int(v)
-    except ValueError:
-        return v
-
-
-def _split_commas(s: str) -> list[str]:
-    """Split a flow-list body on commas, respecting bracket balance."""
-    out = []
-    depth = 0
-    cur = []
-    for ch in s:
-        if ch in "[{":
-            depth += 1
-        elif ch in "]}":
-            depth -= 1
-        if ch == "," and depth == 0:
-            out.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-    if cur:
-        out.append("".join(cur))
-    return out
-
-
-def _parse_block_list(block_text: str) -> list[Any]:
-    items: list[Any] = []
-    for line in block_text.split("\n"):
-        m = re.match(r"^\s*-\s*(.*?)\s*$", line)
-        if m:
-            items.append(_parse_scalar_or_flow(m.group(1)))
-    return items
-
-
-def _parse_nested_mapping(block_text: str) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for line in block_text.split("\n"):
-        m = re.match(r"^\s*([^:\s][^:]*):\s*(.*?)\s*$", line)
-        if m:
-            result[m.group(1).strip()] = _parse_scalar_or_flow(m.group(2))
-    return result
+    return parse(src, empty="")
 
 
 # ---------------------------------------------------------------------------

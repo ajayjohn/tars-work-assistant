@@ -40,6 +40,13 @@ SMART_QUOTE_MAP: dict[str, str] = {
 }
 
 
+# Curly quotes are the only typographic marks a wikilink may not contain: a
+# pasted curly apostrophe makes the link miss a note whose title has a straight
+# one. Dashes and ellipses are legitimate title characters (decision titles
+# often use an em dash), so links that contain them are valid.
+QUOTE_CHARS: frozenset[str] = frozenset("‘’‚‛“”„‟")
+
+
 # Characters Obsidian forbids in note filenames (and therefore in wikilink
 # targets). `[`, `]`, `#`, `^` are wikilink syntax; the rest are filesystem-
 # illegal on Windows or path separators.
@@ -129,7 +136,8 @@ def scan_wikilinks(content: str) -> list[dict[str, str]]:
     """Return a list of wikilinks in ``content`` with hygiene findings.
 
     Each entry: {raw, basename, issue}. ``issue`` is one of:
-      * ``"smart_quote"`` — basename or display contains smart punctuation
+      * ``"smart_quote"`` — the link contains a curly quote (dashes and
+        ellipses are valid title characters)
       * ``"illegal_char"`` — basename contains a character forbidden in
         Obsidian filenames (excluding the wikilink syntax chars `#` and `|`,
         which are valid here when separating heading/display)
@@ -146,7 +154,7 @@ def scan_wikilinks(content: str) -> list[dict[str, str]]:
         issue = ""
         if not basename:
             issue = "empty"
-        elif any(ch in SMART_QUOTE_MAP for ch in raw):
+        elif any(ch in QUOTE_CHARS for ch in raw):
             issue = "smart_quote"
         else:
             # Restrict the forbidden-set to chars that are illegal *inside*

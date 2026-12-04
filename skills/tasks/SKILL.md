@@ -113,6 +113,12 @@ back once a week in the "still relevant?" batch with any evidence of
 completion, or when the user asks to clean up tasks. Nothing is closed,
 archived or re-prioritised automatically; each change waits for the owner.
 
+When `resolve_capability(capability="availability")` resolves, a review that
+covers dates the owner is away calls `away_plan` with the open tasks as
+`items`, flags each task in `due_while_away`, and suggests moving, delegating
+or finishing it before departure. Nothing is rescheduled without the owner's yes
+(`skills/briefing/references/away.md`).
+
 ## Gotchas
 
 - Dates are absolute (YYYY-MM-DD) in every output and field; resolve

@@ -28,7 +28,8 @@ def replace_text(**kwargs: Any) -> dict:
     if not isinstance(new, str):
         return _common.error("'new' must be a string")
     try:
-        note = _living.load(kwargs.get("vault"), kwargs.get("file"), "replace_text")
+        note = _living.load(kwargs.get("vault"), kwargs.get("file"), "replace_text",
+                             allow_protected=bool(kwargs.get("allow_protected_paths")))
     except _living.NoteError as exc:
         return _common.error(str(exc))
     count = note["body"].count(old)
