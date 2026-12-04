@@ -38,6 +38,15 @@ def runtime_info(**kwargs: Any) -> dict:
         "message": "Bundled stdlib MCP transport available",
     })
 
+    raw_env = os.environ.get("TARS_VAULT_PATH") or ""
+    if raw_env and _common._is_unexpanded_var(raw_env):
+        checks.append({
+            "check": "vault_env",
+            "status": "warning",
+            "message": (f"The host passed TARS_VAULT_PATH unexpanded ({raw_env}). The helper finds the "
+                        "workspace through the install pointer instead; see the install_pointer check."),
+        })
+
     register_install = bool(kwargs.get("register_install", False))
     pointer_written = None
     repaired: dict = {}
@@ -58,12 +67,13 @@ def runtime_info(**kwargs: Any) -> dict:
         repaired: dict = {}
         if kwargs.get("repair") and install_path.is_file():
             from .. import repair
-            repaired = repair.run(workspace, migrate_key_synonyms=True, budget_s=20.0)
+            repaired = repair.run(workspace, budget_s=20.0)
         if (workspace / "_system" / "schemas.yaml").is_file():
             checks.append({"check": "schemas", "status": "ok", "message": "_system/schemas.yaml found"})
         elif install_path.is_file():
             checks.append({"check": "schemas", "status": "error", "message": "_system/schemas.yaml is missing, so note validation cannot run. Run runtime_info with repair=true to restore it."})
         pointer_written = _pointer_check(workspace, install_path, register_install, checks)
+        _digest_check(workspace, checks)
         keys = repaired.get("keys") if repaired else None
         if keys is None and install_path.is_file() and (workspace / "_system" / "schemas.yaml").is_file():
             try:
@@ -73,7 +83,7 @@ def runtime_info(**kwargs: Any) -> dict:
                 keys = None
         if keys:
             if keys.get("automatic"):
-                checks.append({"check": "schema_keys", "status": "warning", "message": f"{keys['automatic']} key(s) have a schema synonym; repair=true renames them."})
+                checks.append({"check": "schema_keys", "status": "warning", "message": f"{keys['automatic']} key(s) in {keys.get('notes', 0)} note(s) have an automatic mapping (rename, fold or retire). This rewrites notes: show migrate_keys' plan and apply it with approved=true only after the owner agrees."})
             if keys.get("need_decision"):
                 checks.append({"check": "schema_keys", "status": "warning", "message": f"{keys['need_decision']} key(s) outside the schema need one keep/drop decision: call migrate_keys for the plan."})
             if not keys.get("automatic") and not keys.get("need_decision"):
@@ -122,3 +132,27 @@ def _pointer_check(workspace: Path, install_path: Path, register: bool, checks: 
         return None
     checks.append({"check": "install_pointer", "status": "ok", "message": f"Install pointer written: {path}"})
     return path
+
+
+def _digest_check(workspace: Path, checks: list[dict[str, Any]]) -> None:
+    """Report what the SessionStart hook last emitted, so the agent can compare
+    it with its own context: hosts that drop hook context leave no digest."""
+    import json
+
+    try:
+        state = json.loads((workspace / "_system" / "extension-runtime.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    last = state.get("last_digest") if isinstance(state, dict) else None
+    if not isinstance(last, dict):
+        checks.append({"check": "session_digest", "status": "warning",
+                       "message": "The SessionStart hook has not recorded a digest for this workspace yet."})
+        return
+    ids = ", ".join(last.get("always_on") or []) or "none"
+    checks.append({
+        "check": "session_digest",
+        "status": "ok",
+        "message": (f"SessionStart emitted a digest at {last.get('at')} ({last.get('chars')} chars; always-on "
+                    f"extensions: {ids}). If your context has no 'TARS digest' block, this host does not show "
+                    "hook context: the helper's first reply in each session carries session_digest instead."),
+    })

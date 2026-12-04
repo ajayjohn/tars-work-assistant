@@ -43,7 +43,8 @@ def _run_script(path: Path) -> int:
 
 def main() -> int:
     for name in ("test_tools.py", "test_skeleton.py", "test_search_index.py", "test_knowledge_model.py",
-                 "test_thinking_tools.py", "test_schema_upgrade.py"):
+                 "test_thinking_tools.py", "test_schema_upgrade.py",
+                 "test_install_fixes.py"):
         rc = _run_script(TESTS / name)
         if rc != 0:
             return rc

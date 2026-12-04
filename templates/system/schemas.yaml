@@ -39,6 +39,8 @@ person:
 # Initiative: long-running background context (a living note). Status and health
 # tracking moved to focus areas in 4.0; migrate_keys retires tars-status and
 # tars-health. A project-tracker provider, when connected, is the live record.
+# An initiative absorbed into another is retired with supersede_note, which sets
+# tars-superseded-by (no status key).
 initiative:
   required_tags: [tars/initiative]
   required_properties:
@@ -52,6 +54,8 @@ initiative:
     - tars-owner
     - tars-target-date
     - tars-staleness
+    - tars-superseded-by
+    - tars-supersedes
   property_rules: {}
   sections:
     - Summary

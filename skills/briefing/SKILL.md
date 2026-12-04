@@ -55,7 +55,9 @@ flags. Read `context_gaps` and `workspace_map` first.
 | Drift-aware | overdue tasks, inbox backlog, held sweep items, stale index | `references/adaptive.md` |
 
 Blend postures when needed; keep the output short. After 5 PM local time
-(`timezone` setting), a daily briefing is for tomorrow.
+(`timezone` setting), a daily briefing is for tomorrow. When
+`resolve_capability(capability="availability")` resolves, the owner's away
+periods shape every posture: follow `references/away.md`.
 
 Subagents are for independent read-heavy gathering only; their briefs are in
 `references/gather.md`. The main agent synthesises, asks, and saves.

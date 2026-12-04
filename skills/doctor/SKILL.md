@@ -33,11 +33,11 @@ detail goes under `Details`, only when needed.
 
 Call `mcp__tars_vault__runtime_info(repair=true)`. Pass `vault` only when the
 user named a folder; otherwise the helper uses the active workspace. Do not ask
-before repairing: every repair is safe and reversible (restore a missing schema,
-upgrade an older schema to the installed plugin's while keeping the workspace's
-own additions, register the install pointer, move stray `.bak` files into `_system/backups/`,
-re-index notes edited outside TARS, rename schema-key synonyms after a
-snapshot). Report `repairs` in one short block.
+before repairing: every repair is safe, reversible and leaves user notes alone
+(restore a missing schema, upgrade an older schema to the installed plugin's
+while keeping the workspace's own additions, register the install pointer, move
+stray `.bak` files into `_system/backups/`, re-index notes edited outside TARS,
+record the installed plugin version). Report `repairs` in one short block.
 
 | Result | Say |
 |---|---|
@@ -53,10 +53,13 @@ writable, and whether setup looks complete.
 
 Two checks need one answer from the user, in the same turn:
 
-- **`schema_keys` needs a decision.** Call `mcp__tars_vault__migrate_keys`
-  (plan only) and show one table: type, key, notes, sample values, recommended
-  action (keep adds the key to the schema; drop removes it, and the value stays
-  in the snapshot and changelog). Ask once: "Apply these?" On yes, call
+- **`schema_keys` reports keys outside the schema.** Key migration rewrites
+  notes, so it is never part of the repair. Call `mcp__tars_vault__migrate_keys`
+  (plan only) and show one table: the automatic renames, folds and retirements
+  with their counts, then each key that needs a decision: type, key, notes,
+  sample values, recommended action (keep adds the key to the schema; drop
+  removes it, and the value stays in the snapshot and changelog). Ask once:
+  "Apply these?" On yes, call
   `migrate_keys(apply=true, approved=true, accept_recommended=true,
   decisions={...any the user changed})`. Never leave the keys for lint to keep
   reporting.

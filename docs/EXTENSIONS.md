@@ -388,6 +388,16 @@ The core vocabulary is: `calendar`, `tasks`, `focus-areas`, `email`,
 `messages`, `meeting-recording`, `sessions`, `documents`, `project-tracker`,
 `wiki`, `people-directory`, `scheduler`.
 
+Optional capability, provided only by an extension: `availability`. Its
+instructions tell the agent how to read the owner's away periods (from booking
+mail, calendar blocks or anything else) as
+`[{kind, start, end, zone?, destination?, confidence?}]`, ISO dates inclusive.
+Briefing, weekly review and task review pass them to the helper's `away_plan`
+and follow `skills/briefing/references/away.md`: a header line, times in the
+zone being read, items due while away flagged (never rescheduled), 1:1 clashes
+suggested, preparation before departure and catch-up after return, half
+capacity on travel days. The sweep never turns trip logistics into tasks.
+
 ## Session Digest
 
 `SessionStart` adds a digest of at most 1,200 characters: the workspace path,
@@ -489,9 +499,20 @@ The local helper exposes extension-aware tools:
 - `read_extension`
 - `validate_extension`
 - `install_extension`
+- `uninstall_extension` (needs `approved=true`): removes the registry entry,
+  moves the folder to `archive/extensions/<id>-<date>/`, removes directories
+  left empty, and drops the extension's fail-closed tool patterns from the
+  install pointer at once
 - `scaffold_extension`
 
 These tools are owned by `tars-vault` because path safety is the central risk.
+
+`resolve_extension` loads every match in `load`; several matches for a skill
+are normal. `ambiguous` is true only for a `capability` or `provider` lookup
+whose top two candidates tie, where one answer is needed. Its `always_on`
+lists the enabled `activation: always` extensions with their summaries, the
+same lines the SessionStart digest carries, for hosts that do not show hook
+context.
 Skills should not manually walk plugin and workspace extension folders.
 
 `resolve_extension` should return only metadata plus safe relative entrypoint

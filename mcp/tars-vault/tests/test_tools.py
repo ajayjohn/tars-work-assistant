@@ -774,6 +774,8 @@ class ToolTests(unittest.TestCase):
     def test_dispatcher_fails_closed_without_vault_signal(self) -> None:
         cwd = Path.cwd()
         old_env = os.environ.pop("TARS_VAULT_PATH", None)
+        old_pointer = os.environ.get("TARS_INSTALL_POINTER")
+        os.environ["TARS_INSTALL_POINTER"] = str(self.vault / "no-such-pointer.json")  # no pointer either
         try:
             os.chdir(self.vault)
             r = _call_handler_sync("read_note", {"file": "missing"}, "")
@@ -781,6 +783,10 @@ class ToolTests(unittest.TestCase):
             os.chdir(cwd)
             if old_env is not None:
                 os.environ["TARS_VAULT_PATH"] = old_env
+            if old_pointer is None:
+                os.environ.pop("TARS_INSTALL_POINTER", None)
+            else:
+                os.environ["TARS_INSTALL_POINTER"] = old_pointer
         self.assertEqual(r["status"], "error")
         self.assertIn("does not know which workspace", r["reason"])
 

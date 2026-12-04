@@ -514,8 +514,9 @@ def _helper_repair():
 
 def _auto_repair(vault: Path) -> dict:
     """Safe repairs: every session re-index notes edited outside TARS; once a day
-    restore a missing schema, register the install pointer, sweep stray backups and
-    count keys outside the schema. Returns {actions, keys}."""
+    restore a missing schema, upgrade it to the installed plugin's, register the
+    install pointer, sweep stray backups, record the installed version and count
+    keys outside the schema. Returns {actions, keys}."""
     out: dict = {"actions": [], "keys": {}}
     try:
         repair = _helper_repair()
@@ -534,7 +535,8 @@ def _auto_repair(vault: Path) -> dict:
             out["keys"] = cached.get("keys") or {}
             return out
         actions = []
-        for fn in (repair.restore_schema, repair.register_pointer, repair.sweep_backups, repair.host_memory_setting):
+        for fn in (repair.restore_schema, repair.upgrade_schema, repair.register_pointer, repair.sweep_backups,
+                   repair.host_memory_setting, repair.record_version):
             msg = fn(vault)
             if msg:
                 actions.append(msg)
@@ -580,9 +582,9 @@ def _session_digest(vault: Path, status: dict) -> str:
     keys = repaired.get("keys") or {}
     if keys.get("automatic") or keys.get("need_decision"):
         lines.append(
-            f"Schema keys: {keys.get('notes', 0)} note(s) use keys outside their schema. Offer /doctor: it renames "
-            f"{keys.get('automatic', 0)} synonym(s) automatically and asks one keep/drop question for "
-            f"{keys.get('need_decision', 0)} key(s)."
+            f"Schema keys: {keys.get('notes', 0)} note(s) use keys outside their schema. Offer /doctor: it shows "
+            f"the migrate_keys plan ({keys.get('automatic', 0)} automatic mapping(s), {keys.get('need_decision', 0)} "
+            "keep/drop question(s)) and rewrites notes only after the owner agrees."
         )
     if ext_lines:
         lines.append("Extensions:")
@@ -692,14 +694,13 @@ def _build_context(vault: Path | None, status: dict) -> str:
     if claude_home:
         parts.append(claude_home)
     if vault and status.get("source") in ("env", "cwd-install", "cwd-config", "install-pointer"):
+        # Version drift is read before the digest's auto-repair records the
+        # installed version, so the upgrade notice still reaches the owner.
+        notices = [_welcome_back_notice(vault), _version_drift_notice(vault)]
         digest = _session_digest(vault, status)
         if digest:
             parts.insert(0, digest)
-        for line in (
-            _welcome_back_notice(vault),
-            _version_drift_notice(vault),
-            _pollution_notice(vault),
-        ):
+        for line in (*notices, _pollution_notice(vault)):
             if line:
                 parts.append(line)
         parts.extend(_state_aware_lines(vault))
@@ -719,8 +720,29 @@ def main() -> int:
         append_telemetry(vault, {"event": "session_start", "session_id": event.get("session_id", ""),
                                  "source": event.get("source", "")})
     context = _build_context(vault, status)
+    if vault is not None:
+        _record_digest(vault, context)
     write_output({"hookSpecificOutput": {"additionalContext": context}})
     return 0
+
+
+def _record_digest(vault: Path, context: str) -> None:
+    """Remember what this hook emitted, so /doctor can compare it with what a
+    session reports seeing (some hosts do not surface hook context)."""
+    try:
+        from datetime import datetime, timezone
+
+        enabled, _invalid = extension_rows(vault)
+        state = load_extension_runtime(vault)
+        state["last_digest"] = {
+            "at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            "chars": len(context),
+            "has_digest": "TARS digest" in context,
+            "always_on": [row["id"] for row in enabled if row.get("activation") == "always"],
+        }
+        write_extension_runtime(vault, state)
+    except Exception as exc:
+        record_hook_error("session-start", exc, vault)
 
 
 if __name__ == "__main__":
