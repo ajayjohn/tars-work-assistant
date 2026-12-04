@@ -1,5 +1,9 @@
 """supersede_note — Mark a record (usually a decision) as replaced by a newer one.
 
+Also retires an initiative into its successor: initiatives carry no status
+(spec 5.4), so ``tars-superseded-by`` on the old initiative is how "absorbed
+into X" is recorded.
+
 Sets ``tars-superseded-by`` (and status ``superseded`` on decisions) on the old
 record, ``tars-supersedes`` on the new one, and repoints links in living notes
 from the old record to the new one so living notes cite only decisions in

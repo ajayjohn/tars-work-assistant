@@ -47,6 +47,8 @@ MUTATING_ACTIONS = {
     "proposals",
     "session_digest",
     "session_log",
+    "uninstall_extension",
+    "write_setting",
 }
 # Multi-action tools: only these actions write.
 WRITE_ACTIONS_OF = {"proposals": {"stage", "resolve"}, "session_digest": {"record"},
