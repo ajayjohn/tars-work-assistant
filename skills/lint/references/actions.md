@@ -83,7 +83,10 @@ do not write a separate log.
 
 ## Housekeeping
 
-After any run, record `last_health_check` in
-`_system/housekeeping-state.yaml` (date, schema errors, broken links, alias
-issues, stale content) with `update_frontmatter`. A scheduled run skips
-itself when `last_health_check.date` shows a lint in the last 12 hours.
+After any run, record it with `housekeeping_state(action="record",
+section="last_health_check", values={schema_errors, broken_links,
+alias_issues, stale_content})`; the date defaults to today. That file is
+protected from the note tools, and `housekeeping_state` is the only write path
+into it, limited to the sections lint and maintain own. A scheduled run skips
+itself when `housekeeping_state` (status) shows `last_health_check.date` in
+the last 12 hours.
