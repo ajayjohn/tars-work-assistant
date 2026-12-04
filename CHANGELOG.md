@@ -1,6 +1,55 @@
 # Changelog
 
 
+
+## v4.0.3 (2026-12-04)
+
+Fixes found while running 4.0.2 in scheduled, unattended runs.
+
+### Added
+
+- `lint_scan`: runs lint's scanners (knowledge, schema, health, wikilinks,
+  heal, hydration, secrets) inside the helper, so a scheduled lint completes
+  every check without shell access to the plugin folder. `apply=true` runs the
+  repair tier for wikilinks, heal and hydration; hydration counts are written
+  to `_system/maturity.yaml`.
+- `housekeeping_state`: lint and maintain record their own run state in the
+  protected `_system/housekeeping-state.yaml`, one owned section at a time
+  (`last_health_check`, `last_maintenance`, `last_sync`, `inbox`, `archive`,
+  `last_run`, `tasknotes_title_backfill_done`); dates default to today.
+- `scan_secrets(path=...)`: scans a workspace file or folder, or `"."` for the
+  whole workspace, and returns file and line only, never the matched text.
+- `sweep_state(action="record")`: marks decided items per source. Triage with
+  `source` returns already-recorded ids as `seen`, and records `skip`
+  decisions at once.
+
+### Fixed
+
+- Sweep watermarks can no longer skip items: `finish` refuses a watermark later
+  than the newest item recorded for the source in that run (unless the source
+  is passed in `exhausted`, and then never past the run's start), keeps the old
+  one, and reports it in `watermarks_refused`. Health reports `ahead`, the
+  items triaged but not decided. Hand-filled folder sources (`folders`) take no
+  date watermark and report `unrecorded` from an id or count check.
+- `last_session_at` follows real sessions: the SessionEnd hook stamps it (date
+  only); scheduled runs do not count, so welcome-back still works.
+- Chat triage counts results outside the declared scope (`out_of_scope`).
+- Lint recorded `last_health_check` and the hydration counts with
+  `update_frontmatter`, which refuses `_system/` files; it now uses
+  `housekeeping_state` and `lint_scan(check="hydration", apply=true)`.
+- The lint references still said repair renames schema-key synonyms and
+  retired task keys; since 4.0.2 both go through the one `migrate_keys`
+  decision.
+
+### Changed
+
+- Sweep reference, `docs/CAPTURE.md` and `docs/EXTENSIONS.md`: list oldest
+  first from the watermark, record decided items, watermark = time of the last
+  recorded item; a message search always carries a scoping filter (for the
+  owner's chat with themself, sender and recipient both set to the owner).
+- `docs/HOSTS.md`: which hosts can run plugin scripts, and the SessionEnd hook.
+
+
 ## v4.0.2 (2026-12-03)
 
 Fixes found while upgrading a real 3.x workspace to 4.0.1.

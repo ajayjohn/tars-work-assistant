@@ -170,10 +170,13 @@ class SweepTests(CaptureBase):
         blocked = spend("c5", run2)
         self.assertFalse(blocked["allowed"], "per-day budget")
         self.assertIn("daily", blocked["reason"])
+        # The watermark may only advance to the last item recorded as decided.
+        sweep_state(vault=self.v(), action="record", run_id=run2, source="email",
+                    items=[{"id": "c4", "at": "2026-11-30T10:00:00Z"}])
         fin = sweep_state(vault=self.v(), action="finish", run_id=run2, watermarks={"email": "2026-11-30T10:00:00Z"},
                           health={"email": "ok"})
         self.assertEqual(fin["status"], "ok")
-        self.assertEqual(sweep_state(vault=self.v(), action="status")["watermarks"]["email"], "2026-11-30T10:00:00Z")
+        self.assertEqual(sweep_state(vault=self.v(), action="status")["watermarks"]["email"], "2026-11-30T10:00:00+00:00")
 
     def test_intake_transcripts_go_to_meeting_workflow(self) -> None:
         long = "\n".join(f"Speaker {i % 3}: point number {i} about the plan" for i in range(200))

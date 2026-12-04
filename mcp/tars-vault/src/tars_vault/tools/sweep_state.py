@@ -4,7 +4,10 @@ triage and health. The skill decides what matters; this tool enforces limits.
 Actions:
   start    {mode?: attended|unattended} -> run_id, watermarks per source, caps,
            read budget left (per run, per day), declared message scopes.
-  triage   {kind: message|intake, items: [...]} -> a decision per item.
+  triage   {kind: message|chat|intake, items: [...], source?, run_id?} -> a decision per item.
+           With ``source``, items whose ``id`` that source already recorded come
+           back as ``seen`` (drop them before spending tokens), and ``skip``
+           decisions are recorded at once.
            message: ``read`` (body worth reading), ``metadata`` (decide from
            sender/subject/snippet only), or ``skip`` (bulk, notification,
            announcement, copy-only, outside a declared scope). Sender relevance
@@ -15,9 +18,20 @@ Actions:
   spend    {run_id, source, conversation_id} -> allowed true/false. Call before
            every body read. One read per conversation per run; hard per-run and
            per-day limits from ``mail.read_budget``. When it says no, do not read.
+  record   {run_id, source, items: [{id, at?}]} -> marks items as decided (read,
+           judged from metadata, extracted). Call it after handling each batch.
   finish   {run_id, watermarks: {source: iso}, health: {source: ok|error|unresolved|skipped},
-           counts: {...}} -> persists watermarks and health in
-           ``_system/sweep-state.json``.
+           counts: {...}, exhausted?: [source], ahead?: {source: n},
+           folders?: {source: {total, ids?}}} -> persists watermarks and health in
+           ``_system/sweep-state.json``. A watermark is refused (the old one is
+           kept) when it is later than the newest item this run recorded for the
+           source, unless the source is in ``exhausted`` (the listing from the
+           old watermark returned nothing more), and then never later than the
+           run's start. Folder sources (filled by hand, so items arrive after
+           their received date) take no watermark: they are checked by ids, and
+           health reports how many items in the folder are not yet recorded.
+           Health reports ``ahead``: items triaged but not decided this run,
+           plus the caller's own ``ahead`` count for items it did not list.
   status   -> last run, watermarks, health, budget used today.
 """
 from __future__ import annotations
@@ -44,6 +58,7 @@ LIST_RECIPIENT = re.compile(r"^(all|everyone|staff|company|all[-_.]?(staff|emplo
 SPEAKER_LINE = re.compile(r"^\s*(\[?\d{1,2}:\d{2}(:\d{2})?\]?\s*)?[A-Z][\w .'-]{1,40}:\s", re.M)
 TIMESTAMP_LINE = re.compile(r"^\s*\[?\d{1,2}:\d{2}(:\d{2})?\]?", re.M)
 ANNOUNCE_RECIPIENTS = 25
+MAX_RECORDED = 5000  # recorded ids kept per source, newest first
 
 
 def _state(vault: Path) -> dict[str, Any]:
@@ -52,7 +67,40 @@ def _state(vault: Path) -> dict[str, Any]:
     data.setdefault("health", {})
     data.setdefault("runs", {})
     data.setdefault("budget", {})
+    data.setdefault("recorded", {})
     return data
+
+
+def _when(value: Any) -> datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.astimezone()
+
+
+def _item_time(item: dict[str, Any]) -> str:
+    for key in ("at", "received_at", "received", "date", "sent_at", "created_at"):
+        if item.get(key):
+            return str(item[key])
+    return ""
+
+
+def _mark(data: dict[str, Any], run: dict[str, Any] | None, source: str, item_id: str, at: str) -> None:
+    rec = data["recorded"].setdefault(source, {})
+    rec.pop(item_id, None)
+    rec[item_id] = at or state.now_iso()
+    while len(rec) > MAX_RECORDED:
+        rec.pop(next(iter(rec)))
+    if run is not None:
+        decided = run.setdefault("decided", {}).setdefault(source, {"count": 0, "newest": ""})
+        decided["count"] += 1
+        when = _when(at)
+        if when and (not decided["newest"] or when > _when(decided["newest"])):
+            decided["newest"] = when.isoformat()
 
 
 def _setting(vault: Path, key: str) -> Any:
@@ -180,8 +228,50 @@ def _triage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     items = kwargs.get("items") or []
     if not isinstance(items, list):
         return _common.error("'items' must be a list")
+    source = str(kwargs.get("source") or "")
+    data = _state(vault) if source else None
+    run = data["runs"].get(str(kwargs.get("run_id") or "")) if data else None
+    seen_results: list[dict[str, Any]] = []
+    if source and data is not None:
+        recorded = data["recorded"].get(source, {})
+        fresh = []
+        for item in items:
+            if isinstance(item, dict) and str(item.get("id") or "") in recorded:
+                seen_results.append({"id": item.get("id"), "decision": "seen",
+                                     "reason": f"already recorded {recorded[str(item['id'])]}; do not read again"})
+                if run is not None:
+                    _mark(data, run, source, str(item["id"]), _item_time(item) or recorded[str(item["id"])])
+            else:
+                fresh.append(item)
+        items = fresh
+    result = _triage_fresh(vault, kind, items, kwargs)
+    if result.get("status") != "ok":
+        return result
+    if source and data is not None:
+        by_id = {str(i.get("id")): i for i in items if isinstance(i, dict)}
+        for r in result["results"]:
+            if r["decision"] == "skip" and r.get("id") is not None:
+                _mark(data, run, source, str(r["id"]), _item_time(by_id.get(str(r["id"]), {})))
+        if run is not None:
+            triaged = run.setdefault("triaged", {}).setdefault(source, [])
+            for r in result["results"]:
+                if r["decision"] != "skip" and r.get("id") is not None and str(r["id"]) not in triaged:
+                    triaged.append(str(r["id"]))
+        state.save(vault / STATE_REL, data)
+        result["results"] = seen_results + result["results"]
+        counts = result.setdefault("counts", {})
+        if seen_results:
+            counts["seen"] = len(seen_results)
+    return result
+
+
+def _triage_fresh(vault: Path, kind: str, items: list[Any], kwargs: dict[str, Any]) -> dict[str, Any]:
     if kind == "intake":
-        return _common.ok(kind=kind, results=[triage_intake(i) for i in items if isinstance(i, dict)])
+        results = [triage_intake(i) for i in items if isinstance(i, dict)]
+        counts: dict[str, int] = {}
+        for r in results:
+            counts[r["decision"]] = counts.get(r["decision"], 0) + 1
+        return _common.ok(kind=kind, results=results, counts=counts)
     if kind not in ("message", "chat"):
         return _common.error("kind must be message, chat or intake")
     internal = [str(d).lower().lstrip("@") for d in (_setting(vault, "org.internal_domains") or [])]
@@ -192,10 +282,37 @@ def _triage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     scopes = message_scopes(vault) if kind == "chat" else None
     results = [triage_message(i, internal=internal, manager=manager, one_on_one=one_on_one,
                               recent=recent, owner=owner, scopes=scopes) for i in items if isinstance(i, dict)]
-    counts: dict[str, int] = {}
+    counts = {}
     for r in results:
         counts[r["decision"]] = counts.get(r["decision"], 0) + 1
+    out_of_scope = sum(1 for r in results if r.get("reason") == "outside the declared messages scope")
+    if out_of_scope:
+        counts["out_of_scope"] = out_of_scope
     return _common.ok(kind=kind, results=results, counts=counts)
+
+
+def _record(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
+    run_id = str(kwargs.get("run_id") or "")
+    source = str(kwargs.get("source") or "")
+    items = kwargs.get("items") or []
+    if not source:
+        return _common.error("missing 'source'")
+    if not isinstance(items, list):
+        return _common.error("'items' must be a list of {id, at?}")
+    data = _state(vault)
+    run = data["runs"].get(run_id)
+    if not run:
+        return _common.error("unknown run_id: call sweep_state(action=start) first")
+    marked = 0
+    for item in items:
+        item = item if isinstance(item, dict) else {"id": item}
+        if item.get("id") in (None, ""):
+            continue
+        _mark(data, run, source, str(item["id"]), _item_time(item))
+        marked += 1
+    state.save(vault / STATE_REL, data)
+    decided = run.get("decided", {}).get(source, {})
+    return _common.ok(source=source, recorded=marked, newest_decided=decided.get("newest") or None)
 
 
 def _spend(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -231,14 +348,71 @@ def _finish(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         return _common.error("unknown run_id")
     marks = kwargs.get("watermarks") or {}
     health = kwargs.get("health") or {}
-    if not isinstance(marks, dict) or not isinstance(health, dict):
-        return _common.error("'watermarks' and 'health' must be mappings")
+    exhausted = {str(s) for s in (kwargs.get("exhausted") or [])}
+    ahead_in = kwargs.get("ahead") or {}
+    folders = kwargs.get("folders") or {}
+    if not all(isinstance(x, dict) for x in (marks, health, ahead_in, folders)):
+        return _common.error("'watermarks', 'health', 'ahead' and 'folders' must be mappings")
+    started = _when(run.get("started_at"))
+    accepted: dict[str, str] = {}
+    refused: dict[str, str] = {}
     for source, mark in marks.items():
-        if mark:
-            data["watermarks"][str(source)] = str(mark)
+        source = str(source)
+        if not mark:
+            continue
+        if source in folders:
+            refused[source] = "a folder source is checked by ids, not a date watermark"
+            continue
+        when = _when(mark)
+        if when is None:
+            refused[source] = f"{mark!r} is not an ISO time"
+            continue
+        newest = _when(run.get("decided", {}).get(source, {}).get("newest"))
+        if source in exhausted:
+            limit = started
+            why = "later than this run's start"
+        else:
+            limit = newest
+            why = ("later than the newest item recorded for this source in this run"
+                   f" ({newest.isoformat() if newest else 'none'}); record decided items first, or pass the"
+                   " source in 'exhausted' when the listing from the old watermark returned nothing more")
+        if limit is None or when > limit:
+            refused[source] = why
+            continue
+        old = _when(data["watermarks"].get(source))
+        if old and when < old:
+            refused[source] = f"earlier than the current watermark {data['watermarks'][source]}"
+            continue
+        data["watermarks"][source] = when.isoformat()
+        accepted[source] = when.isoformat()
     stamp = state.now_iso()
-    for source, status in health.items():
-        data["health"][str(source)] = {"status": str(status), "at": stamp}
+    sources = {str(s) for s in health} | set(run.get("triaged", {})) | {str(s) for s in folders} | {str(s) for s in ahead_in}
+    for source in sources:
+        entry: dict[str, Any] = {"status": str(health.get(source) or data["health"].get(source, {}).get("status") or "ok"),
+                                 "at": stamp}
+        recorded = data["recorded"].get(source, {})
+        undecided = [i for i in run.get("triaged", {}).get(source, []) if i not in recorded]
+        try:
+            extra = int(ahead_in.get(source) or 0)
+        except (TypeError, ValueError):
+            extra = 0
+        entry["ahead"] = len(undecided) + extra
+        if source in folders and isinstance(folders[source], dict):
+            folder = folders[source]
+            ids = [str(i) for i in (folder.get("ids") or [])]
+            if ids:
+                entry["unrecorded"] = sum(1 for i in ids if i not in recorded)
+                entry["folder_total"] = len(ids)
+            else:
+                try:
+                    total = int(folder.get("total") or 0)
+                except (TypeError, ValueError):
+                    total = 0
+                entry["folder_total"] = total
+                entry["unrecorded"] = max(0, total - len(recorded))
+        if source in refused:
+            entry["watermark_refused"] = refused[source]
+        data["health"][source] = entry
     run["finished_at"] = stamp
     run["counts"] = kwargs.get("counts") or {}
     run["status"] = str(kwargs.get("status") or "complete")
@@ -247,14 +421,15 @@ def _finish(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     append_event(vault, {"event": "sweep_finished", "run_id": run_id, "status": run["status"],
                          "reads": run["reads"], "staged": run.get("staged", 0)})
     return _common.ok(run_id=run_id, run_status=run["status"], reads=run["reads"], staged=run.get("staged", 0),
-                      health=data["health"])
+                      health=data["health"], watermarks_accepted=accepted, watermarks_refused=refused)
 
 
 def _status(vault: Path) -> dict[str, Any]:
     data = _state(vault)
     budget = _budget(vault, data)
     return _common.ok(last_run=data.get("last_run"), watermarks=data["watermarks"], health=data["health"],
-                      reads_today=int(budget.get("reads", 0)))
+                      reads_today=int(budget.get("reads", 0)),
+                      recorded={s: len(ids) for s, ids in data["recorded"].items()})
 
 
 def sweep_state(**kwargs: Any) -> dict:
@@ -266,9 +441,9 @@ def sweep_state(**kwargs: Any) -> dict:
     except ValueError as exc:
         return _common.error(str(exc))
     action = str(kwargs.get("action") or "status")
-    handlers = {"start": _start, "triage": _triage, "spend": _spend, "finish": _finish}
+    handlers = {"start": _start, "triage": _triage, "record": _record, "spend": _spend, "finish": _finish}
     if action == "status":
         return _status(vault_p)
     if action not in handlers:
-        return _common.error("action must be start, triage, spend, finish or status")
+        return _common.error("action must be start, triage, record, spend, finish or status")
     return handlers[action](vault_p, kwargs)

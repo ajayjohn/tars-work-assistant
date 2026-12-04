@@ -170,6 +170,7 @@ The `mcp/tars-vault/` Python local helper sits between every skill and the works
 - classify files and detect near-duplicates for the Organization Engine
 - resolve capabilities from extension `provides`, then `_system/integrations.md` preferences, then `_system/tools-registry.yaml`, returning `resolution` (`resolved`, `unresolved`, `ambiguous`)
 - read and write installation settings in `_system/settings.yaml` through `read_setting` and `write_setting` (one key at a time, type-checked, comments kept)
+- run lint's scanners inside the helper (`lint_scan`), so unattended lint needs no shell access to the plugin folder, and record lint's and maintain's run state in the protected `_system/housekeeping-state.yaml` through `housekeeping_state` (only the sections they own)
 - parse every YAML file (frontmatter, system files, manifests, registry, settings) with one stdlib reader, `yaml_lite`, shared with the hooks
 - resolve and read workspace-installed extensions from `extensions/` through
   `_system/extensions.yaml`
