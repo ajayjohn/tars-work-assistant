@@ -75,6 +75,17 @@ explicit "unattended"); never guess it from silence.
   numbered review (`skills/core/references/review-gates.md`). One review per
   run, not a question per item.
 
+## Run record
+
+After a run, record it with `housekeeping_state(action="record", section,
+values)`; dates default to today. `inbox` (`last_processed`,
+`pending_count`) after inbox processing or a sweep that handled inbox files;
+`last_sync` after sync or gaps; `archive` (`last_sweep`, `items_archived`)
+after archive; `last_maintenance` after a run with no mode; `last_run`
+(`persona_drift_check`, `archive_check`) from the weekly run.
+`_system/housekeeping-state.yaml` is protected from the note tools; this is its
+only write path.
+
 ## Gotchas
 
 - Never delete files. Inbox items move to `inbox/processed/`; archive moves to

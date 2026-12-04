@@ -18,6 +18,8 @@ def __getattr__(name: str) -> Any:
 
 
 __all__ = [
+    "lint_scan",
+    "housekeeping_state",
     "uninstall_extension",
     "write_setting",
     "away_plan",
