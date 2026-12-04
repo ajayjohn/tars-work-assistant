@@ -18,6 +18,9 @@ def __getattr__(name: str) -> Any:
 
 
 __all__ = [
+    "uninstall_extension",
+    "write_setting",
+    "away_plan",
     "methods",
     "session_log",
     "session_digest",

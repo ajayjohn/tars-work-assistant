@@ -46,6 +46,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "inputSchema": {
             "type": "object",
             "properties": {
+                "allow_protected_paths": {"type": "boolean", "description": "Edit a file under _system/, _views/ or archive/ when the owner asked for this exact change."},
                 **_COMMON_VAULT,
                 "file": {"type": "string", "description": "Vault-relative note path."},
                 "heading": {"type": "string"},
@@ -61,6 +62,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "inputSchema": {
             "type": "object",
             "properties": {
+                "allow_protected_paths": {"type": "boolean", "description": "Edit a file under _system/, _views/ or archive/ when the owner asked for this exact change."},
                 **_COMMON_VAULT,
                 "file": {"type": "string", "description": "Vault-relative note path."},
                 "old": {"type": "string"},
@@ -255,6 +257,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "properties": {
                 **_COMMON_VAULT,
                 "action": {"type": "string", "enum": ["plan", "record"]},
+                "scheduler_timezone": {"type": "string", "description": "IANA zone the scheduler runs crons in (default: this computer's zone)."},
                 "job": {"type": "string"},
                 "scheduler": {"type": "string"},
                 "id": {"type": "string"},
@@ -502,6 +505,44 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             },
         },
     },
+    "write_setting": {
+        "description": "Set one installation setting in _system/settings.yaml (validated against its type; comments and other keys kept; backed up and logged). Only when the owner asked.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "key": {"type": "string", "description": "Dotted key from docs/SETTINGS.md, or extensions.<id>.<key>."},
+                "value": {"description": "New value; type must match the setting."},
+            },
+            "required": ["key", "value"],
+        },
+    },
+    "away_plan": {
+        "description": "Per-day planning facts from the owner's away periods (from the availability capability): capacity, zone changes, items due while away, last work day before and first after. Read-only; never reschedules.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "periods": {"type": "array", "items": {"type": "object"}, "description": "[{kind, start, end, zone?, destination?, confidence?}] with ISO dates, inclusive."},
+                "start": {"type": "string", "description": "ISO date; default today."},
+                "end": {"type": "string", "description": "ISO date; default start + 6 days."},
+                "items": {"type": "array", "items": {"type": "object"}, "description": "[{id, title?, due}] to check against the away periods."},
+            },
+            "required": ["periods"],
+        },
+    },
+    "uninstall_extension": {
+        "description": "Uninstall a workspace extension: remove its registry entry, move its folder to archive/extensions/, drop its fail-closed guards. Requires approved=true after the owner agreed.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "id": {"type": "string"},
+                "approved": {"type": "boolean"},
+            },
+            "required": ["id", "approved"],
+        },
+    },
     "list_extensions": {
         "description": "List workspace-installed TARS extensions and validation status.",
         "inputSchema": {
@@ -606,7 +647,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "properties": {
                 **_COMMON_VAULT,
                 "register_install": {"type": "boolean", "description": "Write the install pointer for this workspace if it is missing or names another folder."},
-                "repair": {"type": "boolean", "description": "Apply every safe repair: restore a missing schema, register the install pointer, sweep stray backups, re-index notes edited outside TARS, rename schema-key synonyms in bulk (snapshot first)."},
+                "repair": {"type": "boolean", "description": "Apply every safe repair: restore a missing schema, upgrade it to the installed plugin's, register the install pointer, sweep stray backups, re-index notes edited outside TARS, then record the installed plugin version. Never rewrites user notes; key migration is a separate, approved migrate_keys call."},
             },
         },
     },
@@ -795,6 +836,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
 
 
 WRITE_TOOLS = {
+    "uninstall_extension",
+    "write_setting",
     "append_note",
     "archive_note",
     "create_note",
@@ -821,11 +864,31 @@ def _validate_kwargs(tool_name: str, schema: dict[str, Any], kwargs: dict[str, A
 
 def _resolve_call_vault(args: dict[str, Any], default_vault: str | None) -> tuple[Path | None, str | None]:
     if args.get("vault"):
-        return _common.resolve_vault_path(args["vault"]), None
+        vault = _common.resolve_vault_path(args["vault"])
+        _remember_workspace(vault)
+        return vault, None
     vault, err = _common.resolve_vault_strict(env_value=default_vault or None)
     if err:
         return None, err
     return vault, None
+
+
+def _remember_workspace(vault: Path) -> None:
+    """Record the install pointer when a call names a workspace and none exists.
+
+    Hosts that pass ``${TARS_VAULT_PATH}`` unexpanded leave the helper with only
+    the pointer to find the workspace. ``register_pointer`` writes it only for a
+    folder whose own install record names it, and never replaces a pointer that
+    names another live workspace.
+    """
+    if not (vault / "_system" / "install.yaml").is_file():
+        return
+    try:
+        from . import repair
+
+        repair.register_pointer(vault)
+    except Exception:
+        pass
 
 
 def _enforce_install_alignment(tool_name: str, vault: Path) -> dict[str, Any] | None:
@@ -943,7 +1006,34 @@ def _call_handler_sync(name: str, arguments: dict | None, default_vault: str) ->
         result = {"status": "error", "reason": f"tool raised: {exc}"}
     if not isinstance(result, dict):
         result = {"status": "error", "reason": f"tool returned non-dict: {type(result).__name__}"}
+    if vault is not None and result.get("status") == "ok":
+        _attach_session_digest(result, vault)
     return result
+
+
+_DIGEST_SENT: set[str] = set()
+
+
+def _attach_session_digest(result: dict[str, Any], vault: Path) -> None:
+    """Add the always-on extension lines to the first successful call per
+    workspace in this helper process (one helper process per session). Hosts
+    that do not show the SessionStart hook's context still get them."""
+    key = str(vault)
+    if key in _DIGEST_SENT or not (vault / "_system" / "install.yaml").is_file():
+        return
+    _DIGEST_SENT.add(key)
+    try:
+        from .tools import extension_common as ext
+
+        always = ext.always_on_digest(vault)
+    except Exception:
+        return
+    if always:
+        result.setdefault("session_digest", {
+            "note": "Always-on TARS extensions for this workspace (also in the SessionStart digest). "
+                    "Follow their summaries for the whole session.",
+            "always_on": always,
+        })
 
 
 def _write_json(payload: dict[str, Any]) -> None:

@@ -41,8 +41,8 @@ def validate_no_bad_wikilinks(content: str) -> list[str]:
         issue = item.get("issue", "")
         if issue == "smart_quote":
             out.append(
-                f"wikilink [[{raw}]] contains smart quotes — normalize to straight "
-                "quotes (use mcp__tars_vault__format_wikilink)"
+                f"wikilink [[{raw}]] contains curly quotes — use straight quotes "
+                "(mcp__tars_vault__format_wikilink normalizes them)"
             )
         elif issue == "illegal_char":
             out.append(

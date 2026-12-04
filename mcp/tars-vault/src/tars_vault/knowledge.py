@@ -327,8 +327,15 @@ def links_in(text: str) -> list[str]:
     return [m.group(1).strip() for m in WIKILINK_RE.finditer(text or "")]
 
 
-def rewrite_links(vault: Path, old_names: Iterable[str], new_name: str, *, skip: Iterable[Path] = ()) -> int:
-    """Rewrite ``[[old]]``, ``[[old|x]]``, ``[[old#h]]`` to point at ``new_name``. Returns count."""
+def rewrite_links(vault: Path, old_names: Iterable[str], new_name: str, *, skip: Iterable[Path] = (),
+                  keep_display: bool = True) -> int:
+    """Point ``[[old]]``, ``[[old|x]]``, ``[[old#h]]`` at ``new_name``. Returns count.
+
+    With ``keep_display`` (the default) a link without its own display text
+    keeps reading as it did when it was written: ``[[old]]`` becomes
+    ``[[new|old]]`` and ``[[old#h]]`` becomes ``[[new#h|old > h]]``, so a
+    rename does not change what older notes say. Piped links keep their pipe.
+    """
     olds = {n.lower() for n in old_names if n}
     skip_set = {p.resolve() for p in skip}
     total = 0
@@ -348,7 +355,13 @@ def rewrite_links(vault: Path, old_names: Iterable[str], new_name: str, *, skip:
             nonlocal count
             if m.group(1).strip().lower() in olds:
                 count += 1
-                return f"[[{new_name}{m.group(2) or ''}{m.group(3) or ''}]]"
+                heading, pipe = m.group(2) or "", m.group(3) or ""
+                if not pipe and keep_display:
+                    shown = m.group(1).strip()
+                    if heading:
+                        shown += " > " + heading[1:].strip()
+                    pipe = "|" + shown
+                return f"[[{new_name}{heading}{pipe}]]"
             return m.group(0)
 
         new_text = WIKILINK_RE.sub(repl, text)

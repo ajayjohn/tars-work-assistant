@@ -10,12 +10,15 @@ host fact, it belongs here, stated by capability.
 |---|---|---|
 | Plugin root | `${CLAUDE_PLUGIN_ROOT}` in command wrappers, hook commands and the helper's MCP config | The helper resolves paths from its own file location; commands cannot load their skill card, so natural-language routing is used instead |
 | Lifecycle hooks | SessionStart, PreToolUse, PostToolUse, PreCompact, SessionEnd, InstructionsLoaded (`hooks/hooks.json`) | No session digest or markers: extensions are still loaded by the pre-flight in every skill card, and sessions are not digested by the sweep |
+| Hook context shown to the agent | SessionStart's `additionalContext` reaching the model | Claude Code (CLI) shows it. Some desktop sessions run the hook without showing its text. The helper covers this: its first successful reply in a session carries `session_digest` (the always-on extension lines), `resolve_extension` returns `always_on` every time, and `/doctor` reports what the hook last emitted so a session can tell whether it saw it |
 | Local MCP server | A stdio server running `python3 -m tars_vault` | No workspace writes at all; `/doctor` explains the helper is missing |
 | Connector tools | Tools from connected providers, possibly with opaque server prefixes | `refresh_integrations(session_tools=[...])` records what the session can see; capability resolution matches on the tool suffix |
 | `scheduler` | A provider that registers a prompt on a cron schedule (an extension declaring `provides.scheduler`, or a scheduler connector) | `scheduled_jobs` still generates every job's prompt; the owner runs them by hand, and SessionStart says once that nothing is scheduled |
 | Subagents | Parallel bounded tasks for research fan-out and meeting sub-steps | Work runs sequentially in the main agent with the same budgets |
 | Host memory | A setting that turns off the host's own auto-memory in a folder (`autoMemoryEnabled: false` in the workspace's `.claude/settings.json`) | `memory.host_auto_memory` has no effect; the core skill still routes "remember this" to TARS memory |
 | Install pointer | A user-level file (`~/.tars/install.json`) readable by hooks and the helper | Hooks and scheduled runs fall back to `TARS_VAULT_PATH` and the working directory |
+| Environment expansion in the MCP config | `${TARS_VAULT_PATH}` expanded before the helper starts | The helper treats the literal text as unset and uses the working directory, then the install pointer; the first call that passes `vault=` records the pointer when none exists |
+| Scheduler time zone | Crons evaluated in a known zone | `scheduled_jobs` assumes the computer's zone and converts the owner's crons into it (`scheduler_cron`); pass `scheduler_timezone` when the scheduler uses another |
 
 ## Model choice
 

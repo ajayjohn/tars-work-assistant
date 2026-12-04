@@ -36,136 +36,11 @@ def registry_path(vault: Path) -> Path:
 
 
 def parse_yaml_subset(text: str) -> dict[str, Any]:
-    lines = text.splitlines()
-    parsed, _ = _parse_mapping(lines, 0, 0)
-    return parsed
+    """Parse a manifest, the registry or a settings file with the shared reader
+    (``tars_vault.yaml_lite``). A key with no value reads as ``{}``."""
+    from ..yaml_lite import parse
 
-
-def _parse_mapping(lines: list[str], index: int, indent: int) -> tuple[dict[str, Any], int]:
-    result: dict[str, Any] = {}
-    i = index
-    while i < len(lines):
-        raw = lines[i]
-        if not raw.strip() or raw.lstrip().startswith("#"):
-            i += 1
-            continue
-        current_indent = len(raw) - len(raw.lstrip(" "))
-        if current_indent < indent:
-            break
-        if current_indent > indent:
-            i += 1
-            continue
-        match = re.match(r"^\s*([^:\s][^:]*):\s*(.*?)\s*$", raw)
-        if not match:
-            i += 1
-            continue
-        key = match.group(1).strip()
-        inline = match.group(2).strip()
-        if inline:
-            result[key] = _parse_scalar_or_flow(inline)
-            i += 1
-            continue
-
-        next_i = _next_content_index(lines, i + 1)
-        if next_i is None:
-            result[key] = {}
-            i += 1
-            continue
-        next_raw = lines[next_i]
-        next_indent = len(next_raw) - len(next_raw.lstrip(" "))
-        if next_indent <= current_indent:
-            result[key] = {}
-            i += 1
-            continue
-        if next_raw.lstrip().startswith("- "):
-            result[key], i = _parse_list(lines, next_i, next_indent)
-        else:
-            result[key], i = _parse_mapping(lines, next_i, next_indent)
-    return result, i
-
-
-def _parse_list(lines: list[str], index: int, indent: int) -> tuple[list[Any], int]:
-    result: list[Any] = []
-    i = index
-    while i < len(lines):
-        raw = lines[i]
-        if not raw.strip() or raw.lstrip().startswith("#"):
-            i += 1
-            continue
-        current_indent = len(raw) - len(raw.lstrip(" "))
-        if current_indent < indent:
-            break
-        if current_indent > indent:
-            i += 1
-            continue
-        match = re.match(r"^\s*-\s*(.*?)\s*$", raw)
-        if not match:
-            break
-        result.append(_parse_scalar_or_flow(match.group(1).strip()))
-        i += 1
-    return result, i
-
-
-def _next_content_index(lines: list[str], index: int) -> int | None:
-    for i in range(index, len(lines)):
-        stripped = lines[i].strip()
-        if stripped and not stripped.startswith("#"):
-            return i
-    return None
-
-
-def _parse_scalar_or_flow(value: str) -> Any:
-    if value == "":
-        return ""
-    if value.startswith("[") and value.endswith("]"):
-        inner = value[1:-1].strip()
-        if not inner:
-            return []
-        return [_parse_scalar(part.strip()) for part in _split_commas(inner)]
-    return _parse_scalar(value)
-
-
-def _parse_scalar(value: str) -> Any:
-    if (value.startswith('"') and value.endswith('"')) or (
-        value.startswith("'") and value.endswith("'")
-    ):
-        return value[1:-1]
-    lowered = value.lower()
-    if lowered in {"true", "yes"}:
-        return True
-    if lowered in {"false", "no"}:
-        return False
-    if lowered in {"null", "~", "none"}:
-        return None
-    try:
-        if "." in value:
-            return float(value)
-        return int(value)
-    except ValueError:
-        return value
-
-
-def _split_commas(value: str) -> list[str]:
-    parts: list[str] = []
-    current: list[str] = []
-    quote: str | None = None
-    for ch in value:
-        if quote:
-            current.append(ch)
-            if ch == quote:
-                quote = None
-            continue
-        if ch in {"'", '"'}:
-            quote = ch
-            current.append(ch)
-            continue
-        if ch == ",":
-            parts.append("".join(current))
-            current = []
-        else:
-            current.append(ch)
-    parts.append("".join(current))
-    return parts
+    return parse(text, empty={})
 
 
 def dump_yaml(data: dict[str, Any]) -> str:
@@ -200,7 +75,7 @@ def _dump_scalar(value: Any) -> str:
         return str(value)
     text = str(value)
     if not text or text != text.strip() or re.search(r"[:#\n{}\[\],]", text):
-        return '"' + text.replace('"', '\\"') + '"'
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
     return text
 
 
@@ -676,6 +551,24 @@ def enabled_extension_manifests(vault: Path) -> list[dict[str, Any]]:
         manifest["_extension_id"] = str(extension_id)
         manifest["_extension_path"] = target.relative_to(vault).as_posix()
         out.append(manifest)
+    return out
+
+
+def always_on_digest(vault: Path) -> list[dict[str, Any]]:
+    """Enabled, valid ``activation: always`` extensions with their summaries.
+
+    The SessionStart hook puts these in its digest, but not every host shows
+    hook context to the agent, so the helper returns the same lines too (on
+    the first call of a session and from ``resolve_extension``)."""
+    out = []
+    for manifest in enabled_extension_manifests(Path(vault).resolve()):
+        if str(manifest.get("activation") or "matched") != "always":
+            continue
+        out.append({
+            "id": manifest["_extension_id"],
+            "capabilities": provided_capabilities(manifest),
+            "summary": " ".join(str(manifest.get("summary") or "").split())[:400],
+        })
     return out
 
 

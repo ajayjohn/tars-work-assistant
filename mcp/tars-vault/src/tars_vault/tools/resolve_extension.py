@@ -74,7 +74,10 @@ def resolve_extension(**kwargs: Any) -> dict:
         )
 
     matches.sort(key=lambda item: (-int(item["score"]), str(item["id"])))
-    top_tied = len(matches) > 1 and matches[0]["score"] == matches[1]["score"]
+    # Every match in ``load`` is loaded, so several matches for a skill are
+    # normal. ``ambiguous`` is only for a lookup that needs one answer: a
+    # capability or provider request where the top two candidates tie.
+    top_tied = bool(capability or provider) and len(matches) > 1 and matches[0]["score"] == matches[1]["score"]
     return _common.ok(
         matches=matches,
         load=[m["id"] for m in matches],
@@ -82,4 +85,5 @@ def resolve_extension(**kwargs: Any) -> dict:
         ambiguous=top_tied,
         invalid=invalid,
         skill=ext.normalize_skill(skill) if skill else "",
+        always_on=ext.always_on_digest(vault_p),
     )

@@ -22,6 +22,11 @@ everything. Each value comes back with its `source` (`workspace`,
 `extension:<id>`, or `default`). Unknown keys and values of the wrong type
 produce warnings; a value of the wrong type falls back to the default.
 
+To change a setting, use `mcp__tars_vault__write_setting(key, value)` (only
+when the owner asked). It checks the key and type, edits that one key in place
+so comments and other keys stay as written, creates the file from the day-one
+template when it is missing, backs up the old file and logs the change.
+
 ## Keys
 
 | Key | Type | Default | Meaning |
@@ -50,6 +55,7 @@ produce warnings; a value of the wrong type falls back to the default.
 | `research.query_budget` | int | 3 | Searches per evidence source (mail, chat, documents, wiki, tracker, directory) for one question |
 | `research.freshness_windows` | map | `status: 14`, `metrics: 30`, `org: 90` | Days a fact of each kind stays fresh |
 | `memory.host_auto_memory` | `off`, `on` | `off` | Claude Code's own auto-memory inside the workspace. `off` writes `autoMemoryEnabled: false` to the workspace's `.claude/settings.json`, so "remember this" goes to TARS memory |
+| `availability.work_days` | list | `[mon, tue, wed, thu, fri]` | Days the owner normally works; away planning and weekly capacity use it |
 | `handoffs.on_complete` | `offer`, `continue`, `stop` | `offer` | What a skill does at a checkpoint when the next step is known |
 
 ### Why these defaults
@@ -89,8 +95,8 @@ mail:
   read_budget:
     per_run: 5
 schedule:
-  briefing-prepare: "30 7 * * 1-5"     # cron, local time
-  sweep: "0 9-17/2 * * 1-5"
+  sweep: "0 7,9-17/2 * * 1-5"         # cron, in the timezone setting
+  briefing-prepare: "30 7 * * 1-5"
 ```
 
 `schedule` is the only place jobs and times live. Each entry is a five-field
@@ -99,6 +105,20 @@ cron string for a known job (`sweep`, `briefing-prepare`, `weekly-prepare`,
 `/welcome --setup-schedules` (or "set up my schedules") registers them
 through the `scheduler` capability; while nothing is scheduled, SessionStart
 says so once; change a time here and run it again.
+
+**Time zones.** Crons here are in the `timezone` setting. The host scheduler
+runs crons in the computer's own zone, so `scheduled_jobs(action="plan")`
+converts each one (`scheduler_cron`) and gives a one-line `title_note` such as
+`08:00 America/Denver = 15:00 Europe/London`. When daylight saving moves the
+offset between the two zones, the plan lists the job under `update` again from
+`valid_until` on, and SessionStart reports it as pending. A cron that cannot be
+written in the other zone (a day-of-month job that crosses midnight) is listed
+under `problems` and not registered.
+
+**Sweep and briefing.** `briefing-prepare` does not run a sweep: it drafts
+from what the last sweep staged. Schedule a `sweep` shortly before it (as in the
+example above), or use one custom job that runs both in order:
+`morning: {cron: "15 7 * * 1-5", run: "/tars:maintain sweep, then /tars:briefing prepare"}`.
 
 ## Rules for contributors
 

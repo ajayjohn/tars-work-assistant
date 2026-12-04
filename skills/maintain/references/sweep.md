@@ -55,6 +55,10 @@ duplicates; respect what it rejects. When `resolve_capability("tasks")` returns
 `supports_proposed: true`, also stage each item in the provider's private
 proposed view and pass its id as `external_id`. Never create a real task here.
 
+Travel and away logistics (bookings, confirmations, check-in, itineraries) are
+never staged as tasks or proposals. When an `availability` provider resolves,
+it already carries them; otherwise leave them in the source.
+
 ## Finish
 
 `sweep_state(action="finish", run_id, watermarks, health, counts, status)`,
