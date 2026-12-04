@@ -48,7 +48,11 @@ Long-running **initiatives** are background. Read them from the
 `project-tracker` when it resolves; otherwise an initiative is a theme label you
 infer from the focus areas and notes that mention it. Existing
 `memory/initiatives/` notes are living background notes: no status, no health,
-no staleness warnings. Never ask the owner to classify something as an
+no staleness warnings. When the owner says one initiative was absorbed into
+or replaced by another, record it with
+`supersede_note(old=<old>, new=<successor>, approved=true)` after they confirm:
+it sets `tars-superseded-by`, which is the only retirement marker initiatives
+have. Never ask the owner to classify something as an
 initiative or a focus area; infer it, say what you inferred, and let the owner
 correct you.
 

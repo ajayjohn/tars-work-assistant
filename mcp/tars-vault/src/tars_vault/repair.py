@@ -1,9 +1,10 @@
 """Safe, automatic workspace repairs.
 
-Each repair is deterministic and reversible (backups or seeds), so it runs
-without asking: from SessionStart once a day (time-bounded) and from /doctor
-(``runtime_info(repair=true)``). Anything that needs a judgement (keys with no
-schema mapping) is counted here and resolved once through ``migrate_keys``.
+Each repair is deterministic and reversible (backups or seeds) and none rewrites
+a user note, so they run without asking: from SessionStart once a day
+(time-bounded) and from /doctor (``runtime_info(repair=true)``). Key migration
+rewrites notes, so it is only counted here; the owner approves it through
+``migrate_keys``.
 """
 from __future__ import annotations
 
@@ -129,10 +130,9 @@ def merge_schema_text(seed_text: str, workspace_text: str, shipped: set[str] | N
     return text, kept
 
 
-def upgrade_schema(vault: Path) -> str | None:
-    """Bring an existing workspace's schema up to the installed plugin's seed,
-    keeping the workspace's own additions. Writes only when the parsed schema
-    would change, after a backup."""
+def pending_schema(vault: Path) -> tuple[str, str, list[str]] | None:
+    """(current text, upgraded text, kept) when the schema upgrade would change
+    the workspace's schema; None when it is current. Reads only."""
     from .validators import _parse_schemas_yaml
 
     target = vault / "_system" / "schemas.yaml"
@@ -142,6 +142,20 @@ def upgrade_schema(vault: Path) -> str | None:
     merged, kept = merge_schema_text(SCHEMA_SEED.read_text(encoding="utf-8"), current)
     if _parse_schemas_yaml(merged) == _parse_schemas_yaml(current):
         return None
+    return current, merged, kept
+
+
+def upgrade_schema(vault: Path) -> str | None:
+    """Bring an existing workspace's schema up to the installed plugin's seed,
+    keeping the workspace's own additions. Writes only when the parsed schema
+    would change, after a backup."""
+    from .validators import _parse_schemas_yaml
+
+    pending = pending_schema(vault)
+    if pending is None:
+        return None
+    current, merged, kept = pending
+    target = vault / "_system" / "schemas.yaml"
     knowledge.backup_note(target, vault)
     target.write_text(merged, encoding="utf-8")
     added_types = sorted(set(_parse_schemas_yaml(merged)) - set(_parse_schemas_yaml(current)))
@@ -227,6 +241,65 @@ def register_pointer(vault: Path) -> str | None:
     return "registered the install pointer for this workspace"
 
 
+VERSION_FILES = ("_system/install.yaml", "_system/extensions.yaml", "_system/housekeeping-state.yaml")
+
+
+def record_version(vault: Path) -> str | None:
+    """Record the installed plugin version in the workspace once its schema is
+    current, so nothing keeps treating an upgraded workspace as old.
+
+    Updates the top-level ``plugin_version`` line (and ``plugin_version_updated``,
+    an absolute date) in each of ``VERSION_FILES`` that records one, keeping the
+    rest of each file as written, plus the version in the install pointer when
+    it names this workspace. Runs after the other repairs; skipped while a
+    schema upgrade is still pending.
+    """
+    import re
+    from datetime import date
+
+    from .tools.scaffold_workspace import _plugin_version
+
+    installed = _plugin_version()
+    if not installed or pending_schema(vault) is not None:
+        return None
+    today = date.today().isoformat()
+    changed: list[str] = []
+    for rel in VERSION_FILES:
+        path = vault / rel
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        match = re.search(r'^plugin_version:\s*["\']?([^"\'\n]*?)["\']?\s*$', text, re.M)
+        if not match or match.group(1) == installed:
+            continue
+        new_text = text[:match.start()] + f'plugin_version: "{installed}"' + text[match.end():]
+        stamp = f'plugin_version_updated: "{today}"'
+        if re.search(r"^plugin_version_updated:.*$", new_text, re.M):
+            new_text = re.sub(r"^plugin_version_updated:.*$", stamp, new_text, count=1, flags=re.M)
+        else:
+            end = new_text.index(f'plugin_version: "{installed}"') + len(f'plugin_version: "{installed}"')
+            new_text = new_text[:end] + "\n" + stamp + new_text[end:]
+        knowledge.backup_note(path, vault)
+        path.write_text(new_text, encoding="utf-8")
+        knowledge.log_change(vault, rel, "repair", f"plugin_version {match.group(1) or 'unset'} -> {installed}")
+        changed.append(rel)
+    pointer = _common.read_install_pointer()
+    try:
+        here = str(vault.resolve())
+        names_here = pointer.get("workspace_path") and str(Path(pointer["workspace_path"]).expanduser().resolve()) == here
+    except (OSError, RuntimeError):
+        names_here = False
+    if names_here and pointer.get("plugin_version") != installed:
+        try:
+            _common.write_install_pointer(vault, installed)
+            changed.append("install pointer")
+        except OSError:
+            pass
+    if not changed:
+        return None
+    return f"recorded plugin version {installed} in " + ", ".join(changed)
+
+
 def host_memory_setting(vault: Path) -> str | None:
     """Keep ``<workspace>/.claude/settings.json`` autoMemoryEnabled in line with
     the ``memory.host_auto_memory`` setting (default off), so requests to remember
@@ -264,9 +337,16 @@ def keys_outside_schema(vault: Path) -> dict[str, Any]:
     }
 
 
+SAFE_REPAIRS = ("restore_schema", "upgrade_schema", "register_pointer", "sweep_backups", "host_memory_setting")
+
+
 def run(vault: Path, *, migrate_key_synonyms: bool = False, budget_s: float = 2.0) -> dict[str, Any]:
-    """Run every safe repair. ``migrate_key_synonyms`` also applies the automatic
-    key renames and folds (bulk note rewrite, snapshot first) — /doctor only."""
+    """Run every safe repair, then record the installed version.
+
+    None of these rewrites a user note. ``migrate_key_synonyms`` additionally
+    applies the automatic key renames (a bulk note rewrite after a snapshot); it
+    is off by default and only used after the owner agreed (``migrate_keys``
+    with ``apply`` and ``approved`` is the usual path)."""
     actions: list[str] = []
     for fn in (restore_schema, upgrade_schema, register_pointer, sweep_backups, host_memory_setting):
         try:
@@ -281,6 +361,13 @@ def run(vault: Path, *, migrate_key_synonyms: bool = False, budget_s: float = 2.
             actions.append(msg)
     except Exception as exc:
         actions.append(f"refresh_index failed: {exc}")
+    if not any(" failed: " in a for a in actions):
+        try:
+            msg = record_version(vault)
+            if msg:
+                actions.append(msg)
+        except Exception as exc:
+            actions.append(f"record_version failed: {exc}")
     keys: dict[str, Any] = {}
     try:
         keys = keys_outside_schema(vault)

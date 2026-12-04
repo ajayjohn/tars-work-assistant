@@ -345,7 +345,8 @@ class DigestTests(ContractBase):
         note.write_text("---\ntags: [tars/person]\ntars-updated: 2026-01-01\ntars-team: x\n---\n# Bo\n")
         digest = self.hook("session-start.py", {"session_id": "s"})["hookSpecificOutput"]["additionalContext"]
         self.assertIn("Schema keys: 1 note(s)", digest)
-        self.assertIn("renames 1 synonym(s)", digest)
+        self.assertIn("1 automatic mapping(s)", digest)
+        self.assertIn("only after the owner agrees", digest)
 
     def test_hook_errors_surface_in_next_digest(self) -> None:
         bad = subprocess.run(

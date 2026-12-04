@@ -35,7 +35,8 @@ def update_section(**kwargs: Any) -> dict:
     if not isinstance(content, str):
         return _common.error("'content' must be a string")
     try:
-        note = _living.load(kwargs.get("vault"), kwargs.get("file"), "update_section")
+        note = _living.load(kwargs.get("vault"), kwargs.get("file"), "update_section",
+                             allow_protected=bool(kwargs.get("allow_protected_paths")))
     except _living.NoteError as exc:
         return _common.error(str(exc))
     problem = check_living_content(note, content, heading)
