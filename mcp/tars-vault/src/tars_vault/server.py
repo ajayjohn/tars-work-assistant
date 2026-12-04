@@ -179,12 +179,12 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "sweep_state": {
-        "description": "Sweep plumbing: start a run (watermarks, caps, read budget, message scopes), triage messages or intake items, spend one body read from the hard budget (call before every read; obey allowed=false), finish a run (watermarks, health), or status.",
+        "description": "Sweep plumbing: start a run (watermarks, caps, read budget, message scopes), triage messages or intake items (with source: already-recorded ids come back as seen), record decided items, spend one body read from the hard budget (call before every read; obey allowed=false), finish a run (watermarks checked against recorded items, health with ahead counts), or status.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
-                "action": {"type": "string", "enum": ["start", "triage", "spend", "finish", "status"]},
+                "action": {"type": "string", "enum": ["start", "triage", "record", "spend", "finish", "status"]},
                 "mode": {"type": "string", "enum": ["attended", "unattended"]},
                 "run_id": {"type": "string"},
                 "kind": {"type": "string", "enum": ["message", "chat", "intake"]},
@@ -197,6 +197,10 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "health": {"type": "object"},
                 "counts": {"type": "object"},
                 "status": {"type": "string", "enum": ["complete", "partial", "blocked"]},
+                "exhausted": {"type": "array", "items": {"type": "string"},
+                              "description": "finish: sources whose listing from the old watermark returned nothing more."},
+                "ahead": {"type": "object", "description": "finish: {source: n} items known but not listed this run."},
+                "folders": {"type": "object", "description": "finish: {source: {total, ids?}} for hand-filled folder sources."},
             },
         },
     },
@@ -670,14 +674,38 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "scan_secrets": {
-        "description": "Classify content against _system/guardrails.yaml patterns.",
+        "description": "Classify content against _system/guardrails.yaml patterns, or scan a workspace file or folder (path, \".\" for the whole workspace) and return file and line of each hit, never the matched text.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
                 "content": {"type": "string"},
+                "path": {"type": "string", "description": "Workspace-relative file or folder; \".\" scans the whole workspace."},
             },
-            "required": ["content"],
+        },
+    },
+    "lint_scan": {
+        "description": "Run lint's scanners inside the helper, so lint needs no shell access to the plugin folder: knowledge, schema, secrets, health, wikilinks, heal, hydration, or all. apply=true only for wikilinks, heal or hydration (the repair tier).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "check": {"type": "string", "enum": ["all", "knowledge", "schema", "secrets", "health", "wikilinks", "heal", "hydration"]},
+                "apply": {"type": "boolean"},
+                "timeout_s": {"type": "number"},
+            },
+        },
+    },
+    "housekeeping_state": {
+        "description": "Read (status) or record lint's and maintain's run state in _system/housekeeping-state.yaml: one section at a time (last_health_check, last_maintenance, last_sync, inbox, archive, last_run, tasknotes_title_backfill_done); dates default to today.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["status", "record"]},
+                "section": {"type": "string"},
+                "values": {"description": "The section's fields (a boolean for tasknotes_title_backfill_done)."},
+            },
         },
     },
     "scaffold_workspace": {

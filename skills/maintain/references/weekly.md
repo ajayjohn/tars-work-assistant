@@ -34,7 +34,8 @@ Gather each section; a section with nothing to report keeps its heading with
    persona in `templates/personas/` emphasises. Propose one
    `persona:<current>→<proposed>` item only when another persona fits by a
    clear margin (40% or more), with the top three skills as evidence. Record
-   the check date whether or not anything is proposed. A switch happens only
+   the check date whether or not anything is proposed, with
+   `housekeeping_state(action="record", section="last_run", values={persona_drift_check: "today"})`. A switch happens only
    on the owner's approval.
 
 ## Output
