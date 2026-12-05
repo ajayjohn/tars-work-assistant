@@ -23,6 +23,8 @@ __all__ = [
     "uninstall_extension",
     "write_setting",
     "away_plan",
+    "telemetry_rollup",
+    "extract_text",
     "methods",
     "session_log",
     "session_digest",

@@ -12,6 +12,16 @@ Actions:
             run_id?, source_item?} -> staged ids; rejects duplicates and anything
             past ``sweep.caps.per_item`` (per source item) or ``sweep.caps.per_run``.
   list     {status?: open, kind?, person?} -> the owner's queue.
+  reconcile {provider_items: [{id, title?, status?}], lookups?: {id: true|false},
+            provider_items_complete?: bool} -> compares open entries that carry an
+            ``external_id`` with what the agent read from the tasks provider
+            (the helper never calls providers). An entry is marked ``orphaned``
+            (never deleted) when a lookup says its id is gone, or when its id is
+            absent from a complete provider listing. Returns orphaned, unknown
+            (provider items the ledger does not know), unchecked and counts.
+  duplicates {} -> likely duplicate pairs among open entries (same key or
+            similar titles); orphaned entries are left out, so both sides of
+            every pair still exist. Run reconcile first.
   resolve  {ids, decision: promote|dismiss|discussed|defer, approved?} ->
             ``promote`` needs approved=true (the user's reply) and returns the
             items for the skill to create in the tasks provider.
@@ -30,6 +40,7 @@ from .sweep_state import STATE_REL as SWEEP_STATE_REL
 STORE_REL = "_system/proposals.json"
 KINDS = {"task", "discussion"}
 DECISIONS = {"promote": "promoted", "dismiss": "dismissed", "discussed": "discussed", "defer": "open"}
+STOP = {"a", "an", "the", "to", "for", "of", "and", "or", "on", "in", "with", "about", "re"}
 
 
 def _key(item: dict[str, Any]) -> str:
@@ -59,6 +70,10 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         return _common.error("unknown run_id: call sweep_state(action=start) first")
     data = _store(vault)
     existing = {i["key"] for i in data["items"] if i.get("status") == "open"}
+    by_key = {i["key"]: i for i in data["items"] if i.get("status") == "open"}
+    by_external = {str(i.get("external_id")): i for i in data["items"]
+                   if i.get("external_id") and i.get("status") in ("open", "promoted")}
+    linked: list[dict[str, Any]] = []
     from_item = sum(1 for i in data["items"] if source_item and i.get("source_item") == source_item and i.get("run_id") == run_id)
     staged, rejected = [], []
     for raw in items:
@@ -73,6 +88,20 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
             rejected.append({"title": title, "reason": "a discussion point names the person to raise it with"})
             continue
         key = _key({**raw, "kind": kind})
+        external = str(raw.get("external_id") or "")
+        if external and external in by_external:
+            rejected.append({"title": title, "reason": f"provider id already staged as {by_external[external]['id']}"})
+            continue
+        covered = by_key.get(key)
+        if covered is None and source_item and external:
+            covered = next((i for i in data["items"] if i.get("status") == "open" and i.get("source_item") == source_item
+                            and not i.get("external_id") and _similar(i.get("title", ""), title)), None)
+        if covered is not None and external and not covered.get("external_id"):
+            # Already covered: link the provider id to the existing entry instead of a second one.
+            covered["external_id"] = external
+            by_external[external] = covered
+            linked.append({"id": covered["id"], "external_id": external})
+            continue
         if key in existing:
             rejected.append({"title": title, "reason": "already proposed"})
             continue
@@ -92,6 +121,9 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         }
         data["items"].append(entry)
         existing.add(key)
+        by_key[key] = entry
+        if entry["external_id"]:
+            by_external[str(entry["external_id"])] = entry
         staged.append(key)
         from_item += 1
         if run is not None:
@@ -100,7 +132,67 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     if run is not None:
         state.save(vault / SWEEP_STATE_REL, sweep)
     append_event(vault, {"event": "proposals_staged", "count": len(staged), "rejected": len(rejected)})
-    return _common.ok(staged=staged, rejected=rejected)
+    return _common.ok(staged=staged, rejected=rejected, linked=linked)
+
+
+def _words(title: str) -> set[str]:
+    return {w for w in re.sub(r"[^a-z0-9 ]", " ", str(title).lower()).split() if w not in STOP}
+
+
+def _similar(a: str, b: str) -> bool:
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb:
+        return False
+    return len(wa & wb) / len(wa | wb) >= 0.6
+
+
+def _reconcile(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
+    items = kwargs.get("provider_items") or []
+    lookups = kwargs.get("lookups") or {}
+    complete = bool(kwargs.get("provider_items_complete"))
+    if not isinstance(items, list) or not isinstance(lookups, dict):
+        return _common.error("'provider_items' must be a list of {id, title?} and 'lookups' a mapping of id to true/false")
+    provider = {str(i.get("id")): i for i in items if isinstance(i, dict) and i.get("id")}
+    data = _store(vault)
+    known = {str(i.get("external_id")) for i in data["items"] if i.get("external_id")}
+    orphaned, unchecked, present = [], [], 0
+    stamp = state.now_iso()
+    for item in data["items"]:
+        ext = str(item.get("external_id") or "")
+        if item.get("status") != "open" or not ext:
+            continue
+        gone = lookups.get(ext) is False or (ext not in provider and ext not in lookups and complete)
+        if ext in provider or lookups.get(ext) is True:
+            present += 1
+        elif gone:
+            item["status"] = "orphaned"
+            item["orphaned_at"] = stamp
+            orphaned.append({"id": item["id"], "title": item["title"], "external_id": ext})
+        else:
+            unchecked.append({"id": item["id"], "external_id": ext})
+    unknown = [{"id": pid, "title": str(p.get("title") or "")} for pid, p in provider.items() if pid not in known]
+    state.save(vault / STORE_REL, data)
+    open_count = sum(1 for i in data["items"] if i.get("status") == "open")
+    append_event(vault, {"event": "proposals_reconciled", "orphaned": len(orphaned), "unknown": len(unknown)})
+    return _common.ok(orphaned=orphaned, unknown=unknown, unchecked=unchecked,
+                      counts={"open": open_count, "linked_present": present, "orphaned_now": len(orphaned),
+                              "unknown_in_provider": len(unknown), "unchecked": len(unchecked),
+                              "provider_items": len(provider)},
+                      note="orphaned entries are kept (status orphaned), never deleted; unknown provider items are listed, not imported")
+
+
+def _duplicates(vault: Path) -> dict[str, Any]:
+    rows = [i for i in _store(vault)["items"] if i.get("status") == "open"]
+    pairs = []
+    for n, a in enumerate(rows):
+        for b in rows[n + 1:]:
+            if a.get("kind") != b.get("kind"):
+                continue
+            if a["key"] == b["key"] or _similar(a.get("title", ""), b.get("title", "")):
+                pairs.append({"a": {"id": a["id"], "title": a["title"], "external_id": a.get("external_id") or ""},
+                              "b": {"id": b["id"], "title": b["title"], "external_id": b.get("external_id") or ""}})
+    return _common.ok(pairs=pairs, count=len(pairs),
+                      note="orphaned entries are excluded; run reconcile first so both sides of each pair still exist")
 
 
 def _list(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -152,4 +244,8 @@ def proposals(**kwargs: Any) -> dict:
         return _list(vault_p, kwargs)
     if action == "resolve":
         return _resolve(vault_p, kwargs)
-    return _common.error("action must be stage, list or resolve")
+    if action == "reconcile":
+        return _reconcile(vault_p, kwargs)
+    if action == "duplicates":
+        return _duplicates(vault_p)
+    return _common.error("action must be stage, list, resolve, reconcile or duplicates")

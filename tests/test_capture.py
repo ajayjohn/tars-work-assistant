@@ -165,7 +165,7 @@ class SweepTests(CaptureBase):
         self.assertFalse(spend("c1")["allowed"], "one read per conversation")
         self.assertTrue(spend("c2")["allowed"])
         self.assertFalse(spend("c3")["allowed"], "per-run budget")
-        run2 = sweep_state(vault=self.v(), action="start")["run_id"]
+        run2 = sweep_state(vault=self.v(), action="start", acknowledge_active=True)["run_id"]
         self.assertTrue(spend("c4", run2)["allowed"])
         blocked = spend("c5", run2)
         self.assertFalse(blocked["allowed"], "per-day budget")
