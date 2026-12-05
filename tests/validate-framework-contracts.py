@@ -160,6 +160,8 @@ def validate_required_tool_surface() -> None:
         "write_setting",
         "uninstall_extension",
         "away_plan",
+        "telemetry_rollup",
+        "extract_text",
         "lint_scan",
         "housekeeping_state",
         "methods",

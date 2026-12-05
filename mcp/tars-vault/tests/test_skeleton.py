@@ -51,6 +51,8 @@ EXPECTED_TOOLS = {
     "write_setting",
     "uninstall_extension",
     "away_plan",
+    "telemetry_rollup",
+    "extract_text",
     "lint_scan",
     "housekeeping_state",
     "read_system_file",

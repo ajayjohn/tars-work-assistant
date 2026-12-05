@@ -70,10 +70,22 @@ def _run(check: str, vault: Path, apply: bool, timeout_s: float) -> dict[str, An
         result = scan_path(vault, ".")
         return {"status": "ok", "output": _trim(result)}
     script, args, apply_args = CHECKS[check]
+    result = run_script(script, [a.format(v=str(vault)) for a in (apply_args if apply else args)], vault, timeout_s)
+    if result["status"] != "ok":
+        return result
+    output = result["output"]
+    if check == "hydration" and apply and isinstance(output.get("hydration"), dict):
+        result["written"] = _write_hydration(vault, output["hydration"])
+    result["output"] = _trim(output)
+    return result
+
+
+def run_script(script: str, args: list[str], vault: Path, timeout_s: float, want_json: bool = True) -> dict[str, Any]:
+    """Run one shipped script with the helper's own Python; parse its JSON."""
     path = SCRIPTS / script
     if not path.is_file():
-        return {"status": "unavailable", "error": f"scanner {script} is not in this plugin install"}
-    argv = [sys.executable, str(path), *[a.format(v=str(vault)) for a in (apply_args if apply else args)]]
+        return {"status": "unavailable", "error": f"{script} is not in this plugin install"}
+    argv = [sys.executable, str(path), *args]
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout_s, cwd=str(vault))
     except subprocess.TimeoutExpired:
@@ -81,6 +93,11 @@ def _run(check: str, vault: Path, apply: bool, timeout_s: float) -> dict[str, An
     except OSError as exc:
         return {"status": "error", "error": f"{script} could not start: {exc}"}
     text = proc.stdout.strip()
+    if not want_json:
+        if proc.returncode != 0:
+            tail = (proc.stderr or proc.stdout).strip().splitlines()[-3:]
+            return {"status": "error", "error": f"{script} exited {proc.returncode}: " + " | ".join(tail)}
+        return {"status": "ok", "exit_code": 0, "output": text}
     start = text.find("{")
     try:
         output = json.loads(text[start:]) if start >= 0 else None
@@ -89,11 +106,8 @@ def _run(check: str, vault: Path, apply: bool, timeout_s: float) -> dict[str, An
     if output is None:
         tail = (proc.stderr or proc.stdout).strip().splitlines()[-3:]
         return {"status": "error", "error": f"{script} exited {proc.returncode}: " + " | ".join(tail)}
-    result = {"status": "ok", "exit_code": proc.returncode, "output": _trim(output)}
-    if check == "hydration" and apply and isinstance(output.get("hydration"), dict):
-        result["written"] = _write_hydration(vault, output["hydration"])
     # validate-schema and scan-style scripts exit non-zero when they find problems.
-    return result
+    return {"status": "ok", "exit_code": proc.returncode, "output": output}
 
 
 def _write_hydration(vault: Path, counts: dict[str, Any]) -> str:

@@ -38,13 +38,17 @@ there is content:
 - **Unrecognized people**.
 - **System status**: live counts, inbox items pending, last sweep.
 - **Next useful thing**: the one coaching slot (see the card).
-- **Telemetry rollup (last 7 days)**, Mondays only: the text output of
-  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/telemetry-rollup.py --vault <workspace>
-  --days 7 --format text`, indented two spaces. Leave the section out when the
-  script fails or reports no events. Weekly maintenance runs the same script,
-  so the numbers agree.
+- **Telemetry rollup (last 7 days)**, Mondays only: the `output` of
+  `telemetry_rollup(days=7, format="text")`, indented two spaces. Leave the
+  section out when the tool fails or reports no events. Weekly maintenance uses
+  the same tool, so the numbers agree.
 - Footer: sources queried (meetings, tasks, notes read); older memory used
-  above is cited "as of DATE".
+  above is cited "as of DATE". Source coverage comes from
+  `sweep_state(action="status")` (`health`, `last_run.finished_at`, `ahead`):
+  a source whose health entry is less than one sweep run old was covered; say
+  "covered by the sweep at TIME" or its real health ("error", "12 ahead"), and
+  never print "not queried" for it. Only a source with no such entry and no
+  read in this briefing is "not queried".
 
 ## Save
 

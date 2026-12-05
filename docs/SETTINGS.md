@@ -39,6 +39,11 @@ template when it is missing, backs up the old file and logs the change.
 | `people.one_on_one` | list | empty | People you meet one-to-one, or a pointer to where that list lives |
 | `mail.read_budget.per_run` | int | 15 | Message bodies read per sweep run |
 | `mail.read_budget.per_day` | int | 40 | Message bodies read per day |
+| `mail.read_budget.reserve` | int | 0 | Reads at the end of each day kept for the sweep; ad hoc reads (not `purpose=sweep`) cannot take them |
+| `mail.read_budget.override_max` | int | 0 | Extra reads a day an override (with a reason, logged) may take past the limits; 0 disables overrides |
+| `sweep.run_ttl_minutes` | int | 60 | How long an unfinished sweep run still claims its sources |
+| `sweep.default_window_days` | int | 7 | How far back a source with no watermark is read on its first run |
+| `capture.start_date` | string | install date | Date before which calendar and capture gaps do not count |
 | `sweep.caps.per_item` | int | 3 | Proposals staged from one source item |
 | `sweep.caps.per_run` | int | 15 | Proposals staged per sweep run |
 | `sessions.excluded_projects` | list | empty | Working directories whose sessions are never digested |
@@ -98,6 +103,10 @@ schedule:
   sweep: "0 7,9-17/2 * * 1-5"         # cron, in the timezone setting
   briefing-prepare: "30 7 * * 1-5"
 ```
+
+A number setting raised above its default with `write_setting` (pass `set_by`
+to name the run or session) is listed in `sweep_state` status as
+`settings_raised` until it is set back; restoring it is a silent step.
 
 `schedule` is the only place jobs and times live. Each entry is a five-field
 cron string for a known job (`sweep`, `briefing-prepare`, `weekly-prepare`,
