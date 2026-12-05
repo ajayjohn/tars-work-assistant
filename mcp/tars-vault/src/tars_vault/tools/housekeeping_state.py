@@ -28,14 +28,21 @@ REL = "_system/housekeeping-state.yaml"
 # workflow is noted for the docs.
 SECTIONS: dict[str, dict[str, str]] = {
     "last_health_check": {"date": "date", "schema_errors": "int", "broken_links": "int",  # lint
-                          "alias_issues": "int", "stale_content": "int"},
-    "last_maintenance": {"date": "date", "result": "str", "issues_found": "int", "issues_fixed": "int"},  # maintain
-    "last_sync": {"date": "date", "calendar_gaps": "int", "task_drift": "int", "memory_stale": "int"},  # maintain
-    "inbox": {"last_processed": "date", "pending_count": "int"},  # maintain
-    "archive": {"last_sweep": "date", "items_archived": "int"},  # maintain
-    "last_run": {"archive_check": "date", "persona_drift_check": "date", "pattern_scan": "date"},  # maintain, learn
+                          "alias_issues": "int", "stale_content": "int", "plugin_version": "str", "note": "str"},
+    "last_maintenance": {"date": "date", "result": "str", "issues_found": "int", "issues_fixed": "int",  # maintain
+                         "note": "str"},
+    "last_sync": {"date": "date", "calendar_gaps": "int", "task_drift": "int", "memory_stale": "int",  # maintain
+                  "calendar_window": "str", "note": "str"},
+    "inbox": {"last_processed": "date", "pending_count": "int", "last_items_processed": "int",  # maintain
+              "last_batch_id": "str", "note": "str"},
+    "archive": {"last_sweep": "date", "items_archived": "int", "note": "str"},  # maintain
+    "last_run": {"archive_check": "date", "persona_drift_check": "date", "pattern_scan": "date",  # maintain, learn
+                 "weekly_review": "date", "weekly_review_items": "int", "weekly_review_path": "str", "note": "str"},
     "tasknotes_title_backfill_done": {"": "bool"},  # lint, one-time migration gate
 }
+# Recorded automatically on the section, so later readers can tell which plugin
+# version produced the result (a finding from an older version may be stale).
+AUTO_VERSION = {"last_health_check"}
 
 
 def _coerce(kind: str, value: Any) -> tuple[Any, str | None]:
@@ -78,6 +85,10 @@ def _record(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
             return _common.error(f"unknown field(s) for {section}: {', '.join(unknown)}; allowed: {', '.join(fields)}")
         if "date" in fields and "date" not in raw:
             raw = {**raw, "date": "today"}
+        if section in AUTO_VERSION and "plugin_version" not in raw:
+            from .scaffold_workspace import _plugin_version
+
+            raw = {**raw, "plugin_version": _plugin_version()}
         updates = {}
         for key, val in raw.items():
             value, problem = _coerce(fields[key], val)
