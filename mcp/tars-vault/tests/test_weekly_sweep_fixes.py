@@ -416,7 +416,9 @@ class Item36ExtractText(Base):
         self.assertIsNone(last["next_offset"])
 
     def test_refuses_paths_outside_allowed_places(self) -> None:
-        r = self.call("extract_text", path=str(REPO / "README.md"))
+        # A system file is outside the vault and every temp root, wherever the
+        # repo checkout itself lives (a clean clone may sit under a temp dir).
+        r = self.call("extract_text", path="/etc/hosts")
         self.assertEqual(r["status"], "error")
 
     def test_doc(self) -> None:
