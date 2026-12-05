@@ -1,10 +1,29 @@
-"""context_gaps — Time-aware drift and low-input gap detector."""
+"""context_gaps — Time-aware drift and low-input gap detector.
+
+Also returns ``capture_start``: the date before which no calendar or capture
+gap counts (the ``capture.start_date`` setting, else the install record's
+``created`` date), so a new workspace does not report months of "missing"
+meetings from before TARS existed.
+"""
 from __future__ import annotations
 
 from typing import Any
 
-from .. import _common
+from .. import _common, settings
 from ..activity_ledger import build_activity_ledger, write_activity_ledger
+
+
+def capture_start(vault) -> str:
+    """ISO date before which gaps do not count."""
+    value = str(settings.get(vault, "capture.start_date").get("value") or "").strip()
+    if value:
+        return value[:10]
+    path = vault / "_system" / "install.yaml"
+    if path.is_file():
+        data = _common.parse_simple_yaml(path.read_text(encoding="utf-8")) or {}
+        if isinstance(data, dict) and data.get("created"):
+            return str(data["created"])[:10]
+    return ""
 
 
 def context_gaps(**kwargs: Any) -> dict:
@@ -33,4 +52,5 @@ def context_gaps(**kwargs: Any) -> dict:
         gaps=ledger.get("context_gaps"),
         overdue_tasks=ledger.get("tasks", {}).get("overdue", []),
         inbox=ledger.get("inbox"),
+        capture_start=capture_start(vault_p),
     )

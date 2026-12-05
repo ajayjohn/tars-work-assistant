@@ -7,8 +7,8 @@ request ("review my patterns") or as a section of weekly maintenance.
 
 ## Inputs
 
-- `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/telemetry-rollup.py --vault
-  <workspace> --days 14 --format json` (read-only).
+- `telemetry_rollup(days=14)` (read-only, inside the helper; `output` is the
+  JSON rollup).
 - `read_system_file` for `_system/user-model.md` and `_system/workflows.yaml`.
 - Journal records from the same 14 days for recurring concerns and vendor
   mentions.

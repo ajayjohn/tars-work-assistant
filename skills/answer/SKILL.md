@@ -101,6 +101,10 @@ Unresolved or ambiguous capabilities follow core →
 - **The budget is per source, not per question.** Three email searches do not
   use up the wiki's three. Stop a source when its budget is spent, then list
   it under "Not checked" if the question is still open.
+- **Message bodies share the daily read budget.** Before opening a mail or
+  chat body, `sweep_state(action="spend", source, conversation_id,
+  purpose="answer")`; when it says no, answer from metadata and say so. Use
+  `override=true` with a `reason` only when the owner asks for that read.
 - **Correspondence is evidence, not authority.** A message saying "we shipped"
   ranks below the tracker and the living note. It can prompt a reconcile
   proposal; it never overrides a system of record on its own.
