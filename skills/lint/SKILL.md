@@ -54,7 +54,9 @@ tasks (those reach the owner only in the weekly "still relevant?" batch).
 
 1. Run the scanners with `lint_scan` (one call, `check="all"`); it runs
    them inside the helper, so lint needs no shell access to the plugin
-   folder. Secrets: `scan_secrets(path=".")`. Add the helper-backed checks
+   folder. Secrets: `scan_secrets(path=".")`; each hit has a `class`:
+   `credential` (a stored secret: critical) or `flagged_content` (a
+   sensitive topic: review, not a secret). Add the helper-backed checks
    in `references/checks.md`; knowledge-model checks are in
    `references/knowledge.md`.
 2. Apply the repair tier at once: `runtime_info(repair=true)` (missing
@@ -72,7 +74,13 @@ tasks (those reach the owner only in the weekly "still relevant?" batch).
 4. Attended or unattended, as below, then record the run with
    `housekeeping_state(action="record", section="last_health_check",
    values={schema_errors, broken_links, alias_issues, stale_content})`; the
-   date is today's.
+   date is today's and the helper stamps the plugin version, so a later
+   review can ignore findings from an older version.
+
+Sort findings into three groups: **run now** (the repair tier: silent, logged,
+one summary line), **queue for the owner** (fixes that need a choice, each
+with a recommended default), and **wait for** a named event. Reviews show
+only the last two.
 
 ## Attended and unattended
 

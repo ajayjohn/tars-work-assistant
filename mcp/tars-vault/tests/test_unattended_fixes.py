@@ -142,7 +142,8 @@ class LastSession(Base):
 
 class Sweep(Base):
     def start(self) -> str:
-        return self.call("sweep_state", action="start", mode="unattended")["run_id"]
+        # These cases start overlapping runs on purpose; the run claim is tested in test_weekly_sweep_fixes.
+        return self.call("sweep_state", action="start", mode="unattended", acknowledge_active=True)["run_id"]
 
     def test_watermark_cannot_pass_the_last_decided_item(self) -> None:
         run = self.start()

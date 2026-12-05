@@ -2,8 +2,14 @@
 triage and health. The skill decides what matters; this tool enforces limits.
 
 Actions:
-  start    {mode?: attended|unattended} -> run_id, watermarks per source, caps,
-           read budget left (per run, per day), declared message scopes.
+  start    {mode?: attended|unattended, sources?: [..], acknowledge_active?: bool}
+           -> run_id, watermarks per source, caps, read budget left (per run,
+           per day), declared message scopes, default_window_days. A run claims
+           its sources: while another run on a shared source (a run that names
+           no sources shares all) started within ``sweep.run_ttl_minutes``
+           (default 60) is unfinished, start refuses (``started: false`` with
+           ``active_runs``) unless ``acknowledge_active=true``; then it starts and
+           still returns ``active_runs`` as a warning.
   triage   {kind: message|chat|intake, items: [...], source?, run_id?} -> a decision per item.
            With ``source``, items whose ``id`` that source already recorded come
            back as ``seen`` (drop them before spending tokens), and ``skip``
@@ -13,16 +19,30 @@ Actions:
            announcement, copy-only, outside a declared scope). Sender relevance
            comes from settings (internal domains, manager, one-to-one people)
            and from ``recent_correspondents`` the caller passes in.
-           intake: ``note`` (short; extract facts and proposals) or
-           ``transcript`` (hand the whole item to the meeting workflow).
-  spend    {run_id, source, conversation_id} -> allowed true/false. Call before
-           every body read. One read per conversation per run; hard per-run and
-           per-day limits from ``mail.read_budget``. When it says no, do not read.
+           intake: ``note`` (short; extract facts and proposals),
+           ``transcript`` (hand the whole item to the meeting workflow) or
+           ``stub`` (a content-free session pointer: mark it processed, move it
+           and count it; the sessions capture source reads transcripts).
+           chat: ``allow`` (chat ids) keeps only those chats; others are
+           skipped as ``not_allowed`` (a sender filter returns every shared chat).
+           With a ``source`` that has no watermark the result carries
+           ``no_watermark: true`` and ``default_window_days``.
+  spend    {run_id?, source, conversation_id, purpose?, override?, reason?}
+           -> allowed true/false. Call before every body read. One read per
+           conversation per run; hard per-run and per-day limits from
+           ``mail.read_budget``. ``purpose`` is ``sweep`` for sweep reads (the
+           default when a ``run_id`` is given) or what the read is for
+           (``answer``, ``briefing``, ...; no run_id needed). A caller that is
+           not a sweep cannot take the last ``mail.read_budget.reserve`` reads of
+           the day, so ad hoc reads leave room for the sweep. ``override=true``
+           with a ``reason`` goes past the limits by
+           at most ``mail.read_budget.override_max`` reads a day, and is logged.
+           When it says no, do not read.
   record   {run_id, source, items: [{id, at?}]} -> marks items as decided (read,
            judged from metadata, extracted). Call it after handling each batch.
-  finish   {run_id, watermarks: {source: iso}, health: {source: ok|error|unresolved|skipped},
-           counts: {...}, exhausted?: [source], ahead?: {source: n},
-           folders?: {source: {total, ids?}}} -> persists watermarks and health in
+  finish   {run_id, watermarks: {source: iso}, health: {source: status | {status, ahead?, note?}},
+           counts: {...}, exhausted?: [source], advance_exhausted?: bool,
+           ahead?: {source: n}, folders?: {source: {total, ids?}}} -> persists watermarks and health in
            ``_system/sweep-state.json``. A watermark is refused (the old one is
            kept) when it is later than the newest item this run recorded for the
            source, unless the source is in ``exhausted`` (the listing from the
@@ -31,8 +51,20 @@ Actions:
            their received date) take no watermark: they are checked by ids, and
            health reports how many items in the folder are not yet recorded.
            Health reports ``ahead``: items triaged but not decided this run,
-           plus the caller's own ``ahead`` count for items it did not list.
-  status   -> last run, watermarks, health, budget used today.
+           plus the caller's own ``ahead`` count (the ``ahead`` mapping or the
+           health object's ``ahead``) for items it did not list.
+           ``advance_exhausted=true`` moves each exhausted source's watermark to
+           the newest item recorded for it in this run.
+           A stale run (a source whose watermark this run did not advance and
+           whose newest listed item is older than the stored watermark: another
+           run got further) writes no health or ahead for that source and
+           reports ``stale_run: true`` with the sources.
+           Top-level ``reads`` is the number of allowed spends; per-source reads
+           come from the read ledger. Caller ``counts`` keys that collide with
+           computed ones are dropped and listed in ``counts_rejected``.
+  status   -> last run, unfinished runs and their ages, watermarks, health,
+           reads today (by run, source and purpose), left_today, and number
+           settings raised above their default and not restored.
 """
 from __future__ import annotations
 
@@ -59,6 +91,8 @@ SPEAKER_LINE = re.compile(r"^\s*(\[?\d{1,2}:\d{2}(:\d{2})?\]?\s*)?[A-Z][\w .'-]{
 TIMESTAMP_LINE = re.compile(r"^\s*\[?\d{1,2}:\d{2}(:\d{2})?\]?", re.M)
 ANNOUNCE_RECIPIENTS = 25
 MAX_RECORDED = 5000  # recorded ids kept per source, newest first
+COMPUTED_COUNTS = {"reads", "reads_by_source", "staged", "decided", "triaged", "stale_sources"}
+SESSION_STUB = re.compile(r"^tars-source:\s*[\"']?claude-session\b", re.M)
 
 
 def _state(vault: Path) -> dict[str, Any]:
@@ -119,6 +153,28 @@ def _budget(vault: Path, data: dict[str, Any]) -> dict[str, Any]:
     return budget
 
 
+def _active_runs(vault: Path, data: dict[str, Any], sources: list[str] | None = None) -> list[dict[str, Any]]:
+    """Unfinished runs started within the run TTL that share a source, newest
+    first. A run that declared no sources overlaps every run."""
+    ttl = int(_setting(vault, "sweep.run_ttl_minutes") or 60)
+    now = datetime.now().astimezone()
+    out = []
+    for rid, run in data["runs"].items():
+        if run.get("finished_at"):
+            continue
+        theirs = run.get("sources") or []
+        if sources and theirs and not set(sources) & set(theirs):
+            continue
+        started = _when(run.get("started_at"))
+        if started is None:
+            continue
+        age = (now - started).total_seconds() / 60
+        if age <= ttl:
+            out.append({"run_id": rid, "started_at": run.get("started_at"), "age_minutes": int(age),
+                        "mode": run.get("mode"), "sources": run.get("sources") or []})
+    return sorted(out, key=lambda r: r["age_minutes"])
+
+
 def message_scopes(vault: Path) -> list[str]:
     scopes: list[str] = []
     for manifest in ext.enabled_extension_manifests(vault):
@@ -137,20 +193,34 @@ def _start(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
                 data["runs"].pop(rid)
         except (KeyError, ValueError):
             data["runs"].pop(rid)
+    sources = [str(s) for s in (kwargs.get("sources") or []) if s]
+    active = _active_runs(vault, data, sources)
+    if active and not kwargs.get("acknowledge_active"):
+        state.save(vault / STATE_REL, data)
+        return _common.ok(started=False, active_runs=active,
+                          reason="another sweep run is active; wait for it to finish, or pass"
+                                 " acknowledge_active=true to run anyway")
     run_id = uuid.uuid4().hex[:12]
     mode = str(kwargs.get("mode") or "unattended")
-    data["runs"][run_id] = {"started_at": state.now_iso(), "mode": mode, "reads": 0, "conversations": [], "staged": 0}
+    data["runs"][run_id] = {"started_at": state.now_iso(), "mode": mode, "reads": 0, "conversations": [], "staged": 0,
+                            "sources": sources}
+    if active:
+        data["runs"][run_id]["acknowledged_active"] = [r["run_id"] for r in active]
     budget = _budget(vault, data)
     state.save(vault / STATE_REL, data)
     per_run = int(_setting(vault, "mail.read_budget.per_run") or 0)
     per_day = int(_setting(vault, "mail.read_budget.per_day") or 0)
     return _common.ok(
+        started=True,
         run_id=run_id,
         mode=mode,
+        active_runs=active,
+        default_window_days=int(_setting(vault, "sweep.default_window_days") or 7),
         watermarks=data["watermarks"],
         caps={"per_item": int(_setting(vault, "sweep.caps.per_item") or 0),
               "per_run": int(_setting(vault, "sweep.caps.per_run") or 0)},
-        read_budget={"per_run": per_run, "per_day": per_day, "left_today": max(0, per_day - int(budget.get("reads", 0)))},
+        read_budget={"per_run": per_run, "per_day": per_day, "left_today": max(0, per_day - int(budget.get("reads", 0))),
+                     "reserve": int(_setting(vault, "mail.read_budget.reserve") or 0)},
         message_scopes=message_scopes(vault),
         profile={name: (vault / "_system" / f"{name}.md").is_file() for name in ("user-model", "working-agreement")},
     )
@@ -214,6 +284,10 @@ def triage_message(item: dict[str, Any], *, internal: list[str], manager: str, o
 
 def triage_intake(item: dict[str, Any]) -> dict[str, Any]:
     text = str(item.get("text") or "")
+    if SESSION_STUB.search(text[:2000]):
+        return {"id": item.get("id"), "decision": "stub",
+                "reason": "content-free session pointer: mark it processed, move it to inbox/processed and count it;"
+                          " session transcripts are read by the sessions capture source"}
     chars = int(item.get("chars") or len(text))
     speakers = len(SPEAKER_LINE.findall(text))
     stamps = len(TIMESTAMP_LINE.findall(text))
@@ -232,6 +306,15 @@ def _triage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     data = _state(vault) if source else None
     run = data["runs"].get(str(kwargs.get("run_id") or "")) if data else None
     seen_results: list[dict[str, Any]] = []
+    if source and data is not None and run is not None:
+        listed = [_when(_item_time(i)) for i in items if isinstance(i, dict)]
+        listed = [w for w in listed if w is not None]
+        if listed:
+            newest = run.setdefault("listed_newest", {})
+            prev = _when(newest.get(source))
+            top = max(listed)
+            if prev is None or top > prev:
+                newest[source] = top.isoformat()
     if source and data is not None:
         recorded = data["recorded"].get(source, {})
         fresh = []
@@ -262,6 +345,9 @@ def _triage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         counts = result.setdefault("counts", {})
         if seen_results:
             counts["seen"] = len(seen_results)
+        if source not in data["watermarks"]:
+            result["no_watermark"] = True
+            result["default_window_days"] = int(_setting(vault, "sweep.default_window_days") or 7)
     return result
 
 
@@ -280,14 +366,29 @@ def _triage_fresh(vault: Path, kind: str, items: list[Any], kwargs: dict[str, An
     recent = [_addr(a) for a in (kwargs.get("recent_correspondents") or [])]
     owner = [_addr(a) for a in (kwargs.get("owner_addresses") or [])]
     scopes = message_scopes(vault) if kind == "chat" else None
-    results = [triage_message(i, internal=internal, manager=manager, one_on_one=one_on_one,
-                              recent=recent, owner=owner, scopes=scopes) for i in items if isinstance(i, dict)]
+    allow = kwargs.get("allow")
+    allow_set = {str(a) for a in allow} if kind == "chat" and isinstance(allow, list) else None
+    results = []
+    for i in items:
+        if not isinstance(i, dict):
+            continue
+        if allow_set is not None:
+            chat = str(i.get("chat_id") or i.get("chatId") or i.get("conversation_id") or i.get("conversation") or "")
+            if chat not in allow_set:
+                results.append({"id": i.get("id"), "conversation_id": chat or i.get("id"), "decision": "skip",
+                                "reason": "not_allowed: chat is not in the allow list"})
+                continue
+        results.append(triage_message(i, internal=internal, manager=manager, one_on_one=one_on_one,
+                                      recent=recent, owner=owner, scopes=scopes))
     counts = {}
     for r in results:
         counts[r["decision"]] = counts.get(r["decision"], 0) + 1
     out_of_scope = sum(1 for r in results if r.get("reason") == "outside the declared messages scope")
     if out_of_scope:
         counts["out_of_scope"] = out_of_scope
+    not_allowed = sum(1 for r in results if str(r.get("reason", "")).startswith("not_allowed"))
+    if not_allowed:
+        counts["not_allowed"] = not_allowed
     return _common.ok(kind=kind, results=results, counts=counts)
 
 
@@ -318,26 +419,71 @@ def _record(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
 def _spend(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     run_id = str(kwargs.get("run_id") or "")
     conversation = str(kwargs.get("conversation_id") or "")
+    source = str(kwargs.get("source") or "")
+    purpose = str(kwargs.get("purpose") or ("sweep" if run_id else "adhoc")).strip().lower()
+    override = bool(kwargs.get("override"))
+    reason = str(kwargs.get("reason") or "").strip()
     if not conversation:
         return _common.error("missing 'conversation_id'")
+    if override and not reason:
+        return _common.error("an override needs a 'reason'")
     data = _state(vault)
-    run = data["runs"].get(run_id)
-    if not run:
+    run = data["runs"].get(run_id) if run_id else None
+    if purpose == "sweep" and not run:
         return _common.ok(allowed=False, reason="unknown run_id: call sweep_state(action=start) first")
+    if run_id and not run:
+        return _common.ok(allowed=False, reason="unknown run_id")
     budget = _budget(vault, data)
+    ledger = budget.setdefault("ledger", [])
     per_run = int(_setting(vault, "mail.read_budget.per_run") or 0)
     per_day = int(_setting(vault, "mail.read_budget.per_day") or 0)
-    if conversation in run["conversations"]:
+    reserve = max(0, int(_setting(vault, "mail.read_budget.reserve") or 0))
+    override_max = max(0, int(_setting(vault, "mail.read_budget.override_max") or 0))
+    reads = int(budget.get("reads", 0))
+    if run is not None and conversation in run["conversations"]:
         return _common.ok(allowed=False, reason="this conversation was already read in this run")
-    if run["reads"] >= per_run:
-        return _common.ok(allowed=False, reason=f"per-run read budget ({per_run}) is spent; stop reading bodies")
-    if int(budget.get("reads", 0)) >= per_day:
-        return _common.ok(allowed=False, reason=f"daily read budget ({per_day}) is spent; stop reading bodies")
-    run["reads"] += 1
-    run["conversations"].append(conversation)
-    budget["reads"] = int(budget.get("reads", 0)) + 1
+    refusal = ""
+    if run is not None and run["reads"] >= per_run:
+        refusal = f"per-run read budget ({per_run}) is spent; stop reading bodies"
+    elif reads >= per_day:
+        refusal = f"daily read budget ({per_day}) is spent; stop reading bodies"
+    elif purpose != "sweep" and reads >= per_day - reserve:
+        refusal = (f"the last {reserve} reads of the day are reserved for the sweep; a read for"
+                   f" {purpose} needs override=true with a reason")
+    used_override = False
+    if refusal:
+        if not override:
+            return _common.ok(allowed=False, reason=refusal)
+        overrides = int(budget.get("overrides", 0))
+        if overrides >= override_max:
+            return _common.ok(allowed=False, reason=f"{refusal}; override cap ({override_max} a day,"
+                                                    " mail.read_budget.override_max) is spent")
+        budget["overrides"] = overrides + 1
+        used_override = True
+    entry = {"run_id": run_id, "source": source, "purpose": purpose, "at": state.now_iso()}
+    if used_override:
+        entry.update(override=True, reason=reason)
+    ledger.append(entry)
+    if run is not None:
+        run["reads"] += 1
+        run["conversations"].append(conversation)
+        if used_override:
+            run.setdefault("overrides", []).append({"reason": reason, "at": entry["at"], "source": source})
+    budget["reads"] = reads + 1
     state.save(vault / STATE_REL, data)
-    return _common.ok(allowed=True, left_run=per_run - run["reads"], left_today=per_day - budget["reads"])
+    if used_override:
+        from .. import knowledge
+
+        knowledge.log_change(vault, STATE_REL, "sweep_state",
+                             f"read budget override ({purpose}, {source or 'no source'}): {reason}", tier="confirmed")
+        append_event(vault, {"event": "read_budget_override", "purpose": purpose, "run_id": run_id})
+    out: dict[str, Any] = {"allowed": True, "purpose": purpose, "left_today": max(0, per_day - budget["reads"])}
+    if run is not None:
+        out["left_run"] = max(0, per_run - run["reads"])
+    if used_override:
+        out["override"] = True
+        out["overrides_left_today"] = override_max - budget["overrides"]
+    return _common.ok(**out)
 
 
 def _finish(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -353,6 +499,26 @@ def _finish(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     folders = kwargs.get("folders") or {}
     if not all(isinstance(x, dict) for x in (marks, health, ahead_in, folders)):
         return _common.error("'watermarks', 'health', 'ahead' and 'folders' must be mappings")
+    counts_in = kwargs.get("counts") or {}
+    if not isinstance(counts_in, dict):
+        return _common.error("'counts' must be a mapping")
+    # health: {source: "ok"} or {source: {status, ahead?, note?}}
+    notes: dict[str, str] = {}
+    for source, value in list(health.items()):
+        if isinstance(value, dict):
+            if value.get("ahead") not in (None, ""):
+                ahead_in = {**ahead_in, source: value.get("ahead")}
+            if value.get("note"):
+                notes[str(source)] = str(value["note"])
+            health[source] = value.get("status") or ""
+        elif value is not None and not isinstance(value, str):
+            return _common.error(f"health for {source!r} must be a status string or {{status, ahead, note}}")
+    if kwargs.get("advance_exhausted"):
+        marks = dict(marks)
+        for source in exhausted:
+            newest = run.get("decided", {}).get(source, {}).get("newest")
+            if newest and not marks.get(source) and source not in folders:
+                marks[source] = newest
     started = _when(run.get("started_at"))
     accepted: dict[str, str] = {}
     refused: dict[str, str] = {}
@@ -386,8 +552,17 @@ def _finish(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         data["watermarks"][source] = when.isoformat()
         accepted[source] = when.isoformat()
     stamp = state.now_iso()
+    stale: dict[str, str] = {}
+    for source, listed in (run.get("listed_newest") or {}).items():
+        old = _when(data["watermarks"].get(source))
+        when = _when(listed)
+        if source not in accepted and old and when and when < old:
+            stale[source] = (f"newest listed item {when.isoformat()} is older than the stored watermark"
+                             f" {old.isoformat()}: another run got further")
     sources = {str(s) for s in health} | set(run.get("triaged", {})) | {str(s) for s in folders} | {str(s) for s in ahead_in}
     for source in sources:
+        if source in stale:
+            continue
         entry: dict[str, Any] = {"status": str(health.get(source) or data["health"].get(source, {}).get("status") or "ok"),
                                  "at": stamp}
         recorded = data["recorded"].get(source, {})
@@ -412,23 +587,62 @@ def _finish(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
                 entry["unrecorded"] = max(0, total - len(recorded))
         if source in refused:
             entry["watermark_refused"] = refused[source]
+        if source in notes:
+            entry["note"] = notes[source]
         data["health"][source] = entry
+    ledger = _budget(vault, data).get("ledger", [])
+    reads_by_source: dict[str, int] = {}
+    for e in ledger:
+        if e.get("run_id") == run_id:
+            key = str(e.get("source") or "unknown")
+            reads_by_source[key] = reads_by_source.get(key, 0) + 1
+    rejected = sorted(str(k) for k in counts_in if str(k) in COMPUTED_COUNTS)
+    counts = {str(k): v for k, v in counts_in.items() if str(k) not in COMPUTED_COUNTS}
+    counts.update(reads=run["reads"], reads_by_source=reads_by_source, staged=run.get("staged", 0))
     run["finished_at"] = stamp
-    run["counts"] = kwargs.get("counts") or {}
+    run["counts"] = counts
     run["status"] = str(kwargs.get("status") or "complete")
+    if stale:
+        run["stale_run"] = True
+        run["stale_sources"] = stale
     data["last_run"] = {"run_id": run_id, **run}
     state.save(vault / STATE_REL, data)
     append_event(vault, {"event": "sweep_finished", "run_id": run_id, "status": run["status"],
                          "reads": run["reads"], "staged": run.get("staged", 0)})
-    return _common.ok(run_id=run_id, run_status=run["status"], reads=run["reads"], staged=run.get("staged", 0),
-                      health=data["health"], watermarks_accepted=accepted, watermarks_refused=refused)
+    out: dict[str, Any] = {}
+    if stale:
+        out.update(stale_run=True, stale_sources=stale)
+    if rejected:
+        out["counts_rejected"] = rejected
+    return _common.ok(run_id=run_id, run_status=run["status"], reads=run["reads"], reads_by_source=reads_by_source,
+                      staged=run.get("staged", 0), counts=counts, health=data["health"],
+                      watermarks_accepted=accepted, watermarks_refused=refused, **out)
 
 
 def _status(vault: Path) -> dict[str, Any]:
     data = _state(vault)
     budget = _budget(vault, data)
-    return _common.ok(last_run=data.get("last_run"), watermarks=data["watermarks"], health=data["health"],
-                      reads_today=int(budget.get("reads", 0)),
+    now = datetime.now().astimezone()
+    unfinished = []
+    for rid, run in data["runs"].items():
+        started = _when(run.get("started_at"))
+        if run.get("finished_at") or started is None:
+            continue
+        unfinished.append({"run_id": rid, "started_at": run.get("started_at"), "mode": run.get("mode"),
+                           "age_minutes": int((now - started).total_seconds() / 60), "sources": run.get("sources") or []})
+    by: dict[str, dict[str, int]] = {"run": {}, "source": {}, "purpose": {}}
+    for e in budget.get("ledger", []):
+        for field in by:
+            key = str(e.get(field if field != "run" else "run_id") or "none")
+            by[field][key] = by[field].get(key, 0) + 1
+    per_day = int(_setting(vault, "mail.read_budget.per_day") or 0)
+    reads = int(budget.get("reads", 0))
+    return _common.ok(last_run=data.get("last_run"), unfinished_runs=sorted(unfinished, key=lambda r: r["age_minutes"]),
+                      watermarks=data["watermarks"], health=data["health"],
+                      reads_today=reads, reads_today_by={"run": by["run"], "source": by["source"], "purpose": by["purpose"]},
+                      left_today=max(0, per_day - reads), overrides_today=int(budget.get("overrides", 0)),
+                      reserve=int(_setting(vault, "mail.read_budget.reserve") or 0),
+                      settings_raised=settings.raised(vault),
                       recorded={s: len(ids) for s, ids in data["recorded"].items()})
 
 

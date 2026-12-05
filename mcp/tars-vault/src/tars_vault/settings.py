@@ -27,8 +27,13 @@ SCHEMA: dict[str, tuple[str, Any, str]] = {
     "people.one_on_one": ("list", [], "People the owner meets one-to-one, or a pointer to where that list lives"),
     "mail.read_budget.per_run": ("int", 15, "Maximum message bodies read per sweep run"),
     "mail.read_budget.per_day": ("int", 40, "Maximum message bodies read per day"),
+    "mail.read_budget.reserve": ("int", 0, "Reads per day kept for sweeps: a read that is not part of a sweep cannot take the last N"),
+    "mail.read_budget.override_max": ("int", 0, "Extra reads per day a logged override (with a reason) may take beyond the limits"),
     "sweep.caps.per_item": ("int", 3, "Maximum proposals staged from one source item"),
     "sweep.caps.per_run": ("int", 15, "Maximum proposals staged per sweep run"),
+    "sweep.run_ttl_minutes": ("int", 60, "An unfinished sweep run younger than this still claims its sources"),
+    "sweep.default_window_days": ("int", 7, "Days a source with no watermark is listed back on its first run"),
+    "capture.start_date": ("str", "", "First day calendar-gap checks look at (ISO date); empty means the install date"),
     "sessions.excluded_projects": ("list", [], "Working directories whose sessions are never digested"),
     "staleness.fresh_days": ("int", 30, "Items active within this many days are fresh"),
     "staleness.aging_days": ("int", 60, "Items idle beyond fresh and up to this many days are aging"),
@@ -287,7 +292,33 @@ def set_in_text(text: str, key: str, value: Any) -> str:
     return "\n".join(lines)
 
 
-def write(vault: Path, key: str, value: Any) -> dict[str, Any]:
+RAISED_REL = "_system/settings-raised.json"
+
+
+def raised(vault: Path) -> dict[str, Any]:
+    """Number settings left above their shipped default, with who raised them."""
+    from . import state
+
+    data = state.load(vault / RAISED_REL)
+    return data if isinstance(data, dict) else {}
+
+
+def _track_raise(vault: Path, key: str, value: Any, set_by: str) -> None:
+    from . import state
+
+    spec = SCHEMA.get(key)
+    if not spec or spec[0] != "int" or isinstance(value, bool):
+        return
+    data = raised(vault)
+    baseline = spec[1]
+    if isinstance(value, int) and isinstance(baseline, int) and value > baseline:
+        data[key] = {"value": value, "baseline": baseline, "set_by": set_by or "unknown", "set_at": state.now_iso()}
+    else:
+        data.pop(key, None)
+    state.save(vault / RAISED_REL, data)
+
+
+def write(vault: Path, key: str, value: Any, set_by: str = "") -> dict[str, Any]:
     """Validate and write one setting; returns the read-back result."""
     from . import _common, knowledge
 
@@ -315,6 +346,7 @@ def write(vault: Path, key: str, value: Any) -> dict[str, Any]:
         knowledge.backup_note(path, vault)
     path.parent.mkdir(parents=True, exist_ok=True)
     _common.write_note_text(path, new_text, backup=False)
-    knowledge.log_change(vault, SETTINGS_REL, "write_setting", f"{key} set" + (" (file created)" if created else ""),
-                         tier="confirmed")
+    knowledge.log_change(vault, SETTINGS_REL, "write_setting", f"{key} set" + (" (file created)" if created else "")
+                         + (f" by {set_by}" if set_by else ""), tier="confirmed")
+    _track_raise(vault, key, value, set_by)
     return {"key": key, "value": value, "created": created}

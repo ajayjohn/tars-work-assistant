@@ -68,6 +68,30 @@ record in `journal/`.
   old watermark returned nothing more) and keeps the old watermark, so a capped
   run never skips older items. Health reports how many items are still ahead
   of the watermark.
+- **One sweep per source at a time.** `start` claims its sources: while
+  another unfinished run on a shared source is younger than
+  `sweep.run_ttl_minutes`, start refuses unless the caller acknowledges it, and
+  a run that falls behind another (its newest listed item is older than the
+  stored watermark) writes no health for that source (`stale_run`).
+- **No watermark yet.** A source read for the first time starts
+  `window_days` back (the capture extension's own default, else
+  `sweep.default_window_days`); triage reports `no_watermark: true`.
+- **Read budget.** Reads are counted per run, per day and per purpose. The
+  last `mail.read_budget.reserve` reads of the day are kept for the sweep;
+  ad hoc reads cannot take them. An override needs a reason, is logged, and is
+  capped by `mail.read_budget.override_max`. Size the budget in tokens as well
+  as reads: a long mail thread can be 90,000 to 150,000 characters of HTML
+  (25,000 to 40,000 tokens) in one read. A result too large to return is saved
+  to a file; `extract_text(path, max_chars)` strips the markup inside the
+  helper, in pages.
+- **Message search.** Pass `query "*"` when there is no keyword. A sender
+  filter returns every chat the sender shares with the owner, so search once
+  per allowed sender and keep only in-scope chats with
+  `triage(kind="chat", allow=[...])`; dropped items are never read. Results
+  carry a summary of about 250 characters, enough to decide most items from
+  metadata; read a full message only for a `read` decision. Reading a whole
+  chat returns its latest messages with no date filter and costs tens of
+  thousands of tokens: use a date-filtered search from the watermark instead.
 - **Hand-filled folders.** A folder or label the owner fills by hand takes no
   date watermark, because items arrive after their received date. It is
   checked by ids: recorded ids are dropped, and health reports how many items
