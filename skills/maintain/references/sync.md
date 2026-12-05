@@ -15,7 +15,13 @@ unresolved capability skips its check with one degradation line (core →
 
 ## Checks
 
-**Calendar gaps** (`calendar`). List events for the past seven days and look
+**Calendar gaps** (`calendar`). Start no earlier than `capture_start` from
+`context_gaps` (the `capture.start_date` setting, else the install date): a
+meeting before TARS was installed is not a gap. When meeting recording is
+unavailable (no `meetings` provider resolves), do not list each meeting:
+report one line, "Calendar gaps: N meetings since DATE have no record;
+meeting recording is not connected", as a `[waiting]` item. Otherwise list
+events for the past seven days (from `capture_start` if later) and look
 for a meeting record of each: `search_by_tag(tag="tars/meeting",
 frontmatter={"tars-date": "<date>"})`, matched on title or participants. A
 meeting without a record is an "unprocessed meeting". If its transcript is in

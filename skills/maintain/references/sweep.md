@@ -13,9 +13,15 @@ unattended: it asks nothing and promotes nothing.
 
 ## Run
 
-Start with `sweep_state(action="start", mode="unattended"|"attended")`. It
-returns the `run_id`, watermarks per source, proposal caps, the read budget and
-the declared message scopes. Read `_system/user-model.md` and
+Start with `sweep_state(action="start", mode="unattended"|"attended",
+sources=[...])`. It returns the `run_id`, watermarks per source, proposal caps,
+the read budget, `default_window_days` and the declared message scopes. A run
+claims the sweep: when another run started within `sweep.run_ttl_minutes`
+(default 60) has not finished, start returns `started: false` with
+`active_runs`. Unattended, stop and report "another sweep is running";
+attended, tell the owner and pass `acknowledge_active=true` only when they say
+to run anyway. `sweep_state(action="status")` lists unfinished runs and their
+ages. Read `_system/user-model.md` and
 `_system/working-agreement.md` with `read_system_file` when they exist; they
 decide what counts as relevant and which tier applies.
 
@@ -26,7 +32,7 @@ status line.
 
 | Source | How |
 |---|---|
-| `email` | List metadata only (sender, recipients, subject, snippet, headers, received time), oldest first from the watermark. `sweep_state(action="triage", run_id, source, kind="message", items, recent_correspondents, owner_addresses)`, passing each item's recipient lists and headers in full as the provider returned them. `skip` is never opened. `metadata` is judged from the metadata alone. `read`: call `sweep_state(action="spend", run_id, source, conversation_id)` first and open the body only when it returns `allowed: true`; when it says no, stop reading bodies for this run. One read per conversation. |
+| `email` | List metadata only (sender, recipients, subject, snippet, headers, received time), oldest first from the watermark. `sweep_state(action="triage", run_id, source, kind="message", items, recent_correspondents, owner_addresses)`, passing each item's recipient lists and headers in full as the provider returned them. `skip` is never opened. `metadata` is judged from the metadata alone. `read`: call `sweep_state(action="spend", run_id, source, conversation_id, purpose="sweep")` first and open the body only when it returns `allowed: true`; when it says no, stop reading bodies for this run. One read per conversation. |
 | `messages` | Only conversations in the provider's declared `scope`; triage with `kind="chat"` and `source`. Never read outside the scope, and never call a message search without at least one scoping filter (see "Message scope"). |
 | `meeting-recording` | Each new recording goes to the meeting workflow, unattended variant. |
 | `sessions` | `session_digest(action="list")`, then `read` each (page with `offset`), extract, and `record` it with what was applied, proposed and held. Every session is read once. |
@@ -34,6 +40,33 @@ status line.
 
 `recent_correspondents` are the addresses the owner wrote to in the last 30
 days (sent-mail metadata), when the email provider can list them.
+
+A source with no watermark yet (triage returns `no_watermark: true`) is read
+from `default_window_days` ago (the `sweep.default_window_days` setting, 7 by
+default; a capture extension may declare its own `window_days`), never from
+the beginning of the mailbox.
+
+## Read budget
+
+The budget is counted in reads, and each read should stay token-sized: list
+metadata, then read one conversation at a time, never a whole mailbox or chat
+history in one call. The sweep calls `spend(run_id, source, conversation_id,
+purpose="sweep")`. Other readers (an answer, a briefing) pass their own
+`purpose` and need no `run_id`; they cannot take the last
+`mail.read_budget.reserve` reads of the day, which stay for the sweep.
+Size the daily budget in tokens as well as reads: a long mail thread can be
+90,000 to 150,000 characters of HTML (25,000 to 40,000 tokens) in one read.
+When the owner asks for a read past the budget, `spend` with
+`override=true` and a `reason` in their words; overrides are capped by
+`mail.read_budget.override_max` a day and logged. Never override unattended.
+`status` shows `reads_today_by` run, source and purpose, `left_today`, and
+`settings_raised`: budget settings raised above their default and not
+restored. Name a raised setting in the status line until it is restored.
+
+A provider result too large to return is saved to a file; read it with
+`extract_text(path, max_chars)` (markup stripped, paged with `offset`) instead
+of a shell, keeping `max_chars` small (20,000 characters is about 5,000
+tokens).
 
 ## Watermarks
 
@@ -74,6 +107,21 @@ still returns from outside the scope is triaged as `skip` (outside the
 declared scope) and never read or stored; the status line reports the count
 (`out_of_scope` in the triage counts) as "dropped as out of scope".
 
+Search patterns that hold across message providers:
+
+- A search with no text query: pass `query "*"` together with the scoping
+  filters; an empty query is refused or returns nothing on some providers.
+- A sender filter returns every chat that sender shares with the owner, not
+  one chat. Search once per in-scope sender, then keep only the in-scope chats
+  client-side: `triage(kind="chat", allow=[chat ids in scope])` skips the rest
+  as `not_allowed` (counted in the triage counts).
+- Search results carry a summary of about 250 characters. Decide most items
+  from that metadata (sender, chat, time, summary). A full read is warranted
+  only for a `read` decision: a message addressed to the owner that asks for
+  something, or one whose summary is cut off mid-commitment.
+- To catch up on one chat, prefer a date-filtered search (from the watermark)
+  over reading the whole chat history.
+
 ## Extract
 
 From each item keep only what passes the memory tests and the task tests in
@@ -103,8 +151,16 @@ it already carries them; otherwise leave them in the source.
 
 `sweep_state(action="finish", run_id, watermarks, health, counts, status)`
 (plus `exhausted`, `ahead` and `folders` as "Watermarks" describes), with the
-time of the last recorded item per source as its watermark. Report any
-`watermarks_refused` in the status line. When the tasks
+time of the last recorded item per source as its watermark. Health per source
+is a status string (`ok`, `error`, `unresolved`, `skipped`) or an object
+`{status, ahead, note}`. With `advance_exhausted=true`, each source in
+`exhausted` moves to the newest item recorded for it in this run, so you need
+not compute those watermarks. Top-level `reads` is the number of allowed
+spends and `reads_by_source` comes from the read ledger; do not pass `reads`
+in `counts` (colliding keys come back in `counts_rejected`). When another run
+got further on a source, finish reports `stale_run: true` with
+`stale_sources` and leaves that source's health alone; say so in the status
+line. Report any `watermarks_refused` in the status line. When the tasks
 provider declares `supports_heartbeat`, record a heartbeat there.
 
 Unattended (core → "Unattended runs"): end with the status line (complete,

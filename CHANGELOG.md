@@ -2,6 +2,80 @@
 
 
 
+
+## v4.0.4 (2026-12-05)
+
+Fixes from a first unattended weekly review and from sweeps that were capped,
+interrupted or run twice at once.
+
+### Added
+
+- `telemetry_rollup`: the telemetry rollup inside the helper, so weekly
+  maintenance, the pattern review and the Monday briefing need no shell access
+  to the plugin folder.
+- `extract_text(path, max_chars, offset)`: plain text from a large saved tool
+  result (HTML, JSON or text), in pages, for runs with no shell.
+- `proposals(action="reconcile")`: compares open entries that carry a provider
+  id with the provider items the agent read. Vanished ids are marked
+  `orphaned`, never deleted; unknown provider items are listed; counts are
+  reported. `proposals(action="duplicates")` reports likely duplicate pairs
+  among open entries only, so both sides still exist.
+- Sweep run claims: `sweep_state(action="start", sources)` refuses while an
+  unfinished run on a shared source is younger than `sweep.run_ttl_minutes`
+  (default 60), unless `acknowledge_active=true`; `status` lists unfinished
+  runs and their ages.
+- Read budget: `spend` takes a `purpose`; reads that are not part of a sweep
+  cannot take the last `mail.read_budget.reserve` reads of the day. An
+  `override` needs a `reason`, is logged in the run and the changelog, and is
+  capped by `mail.read_budget.override_max`. `status` splits `reads_today` by
+  run, source and purpose and reports `left_today`.
+- `settings_raised` in `sweep_state` status: number settings raised above
+  their default through `write_setting` (new optional `set_by`) and not yet
+  restored.
+- `triage kind=chat` takes an `allow` list of chat ids; other chats are
+  skipped as `not_allowed`. Triage reports `no_watermark: true` and
+  `default_window_days` (new setting `sweep.default_window_days`, 7) for a
+  source with no watermark.
+- Intake triage returns `stub` for a content-free session pointer left by
+  older versions; inbox marks it processed, moves it and counts it.
+- `context_gaps` returns `capture_start` (new setting `capture.start_date`,
+  else the install date); calendar gaps start there.
+- `housekeeping_state` accepts `note` in every section, `last_items_processed`
+  and `last_batch_id` (inbox), `calendar_window` (last_sync), and
+  `weekly_review`, `weekly_review_items`, `weekly_review_path` (last_run). Lint's
+  `last_health_check` record is stamped with the plugin version.
+
+### Changed
+
+- `scan_secrets` classes every hit as `credential` (stored secrets, card
+  numbers checked with the Luhn checksum, card security codes, tax ids) or
+  `flagged_content` (sensitive-topic words), names every hit, and takes
+  `class` to filter. The weekly review reports only credentials.
+- `sweep_state(action="finish")`: health per source may be a string or
+  `{status, ahead, note}`; `advance_exhausted=true` moves exhausted sources to
+  their newest recorded item; a run that fell behind another writes no health
+  for that source and reports `stale_run`; top-level `reads` and
+  `reads_by_source` come from the read ledger, and caller `counts` keys that
+  collide with computed ones are rejected (`counts_rejected`).
+- `proposals(action="stage")` rejects a second entry with the same
+  `external_id`, and links a provider id to an existing entry for the same
+  source item instead of adding one.
+- Weekly maintenance: findings are sorted into run now (one summary line),
+  queue for the owner and wait for a named event; only actionable items are
+  numbered, each marked with its group; reconcile runs before the duplicates
+  check; lint findings from an older plugin version are ignored; the run is
+  recorded in `last_run.weekly_review`. Maintain and lint use the same three
+  groups.
+- Calendar gaps collapse to one line when meeting recording is not connected.
+- The daily briefing reads sweep health and says "covered by the sweep at
+  TIME" instead of "not queried".
+- The answer skill spends from the shared read budget before opening a body.
+- Sweep and capture docs: `query "*"` for searches with no keyword, per-sender
+  searches with a chat allow list, triage from the ~250-character summary,
+  date-filtered search instead of whole-chat reads, token-sized budgets, and a
+  `window_days` default in the capture-extension contract.
+
+
 ## v4.0.3 (2026-12-04)
 
 Fixes found while running 4.0.2 in scheduled, unattended runs.
