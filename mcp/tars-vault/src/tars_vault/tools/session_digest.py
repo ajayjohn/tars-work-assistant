@@ -24,6 +24,14 @@ under an open-questions or held heading, and ``queue_line`` (the "N added to
 your queue" line). The sweep stages any candidate not already in the queue
 (``proposals`` de-duplicates) and records the session; it does not digest the
 whole run again.
+
+  action=unstaged {days?: 30} the backfill: scheduled runs from the last
+                 ``days`` (read or not) whose queue has not been checked yet,
+                 with ``final_message``, ``candidates`` and ``queue_line``.
+                 Sessions that are not scheduled runs are marked checked as
+                 they are scanned, so each marker is scanned once.
+  action=checked {session_ids} marks those scheduled runs checked after their
+                 candidates were staged. ``record`` marks a session checked too.
 """
 from __future__ import annotations
 
@@ -184,11 +192,10 @@ def _list(vault: Path) -> dict[str, Any]:
             "transcript_bytes": transcript.stat().st_size,
         }
         if scheduled:
-            final = REMINDER.sub("", final_message(transcript)).strip()
-            line = QUEUE_LINE.search(final)
+            view = _scheduled_view(data, transcript)
             entry.update(scheduled=True, check="unstaged" if data.get("captured_live") else "digest",
-                         final_message=final[-4000:], candidates=unstaged_candidates(final),
-                         queue_line=line.group(0) if line else "")
+                         final_message=view["final_message"], candidates=view["candidates"],
+                         queue_line=view["queue_line"])
         ready.append(entry)
     return _common.ok(sessions=ready, skipped=skipped,
                       note=("scheduled runs: stage each candidate not already in the queue with "
@@ -299,6 +306,7 @@ def _record(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         }
         note.parent.mkdir(parents=True, exist_ok=True)
         _common.write_note_text(note, _common.build_note_text(fm, f"# Session digest {day}\n\n{block}"), backup=False)
+    data["queue_checked_at"] = state.now_iso()
     _close(path, data, outcome)
     knowledge.log_change(vault, rel, "session_digest", f"session {session_id[:8]}: {outcome}")
     try:
@@ -307,6 +315,52 @@ def _record(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         pass
     return _common.ok(session_id=session_id, record=rel, outcome=outcome)
+
+
+def _scheduled_view(data: dict[str, Any], transcript: Path) -> dict[str, Any]:
+    final = REMINDER.sub("", final_message(transcript)).strip()
+    line = QUEUE_LINE.search(final)
+    return {"session_id": data["session_id"], "started_at": data.get("started_at"),
+            "ended_at": data.get("ended_at"), "final_message": final[-4000:],
+            "candidates": unstaged_candidates(final), "queue_line": line.group(0) if line else ""}
+
+
+def _unstaged(vault: Path, days: int) -> dict[str, Any]:
+    cutoff = datetime.now().astimezone() - timedelta(days=days)
+    runs, scanned, gone = [], 0, 0
+    for path, data in _markers(vault):
+        if data.get("queue_checked_at"):
+            continue
+        started = _parse_time(data.get("started_at"))
+        if started is not None and started < cutoff:
+            continue
+        if not data.get("ended_at") and not data.get("read_at"):
+            continue  # still running: the next call sees it
+        transcript = Path(str(data.get("transcript_path") or "")).expanduser()
+        scanned += 1
+        if not transcript.is_file():
+            gone += 1
+            data["queue_checked_at"] = state.now_iso()
+            state.save(path, data)
+            continue
+        if not is_scheduled_run(transcript):
+            data["queue_checked_at"] = state.now_iso()
+            state.save(path, data)
+            continue
+        runs.append(_scheduled_view(data, transcript))
+    return _common.ok(runs=runs, scanned=scanned, transcripts_missing=gone, days=days,
+                      note=("stage each candidate not already in the queue with proposals(action=stage, "
+                            "kind=question or confirm, run_id=<session_id>), then checked(session_ids)"))
+
+
+def _checked(vault: Path, ids: list[str]) -> dict[str, Any]:
+    done = []
+    for path, data in _markers(vault):
+        if str(data.get("session_id")) in ids:
+            data["queue_checked_at"] = state.now_iso()
+            state.save(path, data)
+            done.append(data["session_id"])
+    return _common.ok(checked=done, unknown=[i for i in ids if i not in done])
 
 
 def session_digest(**kwargs: Any) -> dict:
@@ -329,4 +383,11 @@ def session_digest(**kwargs: Any) -> dict:
         return _read(vault_p, session_id, offset, max_chars)
     if action == "record":
         return _record(vault_p, kwargs)
-    return _common.error("action must be list, read or record")
+    if action == "unstaged":
+        return _unstaged(vault_p, max(1, int(kwargs.get("days") or 30)))
+    if action == "checked":
+        ids = [str(i) for i in (kwargs.get("session_ids") or []) if str(i).strip()]
+        if not ids:
+            return _common.error("pass session_ids")
+        return _checked(vault_p, ids)
+    return _common.error("action must be list, read, record, unstaged or checked")

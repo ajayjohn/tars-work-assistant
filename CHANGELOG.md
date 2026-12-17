@@ -26,16 +26,21 @@ one private queue and answered in one place.
   target, what to do), applied through that skill's review gates. New
   decision `skip`. `promote` refuses questions; `answer` refuses tasks.
 - Aging: `proposals(action="age")` re-asks an item once after
-  `queue.stale_days` (default 7), then closes it as `no-answer`. Only an item
+  `queue.stale_days` (default 30), then closes it as `no-answer`. Only an item
   whose default is silent-tier closes as `defaulted` and is returned in
   `apply_default`; a confirmation never is.
 - `/pending` and "what's pending on me" (routed by core,
-  `skills/core/references/pending.md`): list everything open and take the
-  answers in one reply ("1 yes, 2 the second option, 4 skip").
-- `owner-review` scheduled job (`/tars:pending review`):
-  `proposals(action="review")` ages the queue and writes
-  `journal/YYYY-MM/YYYY-MM-DD-pending.md` (schema type `pending`), nothing
-  when the queue is empty.
+  `skills/core/references/pending.md`): catch up on earlier scheduled runs,
+  list everything open and take the answers in one reply ("1 yes, 2 the
+  second option, 4 skip"). No scheduled job: the queue waits until asked.
+- Backfill: `session_digest(action="unstaged", days=30)` returns scheduled
+  runs not yet checked, read or not, including runs from before 4.1.0, with
+  the questions their final message left open; `checked(session_ids)` marks
+  them done. `/pending` runs it first, so existing questions are absorbed,
+  not only future ones.
+- `proposals(action="list", query=...)`: the answer skill's one filtered
+  call, which names an open question or confirmation about the subject as
+  unsettled in the answer.
 - Sessions safety net: `session_digest(action="list")` now returns scheduled
   runs it used to skip as captured live, flagged `check: "unstaged"`, with
   their final message, the `candidates` listed under an open-questions or
@@ -55,10 +60,9 @@ one private queue and answered in one place.
 
 ### Upgrading
 
-Add `owner-review` to the `schedule` setting if you want one pending note a
-day, run "set up my schedules", then run `/pending` once to answer what is
-already open. The first session after the update adds the `pending` schema
-type (the SessionStart schema repair).
+Run "set up my schedules" once so existing jobs get the new scheduled-run
+prompt, then say "what's pending": the first run stages the questions left
+by scheduled runs of the last 30 days.
 
 ## v4.0.4 (2026-12-05)
 
