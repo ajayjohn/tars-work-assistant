@@ -46,6 +46,9 @@ template when it is missing, backs up the old file and logs the change.
 | `capture.start_date` | string | install date | Date before which calendar and capture gaps do not count |
 | `sweep.caps.per_item` | int | 3 | Proposals staged from one source item |
 | `sweep.caps.per_run` | int | 15 | Proposals staged per sweep run |
+| `queue.stale_days` | int | 7 | Days an open question or confirmation waits before it is asked again once; after as many days again it closes as "no answer". 0 turns aging off |
+| `queue.caps.per_run` | int | 10 | New questions and confirmations one run may add to the owner queue (separate from `sweep.caps`) |
+| `queue.caps.open` | int | 50 | Open questions and confirmations the queue holds in all; 0 means no limit |
 | `sessions.excluded_projects` | list | empty | Working directories whose sessions are never digested |
 | `staleness.fresh_days` | int | 30 | Items active within this many days are fresh |
 | `staleness.aging_days` | int | 60 | Upper bound for aging |
@@ -81,6 +84,10 @@ template when it is missing, backs up the old file and logs the change.
 - **Research budget.** A lookup is usually one search plus one or two
   refinements; three per source answers a status question with links while a
   broad question fanned out over six sources stays under twenty searches.
+- **Owner queue.** A question unanswered for a week is usually overtaken by
+  events; asking once more and then closing it keeps the queue short enough
+  to answer in one sitting. Ten new questions per run and fifty open keep a
+  runaway run from burying the owner; repeats never count.
 - **Staleness.** 30/60/90 days follows the usual aging buckets and a monthly
   review cadence. Evidence on task decay is thin, so treat these as a starting
   point and tune them from your own weekly reviews.
@@ -102,6 +109,7 @@ mail:
 schedule:
   sweep: "0 7,9-17/2 * * 1-5"         # cron, in the timezone setting
   briefing-prepare: "30 7 * * 1-5"
+  owner-review: "0 17 * * 1-5"         # one pending note at the end of the day
 ```
 
 A number setting raised above its default with `write_setting` (pass `set_by`
@@ -110,7 +118,10 @@ to name the run or session) is listed in `sweep_state` status as
 
 `schedule` is the only place jobs and times live. Each entry is a five-field
 cron string for a known job (`sweep`, `briefing-prepare`, `weekly-prepare`,
-`weekly-maintenance`, `lint`) or `{cron, run}` for your own command.
+`weekly-maintenance`, `lint`, `owner-review`) or `{cron, run}` for your own
+command. `owner-review` runs `/tars:pending review`: it ages the owner queue
+and writes `journal/YYYY-MM/YYYY-MM-DD-pending.md` with everything open,
+numbered (nothing when the queue is empty).
 `/welcome --setup-schedules` (or "set up my schedules") registers them
 through the `scheduler` capability; while nothing is scheduled, SessionStart
 says so once; change a time here and run it again.

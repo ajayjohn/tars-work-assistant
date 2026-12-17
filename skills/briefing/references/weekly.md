@@ -13,7 +13,9 @@ Sunday; last week is the seven days before it.
 - For each still-relevant item, look for evidence of completion in the live
   system of record, recent correspondence, meeting records and the tasks
   provider, with links, before it goes in the batch.
-- All open proposals (`proposals(action="list")`).
+- The whole owner queue (`proposals(action="pending")`): questions,
+  confirmations, task proposals and discussion points, numbered. Proposal
+  triage answers them as `skills/core/references/pending.md` describes.
 - `understanding_check()`: up to five beliefs to re-confirm.
 - Recent decisions and journal records since last Monday; the week's sweep
   health (`sweep_state(action="status")`).

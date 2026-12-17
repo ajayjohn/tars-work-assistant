@@ -53,8 +53,8 @@ that decision in the session.
 - A candidate already in memory is `REDUNDANT`; re-reading a log adds
   nothing twice.
 - Run everything through one numbered review (attended). Unattended, write
-  only silent-tier items and hold the rest as open questions (core →
-  "Unattended runs").
+  only silent-tier items and stage the rest in the owner queue as
+  `confirm` or `question` items (core → "Unattended runs").
 
 Reply with the memory table from `memory.md`, plus one line naming the log
 and its outcome.

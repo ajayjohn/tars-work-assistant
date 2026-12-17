@@ -81,4 +81,5 @@ meeting skill, not wisdom.
   (`skills/think/references/refine.md`); decisions stay confirm-tier.
 - Pinned user-model fields and pinned workflows are never proposed for change.
 - Unattended (core → "Unattended runs"): ask nothing, write silent-tier items
-  only, hold the rest as open questions.
+  only; stage the rest in the owner queue (`kind="confirm"` for a held fact,
+  `kind="question"` for an open question, `skills/core/references/pending.md`).

@@ -120,6 +120,7 @@ approved=true)` after the owner approves. Form every link with
 
 Follow core → "Unattended runs". Gather the trigger evidence and impact, lay
 out the three options and the recommendation, and write nothing: the change
-set, the decision record and the messages become open questions, and the
-status is `blocked` on the owner's approval. With no evidenced trigger, end
-`blocked` with that as the open question.
+set, the decision record and the messages are staged as one queue question
+(`kind="question"`, the recommendation as `recommended`, `skill="initiative"`),
+and the status is `blocked` on the owner's approval. With no evidenced
+trigger, end `blocked` and stage that as the question.

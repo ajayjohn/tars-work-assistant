@@ -240,6 +240,41 @@ def validate_extension_preflight_contract() -> None:
         pass_("extension pre-flight and enforcement contracts are mandatory")
 
 
+def validate_owner_queue_contract() -> None:
+    """4.1.0: unattended runs stage open questions and held items; nothing is left only in prose."""
+    def folded(rel: str) -> str:
+        return " ".join(read(ROOT / rel).split())
+
+    checks = {
+        "skills/core/SKILL.md": ['kind="question"', 'kind="confirm"', "Never leave one only in the reply",
+                                 '"N added to your queue"', "references/pending.md"],
+        "templates/scheduled-run-prompt.md": ['proposals(action="stage"', '"question" or "confirm"',
+                                              "N added to your queue"],
+        "skills/core/references/pending.md": ['proposals(action="pending")', 'proposals(action="age")',
+                                              'decision="answer"', "numbers", "route", "review gates",
+                                              "never stage them in the tasks provider", "owner-review"],
+        "skills/maintain/references/sweep.md": ['kind="confirm"', 'kind="question"', 'check: "unstaged"',
+                                                "added to your queue", 'proposals(action="pending")'],
+        "skills/maintain/SKILL.md": ["owner queue", "added to your queue"],
+        "skills/meeting/references/persistence.md": ['kind="confirm"', "added to your queue"],
+        "skills/briefing/references/daily.md": ['proposals(action="pending", limit=3)', "Pending on you"],
+        "commands/pending.md": ["skills/core/references/pending.md", "review"],
+        "docs/CAPTURE.md": ["owner-review", "seen_count", "queue.stale_days"],
+        "docs/SETTINGS.md": ["queue.stale_days", "queue.caps.per_run", "queue.caps.open", "owner-review"],
+    }
+    problems = [f"{rel} missing {needle!r}" for rel, needles in checks.items()
+                for needle in needles if needle not in folded(rel)]
+    # No unattended ending may still hand open questions back as prose.
+    prose = re.compile(r"\b(?:End|end)\b[^.]{0,80}\b(?:and|,) (?:the |any )?open questions\b")
+    for path in sorted((ROOT / "skills").rglob("*.md")) + [ROOT / "templates" / "scheduled-run-prompt.md"]:
+        if prose.search(" ".join(read(path).split())):
+            problems.append(f"{path.relative_to(ROOT)} still ends a run with prose open questions")
+    if problems:
+        fail("owner queue contract:\n  " + "\n  ".join(problems))
+    else:
+        pass_("unattended runs stage open questions and held items in the owner queue")
+
+
 def main() -> int:
     validate_tool_references()
     validate_command_registry()
@@ -247,6 +282,7 @@ def main() -> int:
     validate_welcome_contract()
     validate_required_tool_surface()
     validate_extension_preflight_contract()
+    validate_owner_queue_contract()
     if FAIL:
         print("ONE OR MORE CONTRACT CHECKS FAILED")
         return 1

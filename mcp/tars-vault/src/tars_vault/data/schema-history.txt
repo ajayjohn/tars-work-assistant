@@ -272,6 +272,11 @@ org_context.tars-staleness=durable
 org_context.tars-staleness=seasonal
 org_context.tars-staleness=transient
 org_context.tars-summary
+pending.tars-as-of
+pending.tars-created
+pending.tars-date
+pending.tars-nature
+pending.tars-open-count
 person.aliases
 person.tars-created
 person.tars-has-flagged-content

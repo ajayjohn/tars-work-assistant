@@ -118,5 +118,5 @@ next step: typically `communicate` to tell the stakeholders.
 
 A room needs the user to steer. Unattended (core → "Unattended runs"), run
 one round of parallel voices on the stated question, present the positions
-side by side without synthesis, and end with status `partial` and the open
-questions the user would need to steer on.
+side by side without synthesis, stage the questions the user would need to steer on as queue questions
+(`skill="think"`), and end with status `partial` and "N added to your queue".
