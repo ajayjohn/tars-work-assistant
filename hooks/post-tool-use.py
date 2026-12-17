@@ -51,7 +51,7 @@ MUTATING_ACTIONS = {
     "write_setting",
 }
 # Multi-action tools: only these actions write.
-WRITE_ACTIONS_OF = {"proposals": {"stage", "resolve", "age", "review"}, "session_digest": {"record"},
+WRITE_ACTIONS_OF = {"proposals": {"stage", "resolve", "age"}, "session_digest": {"record", "checked"},
                     "session_log": {"start", "append", "close"}}
 
 

@@ -1,6 +1,5 @@
 ---
 description: Everything waiting on you (questions, confirmations, task proposals, discussion points), answered in one reply
-argument-hint: "[review]"
 ---
 
 # /pending
@@ -14,5 +13,4 @@ Skill: `core` (owner queue).
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/core/references/pending.md` with the Read tool and follow it.
 
-Default: list everything open, numbered, and take the owner's answers in one reply.
-`review` (the `owner-review` scheduled job): write the day's pending note and ask nothing.
+Catch up on scheduled runs that never staged their questions, list everything open, numbered, and take the owner's answers in one reply.
