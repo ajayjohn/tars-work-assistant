@@ -88,7 +88,8 @@ prompt, or the run says it is unattended). Follow that contract.
   source, source_link, evidence}])`; when the provider declares
   `supports_proposed`, also stage it in the provider's private proposed view
   and pass that id as `external_id`. Respect what the helper rejects (caps,
-  duplicates). End with the status line, assumptions and open questions.
+  duplicates). Stage an ambiguous owner or date as a queue question. End
+  with the status line, assumptions and "N added to your queue".
 - **Attended manage**: show the list and open proposals; act only on the
   user's numbered choices.
 - **Unattended manage**: read and report only; complete, archive, promote or

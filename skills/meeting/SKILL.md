@@ -42,8 +42,8 @@ because a transcript is missing.
 
 | | Attended (in a session) | Unattended (from the sweep or a schedule) |
 |---|---|---|
-| Calendar match | confirm a single match; numbered choice for several | nearest event by time and title; no match is an open question |
-| Unresolved names | one batched question | left unlinked and listed; never guessed |
+| Calendar match | confirm a single match; numbered choice for several | nearest event by time and title; no match is a queue question |
+| Unresolved names | one batched question | left unlinked and staged as a queue question; never guessed |
 | Journal and transcript records | written after the review | written |
 | Silent-tier facts | written | written |
 | Confirm-tier memory, contradictions | numbered review | held and listed |

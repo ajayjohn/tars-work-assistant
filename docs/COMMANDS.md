@@ -24,6 +24,7 @@ direct slash-command execution cannot bypass workspace-installed extensions.
 | `/learn` | [skills/learn/](../skills/learn/SKILL.md) | Memory save or wisdom extraction | "Remember Sarah owns onboarding" |
 | `/lint` | [skills/lint/](../skills/lint/SKILL.md) | Workspace lint — deterministic + LLM checks | "Check the workspace for stale or broken items" |
 | `/maintain` | [skills/maintain/](../skills/maintain/SKILL.md) | Inbox / sync / archive sweep | "Process everything in my inbox" |
+| `/pending` | [skills/core/](../skills/core/references/pending.md) | The owner queue: everything waiting on you, answered in one reply | "What's pending on me?" |
 | `/meeting` | [skills/meeting/](../skills/meeting/SKILL.md) | Meeting transcript pipeline | "Process this meeting transcript" |
 | `/tasks` | [skills/tasks/](../skills/tasks/SKILL.md) | Task extraction / manage | "Extract the action items from this" |
 | `/think` | [skills/think/](../skills/think/SKILL.md) | Analysis, pressure test, room, forge, review lenses | "Stress-test this roadmap decision" |

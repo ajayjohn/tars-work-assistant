@@ -8,7 +8,9 @@ unattended: it asks nothing and promotes nothing.
 
 - Silent-tier facts applied to living notes (`update_section`, with a source).
 - Commitments, asks and discussion points staged as proposals, within caps.
-- Contradictions and confirm-tier changes listed as held, never written.
+- Contradictions and confirm-tier changes staged in the owner queue
+  (`kind="confirm"`), never written; open questions staged as
+  `kind="question"` (`skills/core/references/pending.md`).
 - Watermarks and per-source health saved; a status line for the owner.
 
 ## Run
@@ -35,7 +37,7 @@ status line.
 | `email` | List metadata only (sender, recipients, subject, snippet, headers, received time), oldest first from the watermark. `sweep_state(action="triage", run_id, source, kind="message", items, recent_correspondents, owner_addresses)`, passing each item's recipient lists and headers in full as the provider returned them. `skip` is never opened. `metadata` is judged from the metadata alone. `read`: call `sweep_state(action="spend", run_id, source, conversation_id, purpose="sweep")` first and open the body only when it returns `allowed: true`; when it says no, stop reading bodies for this run. One read per conversation. |
 | `messages` | Only conversations in the provider's declared `scope`; triage with `kind="chat"` and `source`. Never read outside the scope, and never call a message search without at least one scoping filter (see "Message scope"). |
 | `meeting-recording` | Each new recording goes to the meeting workflow, unattended variant. |
-| `sessions` | `session_digest(action="list")`, then `read` each (page with `offset`), extract, and `record` it with what was applied, proposed and held. Every session is read once. |
+| `sessions` | `session_digest(action="list")`, then `read` each (page with `offset`), extract, and `record` it with what was applied, proposed and held. Every session is read once. An entry with `check: "unstaged"` is a scheduled run TARS already captured: do not read it; stage each of its `candidates` (open questions and held items from its final message) as a `question` or `confirm` with `run_id` = its session id (repeats only bump the existing entry), then `record` it. |
 | inbox files | `inbox/pending/`: `triage kind="intake"`. `transcript` goes whole to the meeting workflow, matched to the nearest calendar event by time and title. `note` is extracted here. |
 
 `recent_correspondents` are the addresses the owner wrote to in the last 30
@@ -130,12 +132,20 @@ From each item keep only what passes the memory tests and the task tests in
 - A fact stated by the owner, or confirmed by a live system of record, that adds
   to or refreshes a living note: write it (silent tier) with `update_section`.
   In a session transcript the USER lines are the owner speaking.
-- A fact from someone else that replaces or contradicts a living note: hold it.
+- A fact from someone else that replaces or contradicts a living note: stage
+  it as `kind="confirm"` (`target` the note, `context` both values with
+  sources and dates, `skill="learn"`).
+- Anything only the owner can settle (who owns it, which note it belongs to,
+  an ambiguous name): stage `kind="question"` with `options` and a
+  `recommended` default.
 - A commitment the owner made, or an ask of the owner: stage a `task`.
 - Something to raise with a person: stage a `discussion` point naming them.
 
-Caps limit proposals only. Facts are applied or held by tier whatever the
-caps; a fact is never held because a cap was reached.
+Task caps (`sweep.caps`) limit task and discussion proposals only. Facts are
+applied or held by tier whatever those caps; a fact is never held because a
+cap was reached. Questions and confirmations have their own caps
+(`queue.caps`); when the helper rejects one as over the cap, name the count
+in the status line.
 
 Stage with `proposals(action="stage", run_id, source_item=<message or file id>,
 items)`. The helper enforces the per-item and per-run caps and drops
@@ -164,6 +174,8 @@ line. Report any `watermarks_refused` in the status line. When the tasks
 provider declares `supports_heartbeat`, record a heartbeat there.
 
 Unattended (core → "Unattended runs"): end with the status line (complete,
-partial or blocked), counts per source, assumptions, and open questions.
-Attended: then show held items and proposals as one numbered review
-(`skills/core/references/review-gates.md`).
+partial or blocked), counts per source, assumptions, and the last line "N
+added to your queue". Held items and open questions are in the queue, never
+only in the reply. Attended: then show `proposals(action="pending")` as one
+numbered review and take the answers as `skills/core/references/pending.md`
+describes.

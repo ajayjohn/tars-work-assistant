@@ -1,17 +1,35 @@
-"""proposals — The owner's private queue of candidates waiting for approval.
+"""proposals — The owner's private queue: everything waiting on the owner.
 
-Staging a candidate is not creating a task. A candidate is a ``task`` or a
-``discussion`` point (something to raise with a person; closed when discussed).
+Staging a candidate is not creating a task. An entry is one of four kinds:
+
+  task        a commitment or ask; promoted into the tasks provider on approval
+  discussion  something to raise with a person; closed when discussed
+  question    something TARS needs answered (owner queue)
+  confirm     a held fact: it replaces or contradicts a note, decides, or judges
+              a person, so it waits for the owner (owner queue)
+
 The queue lives in ``_system/proposals.json``: owner-local, never indexed, never
-sent anywhere. When the tasks provider declares ``supports_proposed``, the skill
-also stages the item there (in the owner's private proposed view) and passes
-the provider's id as ``external_id``.
+sent anywhere. Questions and confirmations never go to the tasks provider. For
+tasks, when the provider declares ``supports_proposed``, the skill also stages
+the item there (in the owner's private proposed view) and passes the provider's
+id as ``external_id``.
+
+Owner-queue entries carry what prompted them (``context``), a source link, what
+TARS will do with the answer (``on_answer``), ``options``, a ``recommended``
+default, the owning ``skill``, ``default_tier`` (``silent`` only when applying
+the default needs no confirmation) and ``run_id``, ``first_seen``,
+``last_seen`` and ``seen_count``. The same question staged by several runs is
+one entry: a repeat bumps ``seen_count`` and ``last_seen``. Caps are
+``queue.caps.per_run`` (new entries per run) and ``queue.caps.open`` (open
+entries in all), separate from the task caps.
 
 Actions:
   stage    {items: [{kind, title, person?, due?, source, source_link?, evidence?, external_id?}],
             run_id?, source_item?} -> staged ids; rejects duplicates and anything
             past ``sweep.caps.per_item`` (per source item) or ``sweep.caps.per_run``.
-  list     {status?: open, kind?, person?} -> the owner's queue.
+  list     {status?: open, kind?, person?, query?} -> the owner's queue. ``query``
+            keeps entries whose title, context, target or person contain every
+            word of it (the answer skill's check for unsettled facts).
   reconcile {provider_items: [{id, title?, status?}], lookups?: {id: true|false},
             provider_items_complete?: bool} -> compares open entries that carry an
             ``external_id`` with what the agent read from the tasks provider
@@ -22,24 +40,44 @@ Actions:
   duplicates {} -> likely duplicate pairs among open entries (same key or
             similar titles); orphaned entries are left out, so both sides of
             every pair still exist. Run reconcile first.
-  resolve  {ids, decision: promote|dismiss|discussed|defer, approved?} ->
-            ``promote`` needs approved=true (the user's reply) and returns the
-            items for the skill to create in the tasks provider.
+  pending  {limit?} -> every open entry across days, grouped (questions,
+            confirmations, task proposals, discussion points), oldest first,
+            numbered 1..n across groups, with counts and a Markdown rendering.
+            The numbering is saved so ``resolve`` can take ``numbers``.
+  age      {} -> owner-queue entries open ``queue.stale_days``: re-asked once
+            (``reask``), then closed: ``defaulted`` (returned in
+            ``apply_default``) only when ``default_tier`` is silent, else
+            ``no-answer``. Nothing confirm-tier is ever applied by default.
+  resolve  {ids | numbers, decision: promote|dismiss|skip|discussed|defer|answer,
+            approved?, answer?, answers?} -> ``promote`` (tasks only) needs
+            approved=true (the user's reply) and returns the items for the skill
+            to create in the tasks provider. ``answer`` (questions and
+            confirmations) records the owner's answer text and returns each
+            entry's route: the owning skill, which applies it through its own
+            review gates.
 """
 from __future__ import annotations
 
 import hashlib
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .. import _common, settings, state
+from .. import _common, knowledge, settings, state
 from ..telemetry import append_event
 from .sweep_state import STATE_REL as SWEEP_STATE_REL
 
 STORE_REL = "_system/proposals.json"
-KINDS = {"task", "discussion"}
-DECISIONS = {"promote": "promoted", "dismiss": "dismissed", "discussed": "discussed", "defer": "open"}
+TASK_KINDS = {"task", "discussion"}
+QUEUE_KINDS = {"question", "confirm"}
+KINDS = TASK_KINDS | QUEUE_KINDS
+DECISIONS = {"promote": "promoted", "dismiss": "dismissed", "skip": "dismissed", "discussed": "discussed",
+             "defer": "open", "answer": "answered"}
+GROUPS = (("question", "Questions"), ("confirm", "Confirmations"), ("task", "Task proposals"),
+          ("discussion", "Discussion points"))
+DEFAULT_SKILL = {"question": "core", "confirm": "learn"}
+MAX_OPTIONS = 6
 STOP = {"a", "an", "the", "to", "for", "of", "and", "or", "on", "in", "with", "about", "re"}
 
 
@@ -64,11 +102,15 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     per_run = int(settings.get(vault, "sweep.caps.per_run").get("value") or 0)
     run_id = str(kwargs.get("run_id") or "")
     source_item = str(kwargs.get("source_item") or "")
+    queue_raw = [r for r in items if isinstance(r, dict) and str(r.get("kind") or "") in QUEUE_KINDS]
+    items = [r for r in items if not (isinstance(r, dict) and str(r.get("kind") or "") in QUEUE_KINDS)]
     sweep = state.load(vault / SWEEP_STATE_REL) if run_id else {}
     run = (sweep.get("runs") or {}).get(run_id) if run_id else None
-    if run_id and run is None:
+    if run_id and run is None and items:
+        # Questions and confirmations take any run label; task caps need a sweep run.
         return _common.error("unknown run_id: call sweep_state(action=start) first")
     data = _store(vault)
+    q_staged, repeated, q_rejected = _stage_queue(vault, data, queue_raw, run_id, source_item)
     existing = {i["key"] for i in data["items"] if i.get("status") == "open"}
     by_key = {i["key"]: i for i in data["items"] if i.get("status") == "open"}
     by_external = {str(i.get("external_id")): i for i in data["items"]
@@ -82,7 +124,7 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         kind = str(raw.get("kind") or "task")
         title = str(raw.get("title") or "").strip()
         if kind not in KINDS or not title:
-            rejected.append({"title": title, "reason": "kind must be task or discussion, with a title"})
+            rejected.append({"title": title, "reason": "kind must be task, discussion, question or confirm, with a title"})
             continue
         if kind == "discussion" and not raw.get("person"):
             rejected.append({"title": title, "reason": "a discussion point names the person to raise it with"})
@@ -129,10 +171,95 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         if run is not None:
             run["staged"] = int(run.get("staged", 0)) + 1
     state.save(vault / STORE_REL, data)
-    if run is not None:
+    if run is not None and items:
         state.save(vault / SWEEP_STATE_REL, sweep)
-    append_event(vault, {"event": "proposals_staged", "count": len(staged), "rejected": len(rejected)})
-    return _common.ok(staged=staged, rejected=rejected, linked=linked)
+    staged += q_staged
+    rejected += q_rejected
+    append_event(vault, {"event": "proposals_staged", "count": len(staged), "rejected": len(rejected),
+                         "queued": len(q_staged), "repeated": len(repeated)})
+    open_queue = sum(1 for i in data["items"] if i.get("status") == "open" and i.get("kind") in QUEUE_KINDS)
+    return _common.ok(staged=staged, rejected=rejected, linked=linked, repeated=repeated,
+                      queue_open=open_queue)
+
+
+def _clean_options(raw: Any) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    out = [" ".join(str(o).split())[:200] for o in raw if str(o).strip()]
+    return out[:MAX_OPTIONS]
+
+
+def _same_question(entry: dict[str, Any], kind: str, key: str, title: str, anchor: str) -> bool:
+    """One question, however a later run words it."""
+    if entry.get("kind") != kind:
+        return False
+    if entry["key"] == key:
+        return True
+    words_a, words_b = _words(entry.get("title", "")), _words(title)
+    if not words_a or not words_b:
+        return False
+    overlap = len(words_a & words_b) / len(words_a | words_b)
+    same_anchor = bool(anchor) and anchor in {entry.get("target") or "", entry.get("source_link") or ""}
+    return overlap >= 0.8 or (same_anchor and overlap >= 0.5)
+
+
+def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, Any]], run_id: str,
+                 source_item: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    if not raw_items:
+        return [], [], []
+    per_run = int(settings.get(vault, "queue.caps.per_run").get("value") or 0)
+    max_open = int(settings.get(vault, "queue.caps.open").get("value") or 0)
+    open_rows = [i for i in data["items"] if i.get("status") == "open" and i.get("kind") in QUEUE_KINDS]
+    from_run = sum(1 for i in data["items"] if run_id and i.get("kind") in QUEUE_KINDS and i.get("run_id") == run_id)
+    stamp = state.now_iso()
+    staged, repeated, rejected = [], [], []
+    for raw in raw_items:
+        kind = str(raw.get("kind"))
+        title = " ".join(str(raw.get("title") or "").split())
+        if not title:
+            rejected.append({"title": "", "reason": "a question or confirmation needs a title (the question itself)"})
+            continue
+        key = _key({**raw, "kind": kind, "title": title})
+        anchor = str(raw.get("target") or raw.get("source_link") or "")
+        match = next((e for e in open_rows if _same_question(e, kind, key, title, anchor)), None)
+        if match is not None:
+            match["last_seen"] = stamp
+            match["seen_count"] = int(match.get("seen_count") or 1) + 1
+            runs = [r for r in (match.get("runs") or []) if r != run_id] + ([run_id] if run_id else [])
+            match["runs"] = runs[-10:]
+            repeated.append({"id": match["id"], "title": match["title"], "seen_count": match["seen_count"]})
+            continue
+        if max_open and len(open_rows) >= max_open:
+            rejected.append({"title": title, "reason": f"queue full ({max_open} open): ask the owner to clear /pending"})
+            continue
+        if run_id and per_run and from_run >= per_run:
+            rejected.append({"title": title, "reason": f"queue per-run cap ({per_run}) reached"})
+            continue
+        tier = str(raw.get("default_tier") or "confirm")
+        if kind == "confirm" or tier not in ("silent", "confirm"):
+            tier = "confirm"  # a held fact is confirm-tier by definition
+        options = _clean_options(raw.get("options"))
+        if kind == "confirm" and not options:
+            options = ["yes", "no"]
+        entry = {
+            "id": key, "key": key, "kind": kind, "title": title[:300],
+            "person": raw.get("person") or "", "context": str(raw.get("context") or raw.get("evidence") or "")[:600],
+            "source": raw.get("source") or "", "source_link": raw.get("source_link") or "",
+            "target": raw.get("target") or "", "on_answer": str(raw.get("on_answer") or "")[:300],
+            "options": options, "recommended": " ".join(str(raw.get("recommended") or "").split())[:200],
+            "default_tier": tier, "skill": str(raw.get("skill") or DEFAULT_SKILL[kind]),
+            "run_id": run_id, "runs": [run_id] if run_id else [], "source_item": source_item,
+            "first_seen": stamp, "last_seen": stamp, "seen_count": 1, "staged_at": stamp,
+            "aging_from": stamp, "status": "open",
+        }
+        if any(e["id"] == key for e in data["items"]):
+            # A closed entry already holds this id; keep the content key for de-duplication.
+            entry["id"] = hashlib.sha1(f"{key}|{stamp}".encode()).hexdigest()[:12]
+        data["items"].append(entry)
+        open_rows.append(entry)
+        staged.append(entry["id"])
+        from_run += 1
+    return staged, repeated, rejected
 
 
 def _words(title: str) -> set[str]:
@@ -199,34 +326,222 @@ def _list(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     status = str(kwargs.get("status") or "open")
     kind = kwargs.get("kind")
     person = str(kwargs.get("person") or "").strip().lower()
+    words = str(kwargs.get("query") or "").lower().split()
+
+    def matches(i: dict[str, Any]) -> bool:
+        hay = " ".join(str(i.get(k) or "") for k in ("title", "context", "target", "person")).lower()
+        return all(w in hay for w in words)
+
     rows = [
         {k: v for k, v in i.items() if k != "key"}
         for i in _store(vault)["items"]
         if (status == "all" or i.get("status") == status)
         and (not kind or i.get("kind") == kind)
         and (not person or str(i.get("person") or "").lower() == person)
+        and (not words or matches(i))
     ]
     return _common.ok(proposals=rows, count=len(rows), visibility="owner only")
 
 
+def _since(stamp: Any) -> float:
+    """Days since an ISO time (0 when unreadable)."""
+    try:
+        then = datetime.fromisoformat(str(stamp))
+    except (TypeError, ValueError):
+        return 0.0
+    if then.tzinfo is None:
+        then = then.astimezone()
+    return (datetime.now().astimezone() - then).total_seconds() / 86400
+
+
+def _age(vault: Path, data: dict[str, Any]) -> dict[str, Any]:
+    stale = int(settings.get(vault, "queue.stale_days").get("value") or 0)
+    reask, closed, apply_default = [], [], []
+    if stale <= 0:
+        return {"reask": reask, "closed": closed, "apply_default": apply_default, "stale_days": stale}
+    stamp = state.now_iso()
+    for item in data["items"]:
+        if item.get("status") != "open" or item.get("kind") not in QUEUE_KINDS:
+            continue
+        if not item.get("reasked_at"):
+            if _since(item.get("aging_from") or item.get("first_seen")) >= stale:
+                item["reasked_at"] = stamp
+                reask.append({"id": item["id"], "title": item["title"], "recommended": item.get("recommended") or ""})
+            continue
+        if _since(item["reasked_at"]) < stale:
+            continue
+        item["resolved_at"] = stamp
+        if item.get("default_tier") == "silent" and item.get("recommended"):
+            item["status"] = "defaulted"
+            item["answer"] = item["recommended"]
+            apply_default.append(_route(item))
+        else:
+            item["status"] = "no-answer"
+        closed.append({"id": item["id"], "title": item["title"], "status": item["status"]})
+    if reask or closed:
+        append_event(vault, {"event": "queue_aged", "reasked": len(reask), "closed": len(closed)})
+    return {"reask": reask, "closed": closed, "apply_default": apply_default, "stale_days": stale}
+
+
+def _route(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": item["id"], "kind": item["kind"], "title": item["title"], "answer": item.get("answer") or "",
+        "skill": item.get("skill") or DEFAULT_SKILL.get(item["kind"], "core"), "on_answer": item.get("on_answer") or "",
+        "target": item.get("target") or "", "person": item.get("person") or "",
+        "source_link": item.get("source_link") or "",
+        "gate": ("apply through the owning skill's review gates; the owner's answer approves this item only"
+                 if item.get("status") == "answered" else
+                 "silent-tier default after no answer: apply as a silent write with this entry as the source"),
+    }
+
+
+def _sort_stamp(item: dict[str, Any]) -> str:
+    return str(item.get("first_seen") or item.get("staged_at") or "")
+
+
+def _pending_rows(data: dict[str, Any]) -> list[tuple[str, str, list[dict[str, Any]]]]:
+    open_rows = [i for i in data["items"] if i.get("status") == "open"]
+    return [(kind, label, sorted((i for i in open_rows if i.get("kind") == kind), key=_sort_stamp))
+            for kind, label in GROUPS]
+
+
+def _view(item: dict[str, Any], n: int, stale: int) -> dict[str, Any]:
+    row = {"n": n, "id": item["id"], "kind": item["kind"], "title": item["title"],
+           "person": item.get("person") or "", "source": item.get("source") or "",
+           "source_link": item.get("source_link") or "", "since": _sort_stamp(item)[:10]}
+    if item["kind"] in QUEUE_KINDS:
+        row.update(context=item.get("context") or "", on_answer=item.get("on_answer") or "",
+                   options=item.get("options") or [], recommended=item.get("recommended") or "",
+                   seen_count=int(item.get("seen_count") or 1), last_seen=str(item.get("last_seen") or "")[:10],
+                   skill=item.get("skill") or "", default_tier=item.get("default_tier") or "confirm",
+                   asked_again=bool(item.get("reasked_at")))
+        if item.get("reasked_at") and stale > 0:
+            row["closes_after_days"] = stale
+    else:
+        row.update(due=item.get("due") or "", evidence=item.get("evidence") or "")
+    return row
+
+
+def _markdown(groups: list[dict[str, Any]], total: int, day: str) -> str:
+    lines = [f"# Pending on you, {day}", ""]
+    if not total:
+        return "\n".join(lines + ["Nothing is waiting on you.", ""])
+    lines += [f"{total} open. Answer in one reply by number, for example "
+              "\"1 yes, 2 the second option, 4 skip\". Say \"what's pending\" or use `/pending` to answer.", ""]
+    for group in groups:
+        if not group["items"]:
+            continue
+        lines += [f"## {group['label']} ({len(group['items'])})", ""]
+        for row in group["items"]:
+            seen = f", raised {row['seen_count']} times" if row.get("seen_count", 1) > 1 else ""
+            who = f" ({row['person']})" if row.get("person") else ""
+            lines.append(f"{row['n']}. **{row['title']}**{who}, since {row['since']}{seen}")
+            if row.get("asked_again"):
+                lines.append("   - Asked again: with no answer it closes as \"no answer\""
+                             + (", and the default applies" if row.get("default_tier") == "silent" else "") + ".")
+            for label, key in (("Why", "context"), ("Evidence", "evidence"), ("Due", "due"),
+                               ("With your answer", "on_answer")):
+                if row.get(key):
+                    lines.append(f"   - {label}: {row[key]}")
+            if row.get("options"):
+                rec = f" (recommended: {row['recommended']})" if row.get("recommended") else ""
+                lines.append(f"   - Options: {' / '.join(row['options'])}{rec}")
+            elif row.get("recommended"):
+                lines.append(f"   - Recommended: {row['recommended']}")
+            src = row.get("source_link") or row.get("source")
+            if src:
+                lines.append(f"   - Source: {src}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _pending(vault: Path, data: dict[str, Any], limit: int = 0) -> dict[str, Any]:
+    stale = int(settings.get(vault, "queue.stale_days").get("value") or 0)
+    groups, numbers, n = [], {}, 0
+    for kind, label, rows in _pending_rows(data):
+        views = []
+        for item in rows:
+            n += 1
+            numbers[str(n)] = item["id"]
+            views.append(_view(item, n, stale))
+        groups.append({"kind": kind, "label": label, "count": len(views), "items": views})
+    data["listing"] = {"at": state.now_iso(), "numbers": numbers}
+    flat = [row for g in groups for row in g["items"]]
+    counts = {g["kind"]: g["count"] for g in groups}
+    counts["total"] = n
+    markdown = _markdown(groups, n, knowledge.today())
+    if limit > 0:
+        top = flat[:limit]
+        groups = [{**g, "items": [r for r in g["items"] if r in top]} for g in groups]
+    return {"groups": groups, "counts": counts, "top": flat[:3], "markdown": markdown,
+            "numbered_at": data["listing"]["at"]}
+
+
 def _resolve(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
-    ids = [str(i) for i in (kwargs.get("ids") or [])]
     decision = str(kwargs.get("decision") or "")
-    if not ids or decision not in DECISIONS:
-        return _common.error("pass ids and a decision: promote, dismiss, discussed or defer")
+    if decision not in DECISIONS:
+        return _common.error("pass ids (or numbers) and a decision: promote, dismiss, skip, discussed, defer or answer")
     if decision == "promote" and kwargs.get("approved") is not True:
         return _common.error("promotion creates real tasks: pass approved=true only after the user's reply")
     data = _store(vault)
-    done = []
-    for item in data["items"]:
-        if item["id"] in ids and item.get("status") == "open":
+    ids = [str(i) for i in (kwargs.get("ids") or [])]
+    listing = (data.get("listing") or {}).get("numbers") or {}
+    unknown_numbers = []
+    for num in kwargs.get("numbers") or []:
+        target = listing.get(str(num))
+        if target:
+            ids.append(target)
+        else:
+            unknown_numbers.append(num)
+    answers_raw = kwargs.get("answers") or {}
+    if not isinstance(answers_raw, dict):
+        return _common.error("'answers' maps an id or a number to the owner's answer text")
+    answers = {listing.get(str(k), str(k)): str(v) for k, v in answers_raw.items()}
+    ids += [i for i in answers if i not in ids]
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return _common.error("pass ids or numbers (numbers come from the last pending listing)")
+    by_id = {i["id"]: i for i in data["items"]}
+    done, refused, not_open = [], [], []
+    stamp = state.now_iso()
+    for item_id in ids:
+        item = by_id.get(item_id)
+        if item is None or item.get("status") != "open":
+            not_open.append(item_id)
+            continue
+        kind = item.get("kind")
+        if decision == "promote" and kind != "task":
+            refused.append({"id": item_id, "reason": f"only tasks are promoted; a {kind} is answered or skipped"})
+            continue
+        if decision == "discussed" and kind != "discussion":
+            refused.append({"id": item_id, "reason": "only discussion points are marked discussed"})
+            continue
+        if decision == "answer":
+            if kind not in QUEUE_KINDS:
+                refused.append({"id": item_id, "reason": "only questions and confirmations take an answer"})
+                continue
+            text = " ".join(str(answers.get(item_id, kwargs.get("answer") or "")).split())
+            if not text:
+                refused.append({"id": item_id, "reason": "no answer text for this item"})
+                continue
+            item["answer"] = text[:600]
+        if decision == "defer":
+            item["aging_from"] = stamp
+            item.pop("reasked_at", None)
+            item["deferred_at"] = stamp
+        else:
             item["status"] = DECISIONS[decision]
-            item["resolved_at"] = state.now_iso()
-            done.append({k: v for k, v in item.items() if k != "key"})
+            item["resolved_at"] = stamp
+        view = {k: v for k, v in item.items() if k != "key"}
+        if decision == "answer":
+            view["route"] = _route(item)
+        done.append(view)
     state.save(vault / STORE_REL, data)
     append_event(vault, {"event": "proposals_resolved", "decision": decision, "count": len(done)})
-    return _common.ok(decision=decision, items=done,
-                      next=("create each item in the tasks provider" if decision == "promote" else None))
+    nxt = {"promote": "create each item in the tasks provider",
+           "answer": "hand each answer to its route.skill, which applies it through its review gates"}.get(decision)
+    return _common.ok(decision=decision, items=done, refused=refused, not_open=not_open,
+                      unknown_numbers=unknown_numbers, next=nxt)
 
 
 def proposals(**kwargs: Any) -> dict:
@@ -248,4 +563,12 @@ def proposals(**kwargs: Any) -> dict:
         return _reconcile(vault_p, kwargs)
     if action == "duplicates":
         return _duplicates(vault_p)
-    return _common.error("action must be stage, list, resolve, reconcile or duplicates")
+    if action in ("pending", "age"):
+        data = _store(vault_p)
+        if action == "pending":
+            result = _pending(vault_p, data, max(0, int(kwargs.get("limit") or 0)))
+        else:
+            result = _age(vault_p, data)
+        state.save(vault_p / STORE_REL, data)
+        return _common.ok(**result, visibility="owner only")
+    return _common.error("action must be stage, list, pending, resolve, age, reconcile or duplicates")
