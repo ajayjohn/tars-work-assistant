@@ -4,8 +4,8 @@
 Covers staging with context and de-duplication across runs, the queue's own
 caps, the grouped and numbered pending listing, answering by number with a
 route to the owning skill, aging (re-ask once, then close; only silent-tier
-defaults apply), the owner-review note, the scheduled job, and the sessions
-source safety net for scheduled runs that left questions unstaged. Every name
+defaults apply), the queue check the answer skill makes, and the sessions
+safety net and backfill for scheduled runs that left questions unstaged. Every name
 and id is fictional.
 """
 from __future__ import annotations
@@ -231,9 +231,9 @@ class Aging(Base):
         qid = self.stage([_question("Link the fictional offsite note to the planning note?",
                                     options=["link", "leave"], recommended="link",
                                     default_tier="silent", skill="maintain")])["staged"][0]
-        self.backdate(qid, 30)
+        self.backdate(qid, 40)
         self.ok("proposals", action="age")
-        self.backdate(qid, 30, field="reasked_at")
+        self.backdate(qid, 40, field="reasked_at")
         r = self.ok("proposals", action="age")
         self.assertEqual(r["closed"][0]["status"], "defaulted")
         self.assertEqual(r["apply_default"][0]["answer"], "link")
@@ -241,44 +241,42 @@ class Aging(Base):
 
     def test_defer_restarts_the_clock(self) -> None:
         qid = self.stage([_question("Who owns the pricing review now?")])["staged"][0]
-        self.backdate(qid, 30)
+        self.backdate(qid, 40)
         self.ok("proposals", action="resolve", decision="defer", ids=[qid])
         self.assertEqual(self.ok("proposals", action="age")["reask"], [])
 
 
-class OwnerReview(Base):
-    def test_review_writes_the_days_pending_note(self) -> None:
-        self.stage([_question("Who owns the pricing review now?")])
-        r = self.ok("proposals", action="review")
-        today = datetime.now().date().isoformat()
-        self.assertEqual(r["note"], f"journal/{today[:7]}/{today}-pending.md")
-        text = (self.vault / r["note"]).read_text()
-        self.assertIn("tars/pending", text)
-        self.assertIn("tars-open-count: 1", text)
-        self.assertIn("1. **Who owns the pricing review now?**", text)
-        # Running again the same day rewrites the same note.
-        self.assertEqual(self.ok("proposals", action="review")["note"], r["note"])
-
-    def test_review_with_nothing_open_writes_nothing(self) -> None:
-        r = self.ok("proposals", action="review")
-        self.assertIsNone(r["note"])
-        self.assertEqual(r["counts"]["total"], 0)
-
-    def test_owner_review_is_a_known_job(self) -> None:
-        self.ok("write_setting", key="schedule", value={"owner-review": "0 17 * * 1-5"})
-        plan = self.ok("scheduled_jobs", action="plan")
-        job = plan["jobs"][0]
-        self.assertEqual(job["command"], "/tars:pending review")
-        self.assertIn("added to your queue", job["prompt"])
-        self.assertIn('proposals(action="stage"', job["prompt"])
-
+class SettingsAndLookup(Base):
     def test_queue_settings_have_defaults(self) -> None:
         r = self.ok("read_setting", key="queue")
-        self.assertEqual(r["value"], {"stale_days": 7, "caps.per_run": 10, "caps.open": 50})
+        self.assertEqual(r["value"], {"stale_days": 30, "caps.per_run": 10, "caps.open": 50})
+
+    def test_no_scheduled_review_job(self) -> None:
+        self.ok("write_setting", key="schedule", value={"owner-review": "0 17 * * 1-5"})
+        plan = self.ok("scheduled_jobs", action="plan")
+        self.assertEqual(plan["jobs"], [])
+        self.assertIn("unknown job", plan["problems"][0])
+        self.assertEqual(self.call("proposals", action="review")["status"], "error")
+
+    def test_scheduled_prompt_requires_staging(self) -> None:
+        self.ok("write_setting", key="schedule", value={"sweep": "0 7 * * 1-5"})
+        prompt = self.ok("scheduled_jobs", action="plan")["jobs"][0]["prompt"]
+        self.assertIn("added to your queue", prompt)
+        self.assertIn('proposals(action="stage"', prompt)
+
+    def test_list_query_finds_unsettled_facts_about_a_subject(self) -> None:
+        self.stage([_question("Who owns the pricing review now?"),
+                    {"kind": "confirm", "title": "Morgan Example is now Director of Ops",
+                     "context": "Forwarded org mail", "target": "memory/people/Morgan Example.md"}])
+        hits = self.ok("proposals", action="list", query="morgan example")["proposals"]
+        self.assertEqual([h["kind"] for h in hits], ["confirm"])
+        self.assertEqual(self.ok("proposals", action="list", query="pricing")["count"], 1)
+        self.assertEqual(self.ok("proposals", action="list", query="nobody here")["count"], 0)
 
 
 class SessionsSafetyNet(Base):
-    def _marker(self, sid: str, prompt: str, final: str, captured: bool) -> None:
+    def _marker(self, sid: str, prompt: str, final: str, captured: bool, read: bool = False,
+                days_ago: float = 0) -> None:
         transcript = self.tmp / f"{sid}.jsonl"
         lines = [
             {"type": "user", "message": {"role": "user", "content": prompt}, "timestamp": "2026-12-17T07:00:00Z"},
@@ -288,9 +286,9 @@ class SessionsSafetyNet(Base):
         transcript.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
         marker = self.vault / "inbox" / "sessions" / f"{sid}.json"
         marker.parent.mkdir(parents=True, exist_ok=True)
-        stamp = state.now_iso()
+        stamp = (datetime.now().astimezone() - timedelta(days=days_ago)).isoformat(timespec="seconds")
         marker.write_text(json.dumps({"session_id": sid, "started_at": stamp, "ended_at": stamp,
-                                      "captured_live": captured, "read_at": None,
+                                      "captured_live": captured, "read_at": stamp if read else None,
                                       "transcript_path": str(transcript), "cwd": str(self.vault)}))
 
     def test_scheduled_run_with_unstaged_questions_is_returned(self) -> None:
@@ -314,6 +312,31 @@ class SessionsSafetyNet(Base):
         entry = self.ok("session_digest", action="list")["sessions"][0]
         self.assertEqual(entry["queue_line"], "2 added to your queue")
         self.assertEqual(entry["candidates"], [])
+
+    def test_backfill_finds_already_digested_runs_once(self) -> None:
+        final = "Status: complete.\n\nOpen questions:\n- Which note should the vendor call go to?\n"
+        self._marker("old-sched", "# Scheduled run: sweep\n\nThis is an unattended TARS run.", final,
+                     True, read=True, days_ago=3)
+        self._marker("too-old", "# Scheduled run: sweep\n\nThis is an unattended TARS run.", final,
+                     True, read=True, days_ago=45)
+        self._marker("chat", "what is on today", "Nothing. Open questions:\n- none", True, read=True)
+        r = self.ok("session_digest", action="unstaged")
+        self.assertEqual([x["session_id"] for x in r["runs"]], ["old-sched"])
+        self.assertEqual(r["runs"][0]["candidates"], ["Which note should the vendor call go to?"])
+        self.ok("proposals", action="stage", run_id="old-sched", items=[
+            {"kind": "question", "title": r["runs"][0]["candidates"][0], "source": "scheduled run"}])
+        self.ok("session_digest", action="checked", session_ids=["old-sched"])
+        again = self.ok("session_digest", action="unstaged")
+        self.assertEqual(again["runs"], [])
+        self.assertEqual(again["scanned"], 0)  # the chat marker was marked checked on the first scan
+        self.assertEqual(len(self.ok("session_digest", action="unstaged", days=60)["runs"]), 1)
+
+    def test_record_marks_a_run_checked(self) -> None:
+        self._marker("sched-3", "# Scheduled run: lint\n\nThis is an unattended TARS run.",
+                     "Open questions:\n- Prune the stale branch?", True)
+        self.ok("session_digest", action="list")
+        self.ok("session_digest", action="record", session_id="sched-3", outcome="digested")
+        self.assertEqual(self.ok("session_digest", action="unstaged")["runs"], [])
 
 
 if __name__ == "__main__":

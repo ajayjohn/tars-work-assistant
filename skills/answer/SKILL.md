@@ -132,6 +132,11 @@ Unresolved or ambiguous capabilities follow core →
 - **Build links, don't type them.** Reuse the note names retrieval returns; to
   link a name you did not get from search, call `format_wikilink` first
   (core → "Wikilink discipline").
+- **Flag what is unsettled.** For a question about a person, decision or
+  subject in memory (not schedule or task lists), make one
+  `proposals(action="list", query=<subject>)` call. An open `confirm` or
+  `question` on it means TARS already knows the fact is in doubt: answer, then
+  add one line, "Unsettled: <title> (waiting on you in `/pending`)".
 - **Web search is last.** Never answer an internal question from the web
   alone.
 

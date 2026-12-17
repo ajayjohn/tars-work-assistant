@@ -252,15 +252,17 @@ def validate_owner_queue_contract() -> None:
                                               "N added to your queue"],
         "skills/core/references/pending.md": ['proposals(action="pending")', 'proposals(action="age")',
                                               'decision="answer"', "numbers", "route", "review gates",
-                                              "never stage them in the tasks provider", "owner-review"],
+                                              "never stage them in the tasks provider",
+                                              'session_digest(action="unstaged")'],
         "skills/maintain/references/sweep.md": ['kind="confirm"', 'kind="question"', 'check: "unstaged"',
                                                 "added to your queue", 'proposals(action="pending")'],
         "skills/maintain/SKILL.md": ["owner queue", "added to your queue"],
         "skills/meeting/references/persistence.md": ['kind="confirm"', "added to your queue"],
         "skills/briefing/references/daily.md": ['proposals(action="pending", limit=3)', "Pending on you"],
-        "commands/pending.md": ["skills/core/references/pending.md", "review"],
-        "docs/CAPTURE.md": ["owner-review", "seen_count", "queue.stale_days"],
-        "docs/SETTINGS.md": ["queue.stale_days", "queue.caps.per_run", "queue.caps.open", "owner-review"],
+        "commands/pending.md": ["skills/core/references/pending.md"],
+        "skills/answer/SKILL.md": ['proposals(action="list", query=', "Unsettled"],
+        "docs/CAPTURE.md": ["seen_count", "queue.stale_days", "Earlier runs too"],
+        "docs/SETTINGS.md": ["queue.stale_days", "queue.caps.per_run", "queue.caps.open"],
     }
     problems = [f"{rel} missing {needle!r}" for rel, needles in checks.items()
                 for needle in needles if needle not in folded(rel)]

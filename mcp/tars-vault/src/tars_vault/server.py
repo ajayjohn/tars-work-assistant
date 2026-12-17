@@ -161,13 +161,15 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "session_digest": {
-        "description": "Sessions source for the sweep: list unread session markers, read one session's conversation text (paged), or record it as digested in the day's session-digest record. Each session is read once.",
+        "description": "Sessions source for the sweep: list unread session markers (scheduled runs come back with the open questions their final message left unstaged), read one session's conversation text (paged), or record it as digested in the day's session-digest record. Each session is read once. unstaged (days, default 30) is the owner-queue backfill: scheduled runs not yet checked, read or not, with their candidates; checked(session_ids) marks them done.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
-                "action": {"type": "string", "enum": ["list", "read", "record"]},
+                "action": {"type": "string", "enum": ["list", "read", "record", "unstaged", "checked"]},
                 "session_id": {"type": "string"},
+                "session_ids": {"type": "array", "items": {"type": "string"}},
+                "days": {"type": "integer", "description": "unstaged: how far back to look (default 30)."},
                 "offset": {"type": "integer"},
                 "max_chars": {"type": "integer"},
                 "outcome": {"type": "string", "enum": ["digested", "nothing-durable", "skipped"]},
@@ -214,13 +216,13 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "proposals": {
-        "description": "The owner's private queue of everything waiting on them: task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; dismiss, skip, discussed, defer; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), review (age, pending, then write the day's pending note), reconcile (against provider items the agent read: vanished ids are marked orphaned, never deleted) or duplicates (pairs among open entries, run after reconcile). Never sent to the tasks provider except promoted tasks.",
+        "description": "The owner's private queue of everything waiting on them: task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; dismiss, skip, discussed, defer; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), reconcile (against provider items the agent read: vanished ids are marked orphaned, never deleted) or duplicates (pairs among open entries, run after reconcile). Never sent to the tasks provider except promoted tasks.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
-                "action": {"type": "string", "enum": ["stage", "list", "pending", "resolve", "age", "review",
-                                                      "reconcile", "duplicates"]},
+                "action": {"type": "string", "enum": ["stage", "list", "pending", "resolve", "age", "reconcile",
+                                                      "duplicates"]},
                 "provider_items": {"type": "array", "items": {"type": "object"},
                                    "description": "reconcile: [{id, title?, status?}] as read from the tasks provider."},
                 "lookups": {"type": "object", "description": "reconcile: {provider id: true if it exists, false if gone}."},
@@ -238,6 +240,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                                                       "answered", "no-answer", "defaulted", "all"]},
                 "kind": {"type": "string", "enum": ["task", "discussion", "question", "confirm"]},
                 "person": {"type": "string"},
+                "query": {"type": "string", "description": "list: keep entries whose title, context, target or person contain every word."},
                 "ids": {"type": "array", "items": {"type": "string"}},
                 "numbers": {"type": "array", "items": {"type": "integer"},
                             "description": "resolve: item numbers from the last pending listing, instead of ids."},

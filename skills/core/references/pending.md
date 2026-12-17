@@ -47,17 +47,27 @@ repeated), or "nothing added to your queue".
 
 ## Answering: "what's pending on me", `/pending`
 
-1. `proposals(action="age")`: items open `queue.stale_days` are re-asked once
-   (shown with "asked again"); items re-asked and still unanswered after
-   another `queue.stale_days` close as `no-answer`. `apply_default` lists the
-   few that closed with a silent-tier default: hand each to its `skill` as a
-   silent write citing the queue entry. Nothing confirm-tier is ever applied
-   by default.
-2. `proposals(action="pending")`: show `markdown` as it is. Items are grouped
+1. **Catch up on runs that never staged.** `session_digest(action="unstaged")`
+   returns scheduled runs from the last 30 days whose questions were never
+   checked, including runs from before the queue existed and runs the sweep
+   already digested. For each run, stage every one of its `candidates` that
+   is a question or a held fact (`kind="question"` or `"confirm"`,
+   `run_id` = its session id, `source` = "scheduled run", context from its
+   `final_message`); repeats only bump the existing entry. Then
+   `session_digest(action="checked", session_ids=[...])`. Once caught up this
+   returns nothing. A run whose transcript is gone cannot be recovered
+   (`transcripts_missing`); say so once.
+2. `proposals(action="age")`: items open `queue.stale_days` (default 30) are
+   re-asked once (shown with "asked again"); items re-asked and still
+   unanswered after another `queue.stale_days` close as `no-answer`.
+   `apply_default` lists the few that closed with a silent-tier default: hand
+   each to its `skill` as a silent write citing the queue entry. Nothing
+   confirm-tier is ever applied by default.
+3. `proposals(action="pending")`: show `markdown` as it is. Items are grouped
    (questions, confirmations, task proposals, discussion points), numbered
    across groups, oldest first, each with its context, options, the
    recommended default and the source.
-3. The owner answers in one reply, for example "1 Robin, 2 yes, 3 the second
+4. The owner answers in one reply, for example "1 Robin, 2 yes, 3 the second
    option, 5 skip, 6 promote". Map it to `resolve` calls by decision, passing
    `numbers` (from this listing) instead of ids:
    - questions and confirmations: `decision="answer"` with
@@ -66,22 +76,14 @@ repeated), or "nothing added to your queue".
    - tasks: `decision="promote", approved=true` (then create them in the tasks
      provider), discussion points: `decision="discussed"`.
    An option named by position ("the second option") becomes that option's text.
-4. Each answered item comes back with a `route`: load that skill's reference
+5. Each answered item comes back with a `route`: load that skill's reference
    and apply the answer through its review gates. The owner's answer approves
    that item only; a correction ("no, it is Lee") is a new silent-tier fact
    from the owner.
-5. Close with one line: answered, skipped, deferred, still open.
+6. Close with one line: answered, skipped, deferred, still open.
 
 Ambiguous replies ("yes to all"): confirm the reading once before resolving.
 
-## End-of-day note (`owner-review` job)
-
-The optional `owner-review` job in the `schedule` setting runs
-`/tars:pending review` unattended: `proposals(action="review")` ages the
-queue, writes `journal/YYYY-MM/YYYY-MM-DD-pending.md` (rewritten if it runs
-again that day; nothing is written when the queue is empty) and returns the
-counts. It asks nothing and applies nothing except `apply_default` items.
-End with the status line and "N open in your queue".
-
 The daily briefing shows the open count and the top three
-(`proposals(action="pending", limit=3)`).
+(`proposals(action="pending", limit=3)`); the answer skill flags an open
+question or confirmation about the subject it was asked about.

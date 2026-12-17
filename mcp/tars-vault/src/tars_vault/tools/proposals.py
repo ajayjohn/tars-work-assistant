@@ -27,7 +27,9 @@ Actions:
   stage    {items: [{kind, title, person?, due?, source, source_link?, evidence?, external_id?}],
             run_id?, source_item?} -> staged ids; rejects duplicates and anything
             past ``sweep.caps.per_item`` (per source item) or ``sweep.caps.per_run``.
-  list     {status?: open, kind?, person?} -> the owner's queue.
+  list     {status?: open, kind?, person?, query?} -> the owner's queue. ``query``
+            keeps entries whose title, context, target or person contain every
+            word of it (the answer skill's check for unsettled facts).
   reconcile {provider_items: [{id, title?, status?}], lookups?: {id: true|false},
             provider_items_complete?: bool} -> compares open entries that carry an
             ``external_id`` with what the agent read from the tasks provider
@@ -46,8 +48,6 @@ Actions:
             (``reask``), then closed: ``defaulted`` (returned in
             ``apply_default``) only when ``default_tier`` is silent, else
             ``no-answer``. Nothing confirm-tier is ever applied by default.
-  review   {} -> ``age``, then ``pending``, then writes the day's pending note
-            ``journal/YYYY-MM/YYYY-MM-DD-pending.md`` (the ``owner-review`` job).
   resolve  {ids | numbers, decision: promote|dismiss|skip|discussed|defer|answer,
             approved?, answer?, answers?} -> ``promote`` (tasks only) needs
             approved=true (the user's reply) and returns the items for the skill
@@ -77,7 +77,6 @@ DECISIONS = {"promote": "promoted", "dismiss": "dismissed", "skip": "dismissed",
 GROUPS = (("question", "Questions"), ("confirm", "Confirmations"), ("task", "Task proposals"),
           ("discussion", "Discussion points"))
 DEFAULT_SKILL = {"question": "core", "confirm": "learn"}
-PENDING_NOTE = "journal/{month}/{day}-pending.md"
 MAX_OPTIONS = 6
 STOP = {"a", "an", "the", "to", "for", "of", "and", "or", "on", "in", "with", "about", "re"}
 
@@ -327,12 +326,19 @@ def _list(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     status = str(kwargs.get("status") or "open")
     kind = kwargs.get("kind")
     person = str(kwargs.get("person") or "").strip().lower()
+    words = str(kwargs.get("query") or "").lower().split()
+
+    def matches(i: dict[str, Any]) -> bool:
+        hay = " ".join(str(i.get(k) or "") for k in ("title", "context", "target", "person")).lower()
+        return all(w in hay for w in words)
+
     rows = [
         {k: v for k, v in i.items() if k != "key"}
         for i in _store(vault)["items"]
         if (status == "all" or i.get("status") == status)
         and (not kind or i.get("kind") == kind)
         and (not person or str(i.get("person") or "").lower() == person)
+        and (not words or matches(i))
     ]
     return _common.ok(proposals=rows, count=len(rows), visibility="owner only")
 
@@ -471,23 +477,6 @@ def _pending(vault: Path, data: dict[str, Any], limit: int = 0) -> dict[str, Any
             "numbered_at": data["listing"]["at"]}
 
 
-def _review(vault: Path, data: dict[str, Any]) -> dict[str, Any]:
-    aged = _age(vault, data)
-    listing = _pending(vault, data)
-    note_rel = None
-    if listing["counts"]["total"]:
-        day = knowledge.today()
-        note_rel = PENDING_NOTE.format(month=day[:7], day=day)
-        note = vault / note_rel
-        fm = {"tags": ["tars/journal", "tars/pending"], "tars-date": day, "tars-as-of": day,
-              "tars-nature": "record", "tars-open-count": listing["counts"]["total"], "tars-created": day}
-        note.parent.mkdir(parents=True, exist_ok=True)
-        _common.write_note_text(note, _common.build_note_text(fm, listing["markdown"]), backup=False)
-        knowledge.log_change(vault, note_rel, "proposals", f"pending note: {listing['counts']['total']} open")
-    append_event(vault, {"event": "owner_review", "open": listing["counts"]["total"]})
-    return {**listing, **aged, "note": note_rel}
-
-
 def _resolve(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     decision = str(kwargs.get("decision") or "")
     if decision not in DECISIONS:
@@ -574,14 +563,12 @@ def proposals(**kwargs: Any) -> dict:
         return _reconcile(vault_p, kwargs)
     if action == "duplicates":
         return _duplicates(vault_p)
-    if action in ("pending", "age", "review"):
+    if action in ("pending", "age"):
         data = _store(vault_p)
         if action == "pending":
             result = _pending(vault_p, data, max(0, int(kwargs.get("limit") or 0)))
-        elif action == "age":
-            result = _age(vault_p, data)
         else:
-            result = _review(vault_p, data)
+            result = _age(vault_p, data)
         state.save(vault_p / STORE_REL, data)
         return _common.ok(**result, visibility="owner only")
-    return _common.error("action must be stage, list, pending, resolve, age, review, reconcile or duplicates")
+    return _common.error("action must be stage, list, pending, resolve, age, reconcile or duplicates")

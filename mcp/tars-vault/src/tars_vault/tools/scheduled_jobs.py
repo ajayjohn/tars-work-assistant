@@ -8,7 +8,6 @@ Each entry is a cron string, or ``{cron, run}`` for a custom job. Known jobs:
   weekly-prepare      /tars:briefing weekly prepare
   weekly-maintenance  /tars:maintain weekly
   lint                /tars:lint
-  owner-review        /tars:pending review   (writes the day's pending note)
 
 Times: crons in the ``schedule`` setting are in the owner's ``timezone``
 setting. Host schedulers run crons in the computer's own zone, so ``plan``
@@ -49,7 +48,6 @@ KNOWN = {
     "weekly-prepare": "/tars:briefing weekly prepare",
     "weekly-maintenance": "/tars:maintain weekly",
     "lint": "/tars:lint",
-    "owner-review": "/tars:pending review",
 }
 
 

@@ -133,17 +133,26 @@ with one line, "N added to your queue". As a safety net, the sweep's
 with the open questions and held items listed in their final message, and
 stages any that are missing (repeats only bump the existing entry).
 
+**Earlier runs too.** `/pending` first catches up: it scans scheduled runs
+from the last 30 days that were never checked (including runs from before
+4.1.0 and runs the sweep already digested), stages what their final message
+left open, and marks each run checked, so the scan happens once per run. A run
+whose transcript is no longer on the machine cannot be recovered.
+
 **One place to answer.** "What's pending on me" or `/pending` lists every open
 item across days: questions, confirmations, task proposals, discussion points,
 numbered and oldest first, each with its context and source. The owner
 answers in one reply ("1 yes, 2 the second option, 4 skip"). Each answer goes
-back to the skill that owns it and through that skill's review gates.
+back to the skill that owns it and through that skill's review gates. The
+daily briefing shows the open count and the top three. There is no scheduled
+delivery: the queue waits until the owner asks.
 
-**One delivery time.** The optional `owner-review` job writes one
-`journal/YYYY-MM/YYYY-MM-DD-pending.md` a day. The daily briefing shows the
-open count and the top three.
+**Used when answering.** A lookup about a person, decision or subject checks
+the queue with one filtered call; an open question or confirmation about it
+is named in the answer as unsettled. Nothing about the queue is loaded on
+other turns.
 
-**Aging.** After `queue.stale_days` an unanswered item is asked again once
+**Aging.** After `queue.stale_days` (30) an unanswered item is asked again once
 with its default; after as long again it closes as "no answer". A default is
 applied on its own only when it is silent-tier; a confirmation never is.
 
