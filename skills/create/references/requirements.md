@@ -144,4 +144,5 @@ is the normal Steps 4 to 8.
 
 Follow core → "Unattended runs". Draft from the workspace and sources only,
 tag every gap `[assumption]` or list it as an open question, never invent a
-requirement, target or owner, and end with status and the open questions.
+requirement, target or owner, and end with status and "N added to your queue" (each open question that
+needs the owner is staged as a queue question, `skill="create"`).

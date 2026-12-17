@@ -23,7 +23,7 @@ tasks and deadlines in it. Work from its facts; do not recompute them.
   reschedule a task or deadline without the owner's yes.
 - **Before and after.** On the `prepare_by` day, the briefing leads with what
   must be done before leaving. On the `catch_up_on` day it leads with catch-up:
-  what changed while away, with the sweep's held items.
+  what changed while away, with the owner queue's count (`/pending`).
 - **Capacity.** The weekly plan counts `half` days as half and `none` days as
   unavailable; it never fills an away day with focus work.
 - **Tentative periods** (`confidence` other than confirmed) are mentioned once

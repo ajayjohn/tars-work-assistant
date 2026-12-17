@@ -77,6 +77,7 @@ block the base workflow unless the user explicitly requested that extension.
 
 ## Degradation messaging convention
 
+Resolve integrations by capability, never by hard-coded server name.
 `resolve_capability` always returns `status: ok` plus `resolution`:
 
 - `resolved`: use `tools` (and load `extension_id` first when present).
@@ -107,6 +108,7 @@ Common natural-language routes:
 | "Extract tasks", "what's on my plate", "mark done" | `skills/tasks/` |
 | Strategy, tradeoffs, stress test, poke holes, room, forge, risk analysis | `skills/think/` |
 | Brainstorm, non-obvious ideas, naming, positioning, creative options | `skills/ideate/` |
+| "What's pending on me", "what do you need from me", `/pending` | `references/pending.md` |
 | "Pick up where we left off", resume a session | `session_log(action="list")`, then the skill in the log's `tars-skill` |
 | Draft or refine stakeholder communication | `skills/communicate/` |
 | Focus area or initiative plan, status, performance | `skills/initiative/` |
@@ -174,9 +176,14 @@ marks the session captured, so the sweep will not digest it again.
 A run is unattended only on an unambiguous signal: a scheduled-run prompt, or
 an explicit "unattended" in the request. Then read `_system/user-model.md` and
 `_system/working-agreement.md` first (`read_system_file`); ask nothing; apply
-silent-tier writes only; stage everything else as proposals or open questions;
-never invent detail to fill a gap. End with a status line (complete, partial or
-blocked), the assumptions made, and the open questions for the owner.
+silent-tier writes only; never invent detail to fill a gap. Stage everything
+else through the helper before finishing: tasks and discussion points as
+proposals, every open question as `kind="question"` and every held item
+(confirm tier) as `kind="confirm"`, each with `context`, `source_link`,
+`on_answer`, `options`, `recommended` and the owning `skill`
+(`references/pending.md`). Never leave one only in the reply. End with a
+status line (complete, partial or blocked) and the assumptions made; the last
+line is only "N added to your queue".
 
 ## Session self-evaluation
 
@@ -190,27 +197,13 @@ nothing and log nothing.
 ## Wikilink discipline
 
 Never hand-form `[[...]]` from raw text: a misspelled or smart-quoted link
-creates a phantom note and spreads across memory, journal and tasks. Before
-writing a link, call `mcp__tars_vault__format_wikilink(text, kind)` and branch
-on `status`:
-
-- `resolved`: use `link`.
-- `disambiguation_needed`: ask once with numbered candidates; unattended,
-  write plain text and list it as an open question.
-- `new_entity`: create the note only if it passes the durability test;
-  otherwise write plain text. Never link to a note that does not exist.
-- `error`: write plain text.
-
-Links returned by search may be reused as they are. Create link targets before
-the notes that cite them. The helper and hooks reject links with curly quotes
-or illegal characters; fix the call, not the content.
-
-## Degradation
-
-Resolve integrations by capability, never by hard-coded server name. When an
-optional capability is unavailable, keep working with workspace data and emit
-the one line from "Degradation messaging convention", for example
-`Calendar not connected. Schedule section skipped. Connect via /welcome to enable.`
+creates a phantom note. Call `mcp__tars_vault__format_wikilink(text, kind)`
+first and branch on `status`: `resolved`, use `link`; `disambiguation_needed`,
+ask once with numbered candidates (unattended: plain text and a staged
+question); `new_entity`, create the note only if it passes the durability
+test, else plain text; `error`, plain text. Never link to a note that does not
+exist. Search links may be reused; create link targets before the notes that
+cite them. When the helper rejects a link, fix the call, not the content.
 
 ## Help routing
 
@@ -235,3 +228,4 @@ Load these only when needed:
 - `references/names-and-dates.md`: name resolution and date defaults
 - `references/harness.md`: budgets, write discipline, harness review
 - `references/preflight.md`: canonical pre-flight block
+- `references/pending.md`: the owner queue, `/pending` and answering in one reply

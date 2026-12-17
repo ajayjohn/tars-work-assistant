@@ -9,7 +9,8 @@ Briefs for parallel gathering are in `gather.md`.
   its tasks as `items` plus `scope="focus-areas"`; without one, `scope="workspace"`.
   The daily list holds only fresh and aging items, ranked by a weight that fades
   with age. Stale items wait for the weekly batch; never list them today.
-- Open proposals (`proposals(action="list")`) staged since the last briefing.
+- The owner queue: `proposals(action="pending", limit=3)` for the open counts
+  per group and the top three items.
 - `context_gaps`, the last sweep (`sweep_state(action="status")`), inbox count.
 - For each meeting's main attendees and subject: `context_bundle` for current
   state, `entity_timeline` for what changed since the last meeting.
@@ -33,7 +34,10 @@ there is content:
   the due date. Note which task relates to which meeting.
 - **People I'm meeting**: context, open items, responses owed, one thing to
   ask about.
-- **New proposals** and anything the sweep held for confirmation.
+- **Pending on you**: the queue's open count by group (questions,
+  confirmations, task proposals, discussion points) and the top three items,
+  each with its number, title and recommended default; then: say `/pending`
+  or "what's pending" to answer. Leave the section out when nothing is open.
 - **Focus opportunities**: open block, suggested task.
 - **Unrecognized people**.
 - **System status**: live counts, inbox items pending, last sweep.

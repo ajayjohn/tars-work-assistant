@@ -161,5 +161,5 @@ short citation. Evidence from these sources is indirect, so replacing or
 contradicting a living fact is confirm-tier: show both values with sources and
 dates. Adding a fact that contradicts nothing follows the silent tier.
 Disputed and unverified claims are never written as fact. On an unattended
-run, stage confirm-tier findings and list them as open questions (core →
-"Unattended runs").
+run, stage confirm-tier findings in the owner queue as `kind="confirm"`
+(core → "Unattended runs").

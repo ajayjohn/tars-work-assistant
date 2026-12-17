@@ -59,7 +59,7 @@ tars/
 └── CONTRIBUTING.md
 ```
 
-The framework currently ships 15 skills, 15 slash-command wrappers, and deterministic scripts.
+The framework currently ships 15 skills, 16 slash-command wrappers, and deterministic scripts.
 
 ## Deployed workspace layout
 

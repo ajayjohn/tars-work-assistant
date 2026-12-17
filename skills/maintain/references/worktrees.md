@@ -2,7 +2,7 @@
 
 When sessions run in isolated git worktrees, stale branches pile up. This mode
 lists them and lets the owner merge or prune each one. Attended only:
-unattended, produce the inventory as open questions and change nothing.
+unattended, stage one queue question per stale branch and change nothing.
 
 ## Inventory
 
