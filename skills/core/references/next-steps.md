@@ -70,4 +70,4 @@ When a step finishes and the next one is known, read `handoffs.on_complete`
 Pause only at the end of a phase, never for a menu after every step. The
 pressure test is always offered, never run unasked, before a decision record
 is written. Unattended runs never continue into a step that needs the owner;
-they name it as an open question (core → "Unattended runs").
+they stage it as a queue question (core → "Unattended runs").

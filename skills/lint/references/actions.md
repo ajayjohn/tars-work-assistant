@@ -46,8 +46,10 @@ Follow core → "Unattended runs". Apply the repair tier only, ask nothing,
 and write the rest (the same numbered queue, unapplied) as the lint record
 `journal/YYYY-MM/YYYY-MM-DD-lint.md` with `write_note_from_content`, so the
 weekly review or the next attended lint can act on it. When nothing was
-repaired and nothing is left, write no record. End with the status line,
-counts per tier, assumptions and open questions.
+repaired and nothing is left, write no record. Stage each item that needs
+the owner's decision as a queue question (`skills/core/references/pending.md`).
+End with the status line, counts per tier, assumptions and "N added to your
+queue".
 
 ## Applying approved fixes
 

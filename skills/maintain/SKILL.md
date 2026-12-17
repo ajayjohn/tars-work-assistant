@@ -68,9 +68,10 @@ Every mode that can run without a person has two variants. Detect unattended
 only as core → "Unattended runs" defines it (a scheduled-run prompt or an
 explicit "unattended"); never guess it from silence.
 
-- **Unattended**: ask nothing. Apply silent-tier facts, stage proposals, hold
-  everything else, and end with status (complete, partial, blocked),
-  assumptions and open questions.
+- **Unattended**: ask nothing. Apply silent-tier facts, stage proposals, and
+  stage every held item and open question in the owner queue (`confirm`,
+  `question`; `skills/core/references/pending.md`). End with status (complete,
+  partial, blocked), assumptions and "N added to your queue".
 - **Attended**: do the same work, then show held items and proposals as one
   numbered review (`skills/core/references/review-gates.md`). One review per
   run, not a question per item.

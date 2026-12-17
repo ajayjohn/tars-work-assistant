@@ -8,6 +8,7 @@ Each entry is a cron string, or ``{cron, run}`` for a custom job. Known jobs:
   weekly-prepare      /tars:briefing weekly prepare
   weekly-maintenance  /tars:maintain weekly
   lint                /tars:lint
+  owner-review        /tars:pending review   (writes the day's pending note)
 
 Times: crons in the ``schedule`` setting are in the owner's ``timezone``
 setting. Host schedulers run crons in the computer's own zone, so ``plan``
@@ -48,6 +49,7 @@ KNOWN = {
     "weekly-prepare": "/tars:briefing weekly prepare",
     "weekly-maintenance": "/tars:maintain weekly",
     "lint": "/tars:lint",
+    "owner-review": "/tars:pending review",
 }
 
 
@@ -57,7 +59,8 @@ def _template() -> str:
     except OSError:
         return ("# Scheduled run: {{job}}\n\nUnattended TARS run. Run the extension pre-flight first "
                 "(resolve_extension, then read_extension for every id in load). Run `{{command}}` in its "
-                "unattended variant. Do not ask questions. End with status, assumptions and open questions.\n")
+                "unattended variant. Do not ask questions. Stage every open question and held item with proposals(action=stage, "
+                "kind=question or confirm). End with status, assumptions and one line: N added to your queue.\n")
 
 
 def jobs_from_settings(vault: Path) -> tuple[list[dict[str, Any]], list[str]]:

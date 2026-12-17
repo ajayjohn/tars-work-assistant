@@ -95,7 +95,7 @@ Stage the kept candidates with `proposals(action="stage", items=[...])`
 and `evidence`: the sentence that made it a commitment). Also stage in the
 provider's proposed view when it declares `supports_proposed`, passing its
 id as `external_id`. Filtered candidates are not staged; list a count of
-them in the run's open questions only when an owner was ambiguous.
+them as a queue question (`kind="question"`) only when an owner was ambiguous.
 
 ## Create (after approval)
 

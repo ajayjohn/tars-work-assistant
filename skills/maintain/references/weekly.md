@@ -112,6 +112,6 @@ counts and "None" lines are not numbered.
 
 Then record the run:
 `housekeeping_state(action="record", section="last_run", values={weekly_review: "today", weekly_review_items: <numbered count>, weekly_review_path: "<path>"})`.
-End the run with the status line, the review file path, assumptions and open
-questions. Attended, show the same queue inline as one numbered review instead
+End the run with the status line, the review file path, assumptions and "N
+added to your queue" (open questions are staged, never only listed). Attended, show the same queue inline as one numbered review instead
 of waiting for the next session.

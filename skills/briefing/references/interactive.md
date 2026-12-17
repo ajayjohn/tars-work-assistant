@@ -19,9 +19,12 @@ batch and the understanding check.
 2. **Corrections and additions.** Apply what the owner says by tier (direct
    statements are silent-tier). Then show the proposals (and, weekly, the
    still-relevant batch and one belief at a time from the understanding check)
-   as one numbered list. Ask one question: which to promote, dismiss, defer,
-   or mark discussed? Grammar: `promote 1,3`, `dismiss 2`, `defer 4`,
-   `all`, `none`, or a correction in words.
+   as one numbered list (the owner queue from `proposals(action="pending")`,
+   so questions and confirmations come first). Ask one question: which to
+   answer, promote, dismiss, defer, or mark discussed? Grammar: `1 yes`,
+   `2 the second option`, `promote 3,5`, `dismiss 4`, `defer 6`, `all`,
+   `none`, or a correction in words; answers follow
+   `skills/core/references/pending.md`.
 3. **The plan.** Show the plan that results. Ask one question: lock it in?
 
 Persist only what the owner replied to: `proposals(action="resolve",

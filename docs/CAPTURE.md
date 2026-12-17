@@ -102,16 +102,50 @@ record in `journal/`.
 - **Caps.** Proposals are capped per source item and per run
   (`sweep.caps`). The helper enforces the caps and drops duplicates.
 - **Health.** Each run records per-source health and, when the tasks provider
-  declares `supports_heartbeat`, a heartbeat. No questions, no promotion.
+  declares `supports_heartbeat`, a heartbeat. No questions asked, no
+  promotion: held facts and open questions go to the owner queue.
 
-## Proposals
+## Proposals and the owner queue
 
-Candidates are a `task` or a `discussion` point (something to raise with a
-person; closed when a meeting covers it). They wait in the owner's private
-queue (`_system/proposals.json`, never indexed or shared) and, when the tasks
-provider declares `supports_proposed`, in its private proposed view too.
-Promotion needs the owner's reply. Without such a provider nothing about task
-creation changes except that unattended runs stage instead of asking.
+Everything waiting on the owner is one private queue (`_system/proposals.json`,
+never indexed or shared), with four kinds:
+
+- `task`: a commitment or ask. When the tasks provider declares
+  `supports_proposed` it is staged in its private proposed view too.
+  Promotion needs the owner's reply.
+- `discussion`: something to raise with a person; closed when a meeting
+  covers it.
+- `question`: something only the owner can settle (who owns it, which note,
+  an ambiguous name, a branch to prune).
+- `confirm`: a held fact. It replaces or contradicts a note, decides
+  something, or judges a person, so it waits for a yes.
+
+Questions and confirmations never go to the tasks provider. Each carries what
+prompted it, a source link, what TARS will do with the answer, options, a
+recommended default, the owning skill, the run that raised it, and when it was
+first and last seen. The same question raised by four sweeps is one entry with
+a `seen_count` of 4. They have their own caps (`queue.caps`).
+
+**Unattended runs stage, never list.** Every scheduled or unattended run
+stages its open questions and held items through the helper; its reply ends
+with one line, "N added to your queue". As a safety net, the sweep's
+`sessions` source returns scheduled runs it would otherwise skip as captured,
+with the open questions and held items listed in their final message, and
+stages any that are missing (repeats only bump the existing entry).
+
+**One place to answer.** "What's pending on me" or `/pending` lists every open
+item across days: questions, confirmations, task proposals, discussion points,
+numbered and oldest first, each with its context and source. The owner
+answers in one reply ("1 yes, 2 the second option, 4 skip"). Each answer goes
+back to the skill that owns it and through that skill's review gates.
+
+**One delivery time.** The optional `owner-review` job writes one
+`journal/YYYY-MM/YYYY-MM-DD-pending.md` a day. The daily briefing shows the
+open count and the top three.
+
+**Aging.** After `queue.stale_days` an unanswered item is asked again once
+with its default; after as long again it closes as "no answer". A default is
+applied on its own only when it is silent-tier; a confirmation never is.
 
 ## Focus areas and initiatives
 

@@ -39,13 +39,14 @@ After installing the plugin, run `/welcome`. It creates a local Markdown workspa
 
 ## What ships in the framework
 
-The framework ships with 15 skills, 15 slash-command wrappers, note templates, office content outlines, seven personas, live views for Obsidian mode, and deterministic maintenance scripts.
+The framework ships with 15 skills, 16 slash-command wrappers, note templates, office content outlines, seven personas, live views for Obsidian mode, and deterministic maintenance scripts.
 
 Core user-facing capabilities:
 - Adaptive briefings for day-start, week planning, re-entry after time away, sparse intake, and drift
 - Meeting processing that links transcripts, journal notes, decisions, and follow-through — with nuance-capture pass
 - Inbox processing for bulk transcripts, PDFs, decks, docs, screenshots, exports, and raw notes
 - Task extraction with accountability testing and duplicate checks; proposals wait for your approval, and stale work surfaces only in a weekly "still relevant?" batch
+- One private owner queue: questions and held facts from unattended runs are staged, not left in a run's reply; `/pending` (or "what's pending on me") lists everything open, numbered, and takes your answers in one reply; an optional `owner-review` job writes one pending note a day
 - Durable memory capture for people, initiatives, decisions, products, vendors, competitors, and organizational context
 - Hybrid fast lookup — FTS5 over memory, semantic over journal + transcripts + contexts, plus integrations
 - Workspace navigation helpers that build bounded context from Markdown: activity gaps, entity timelines, context bundles, and archive candidate review

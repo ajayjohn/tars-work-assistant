@@ -93,8 +93,9 @@ prompt, or the run says it is unattended); follow that contract.
 - **Unattended**: apply the repair tier only; ask nothing; hold every other
   fix, unapplied, in the lint record `journal/YYYY-MM/YYYY-MM-DD-lint.md`
   for the weekly review or the next attended lint. Write no record when the
-  run repaired nothing and found nothing. End with the status line, counts
-  per tier, assumptions and open questions.
+  run repaired nothing and found nothing. Stage each item that needs the
+  owner's decision in the owner queue (`kind="question"`). End with the
+  status line, counts per tier, assumptions and "N added to your queue".
 
 ## Scheduling
 

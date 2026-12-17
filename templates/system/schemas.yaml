@@ -347,6 +347,21 @@ session-digest:
     - tars-supersedes
     - tars-superseded-by
 
+# Pending note: the owner-review job's snapshot of the owner queue for one day
+# (proposals action=review). Rewritten when the job runs again that day.
+pending:
+  required_tags: [tars/journal, tars/pending]
+  required_properties:
+    - tars-date
+    - tars-created
+  optional_properties:
+    - tars-nature
+    - tars-as-of
+    - tars-open-count
+  property_rules:
+    tars-open-count:
+      type: number
+
 # Append-only thinking-session log (session_log tool): one line per entry under
 # "## Log"; closed with an outcome. learn reads closed logs afterwards.
 session-log:
