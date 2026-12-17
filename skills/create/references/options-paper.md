@@ -104,5 +104,5 @@ As `requirements.md` → "Saving", with `tars-type: options-paper`.
 ## Unattended
 
 Follow core → "Unattended runs": draft the paper, tag TARS-chosen weights as
-assumptions, write no decision record, and end with status and open
-questions.
+assumptions, write no decision record, stage each open choice as a queue question
+(`skill="create"`), and end with status and "N added to your queue".

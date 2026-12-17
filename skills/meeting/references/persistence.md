@@ -92,5 +92,7 @@ End every run with:
 - names left unresolved
 - errors, or "None"
 
-Unattended runs end with the status line, assumptions and open questions from
-core → "Unattended runs".
+Unattended runs stage every held memory item (`kind="confirm"`), unresolved
+name and unmatched meeting (`kind="question"`) in the owner queue, then end
+with the status line, assumptions and "N added to your queue" (core →
+"Unattended runs").

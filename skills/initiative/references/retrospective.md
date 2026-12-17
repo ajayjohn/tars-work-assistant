@@ -87,5 +87,5 @@ as in `correct-course.md`.
 Follow core → "Unattended runs". Gather the evidence, check the previous
 actions and draft the findings with sources and proposed dispositions marked
 "proposed". Save nothing, stage no actions and pass nothing to `learn`: the
-dispositions are the owner's call. End `partial`, with each proposed
-disposition as an open question.
+dispositions are the owner's call. Stage each proposed disposition as a queue
+question (`skill="initiative"`) and end `partial`.

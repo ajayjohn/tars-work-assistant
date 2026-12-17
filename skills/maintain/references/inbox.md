@@ -71,4 +71,5 @@ deleted.
 ## Report
 
 Per item: route taken and outcome (applied, proposed, held, left pending).
-End with the status line, assumptions and open questions.
+Held items and open questions go to the owner queue (`confirm`, `question`).
+End with the status line, assumptions and "N added to your queue".
