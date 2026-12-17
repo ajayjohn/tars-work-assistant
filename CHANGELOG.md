@@ -1,7 +1,64 @@
 # Changelog
 
+## v4.1.0 (2026-12-17)
 
+The owner queue. Unattended runs used to end with open questions and held
+items written only in their own reply, so they scattered across scheduled
+sessions and were forgotten. Now everything waiting on the owner is staged in
+one private queue and answered in one place.
 
+### Added
+
+- `proposals` kinds `question` (something only the owner can settle) and
+  `confirm` (a held fact: it replaces or contradicts a note, decides, or
+  judges a person). Each carries `context`, `source_link`, `on_answer`,
+  `options`, a `recommended` default, the owning `skill`, `default_tier`,
+  `run_id`, `first_seen`, `last_seen` and `seen_count`. The same question
+  staged by several runs, however worded, is one entry (`repeated`). Their own
+  caps: `queue.caps.per_run` and `queue.caps.open`. They take any run label,
+  not only a sweep run, and never go to the tasks provider.
+- `proposals(action="pending")`: every open item across days, grouped
+  (questions, confirmations, task proposals, discussion points), numbered,
+  oldest first, with counts, the top three and a Markdown rendering; `limit`
+  for the briefing. The numbering is saved, so `resolve` takes `numbers`.
+- `proposals(action="resolve", decision="answer", answers={number: text})`
+  records the owner's answers and returns each item's route (owning skill,
+  target, what to do), applied through that skill's review gates. New
+  decision `skip`. `promote` refuses questions; `answer` refuses tasks.
+- Aging: `proposals(action="age")` re-asks an item once after
+  `queue.stale_days` (default 7), then closes it as `no-answer`. Only an item
+  whose default is silent-tier closes as `defaulted` and is returned in
+  `apply_default`; a confirmation never is.
+- `/pending` and "what's pending on me" (routed by core,
+  `skills/core/references/pending.md`): list everything open and take the
+  answers in one reply ("1 yes, 2 the second option, 4 skip").
+- `owner-review` scheduled job (`/tars:pending review`):
+  `proposals(action="review")` ages the queue and writes
+  `journal/YYYY-MM/YYYY-MM-DD-pending.md` (schema type `pending`), nothing
+  when the queue is empty.
+- Sessions safety net: `session_digest(action="list")` now returns scheduled
+  runs it used to skip as captured live, flagged `check: "unstaged"`, with
+  their final message, the `candidates` listed under an open-questions or
+  held heading, and the `queue_line`. The sweep stages what is missing.
+- Settings `queue.stale_days`, `queue.caps.per_run`, `queue.caps.open`.
+
+### Changed
+
+- Core "Unattended runs" and the scheduled-run prompt: stage every open
+  question and held item through the helper; the last line is only "N added
+  to your queue". Sweep, meeting, inbox, sync, worktrees, lint, tasks, learn,
+  research, initiative, create and the room follow the same rule.
+- The daily briefing shows "Pending on you": the open count and the top
+  three. The weekly briefing and the converse pass triage the whole queue.
+- Core card: the duplicated "Degradation" section folded into the messaging
+  convention and wikilink rules tightened, to stay within the card budget.
+
+### Upgrading
+
+Add `owner-review` to the `schedule` setting if you want one pending note a
+day, run "set up my schedules", then run `/pending` once to answer what is
+already open. The first session after the update adds the `pending` schema
+type (the SessionStart schema repair).
 
 ## v4.0.4 (2026-12-05)
 

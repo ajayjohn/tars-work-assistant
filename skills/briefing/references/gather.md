@@ -56,8 +56,9 @@ Return only:
 ```text
 Use mcp__tars_vault__ tools only; write nothing.
 - workspace_map and context_gaps: counts, inbox, recent journal, gaps.
-- proposals(action="list"): open proposed tasks and discussion points.
-- sweep_state(action="status"): last sweep, per-source health, held items.
+- proposals(action="pending", limit=3): the owner queue's open counts by group
+  and its top three items.
+- sweep_state(action="status"): last sweep, per-source health.
 - For each named person or subject in {attendees_and_subjects}:
   context_bundle(query=<name>) for current state, entity_timeline(query=<name>)
   for what changed since {since_date}. At most 5 (daily) or 10 (weekly).

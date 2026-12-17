@@ -48,5 +48,6 @@ the workflow that closes it.
 
 Attended: one numbered list of drift and gaps, each with the proposed action;
 apply nothing until the owner picks. Unattended (core → "Unattended runs"):
-produce the same list as open questions and stop. Report gaps even when no
+stage each entry as a queue question, with the proposed action as
+`recommended`, and stop. Report gaps even when no
 action is taken.

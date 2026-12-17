@@ -50,7 +50,7 @@ Attended:
 - None, or no calendar: ask when the meeting happened.
 
 Unattended: take the nearest event by time and title. With no match, use the
-source's own date and list the meeting identity as an open question.
+source's own date and stage the meeting identity as a queue question.
 
 From the matched event carry forward the attendee list, start time
 (`tars-meeting-datetime`), organizer and calendar title (`tars-calendar-title`,
