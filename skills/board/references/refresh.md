@@ -52,7 +52,9 @@ new documents are written would make handled items flash back.
 - Never leave a refresh running. The page treats one without news for 30
   minutes as stopped early.
 - Another refresh is running (`status` → `refresh.state` is `running` and
-  `updated_at` is under 30 minutes old): do not start a second one.
+  `updated_at` is under 30 minutes old): do not start a second one, unless
+  `refresh/request` has `again: true` and is newer than `updated_at`. The owner
+  saw no news for 10 minutes and asked to start over.
 
 Unattended, everything here follows core → "Unattended runs". Routes that need
 the owner's words are staged as questions, then settled.

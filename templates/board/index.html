@@ -7,7 +7,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}html{scroll-padding-top:84px}html.lock{overflow:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.47 var(--ui);letter-spacing:-.006em;overflow-x:clip;-webkit-font-smoothing:antialiased}
-h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}:where(svg[viewBox="0 0 24 24"]){width:20px;max-width:100%;flex:none}
 button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}button{background:none;border:0;padding:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--owe);outline-offset:2px}
 .w{max-width:1200px;margin:auto;padding-inline:max(16px,3vw)}
@@ -77,10 +77,10 @@ textarea{display:block;width:100%;min-height:190px;border:0;border-radius:16px;b
 /* quick answers */
 .qa{padding:22px 22px 24px;color:#fff;background:linear-gradient(150deg,#4f7f9f,#315873 80%)}.qa h3{font:600 20px/1.25 var(--hd);letter-spacing:-.015em;margin:10px 0 4px}.qa .m,.qa .t{color:#d5e3ec}.qa .b{background:#ffffff26}.qa .b:hover{background:#ffffff40}.qa .t{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:500}.dots{display:flex;gap:6px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffffff47}.dots i.f{background:#fff}
 /* tiles */
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.nw{padding:20px;display:grid;align-content:start;gap:6px;transition:transform .2s}.nw:hover{transform:translateY(-3px)}.nw svg{width:18px;color:var(--mute)}.nw span:last-child{display:flex;gap:6px;align-items:center;color:var(--they);font-size:15px;font-weight:500;margin-top:6px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.nw{padding:20px;display:grid;align-content:start;gap:6px;transition:transform .2s}.nw:hover{transform:translateY(-3px)}.nw svg{width:18px;color:var(--mute)}.nw .go{display:flex;gap:6px;align-items:center;color:var(--they);font-size:15px;font-weight:500;margin-top:6px}
 .ah{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}.ah li{display:grid;grid-template-columns:58px 1fr;gap:16px;padding:16px;align-items:start}
 .cal{border-radius:13px;background:var(--fill);text-align:center;overflow:hidden;font:600 25px/1 var(--hd);padding-bottom:9px;letter-spacing:-.03em}.cal small{display:block;background:light-dark(#d5304f,#c23a54);color:#fff;font:600 12px/20px var(--ui);margin-bottom:8px;letter-spacing:0}.cal i{display:block;font:500 12px/1.2 var(--ui);color:var(--mute);letter-spacing:0;margin-top:3px}
-.held{display:flex;align-items:center;gap:14px;width:100%;padding:16px 18px;margin-top:34px}.held span{flex:1}.held>svg:first-child{width:24px;color:var(--mute)}
+.held{display:flex;align-items:center;gap:14px;width:100%;padding:16px 18px;margin-top:34px}.held>span:not(.chev){flex:1;min-width:0}.held>svg:first-child{width:24px;color:var(--mute)}
 /* people */
 .st{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:14px 10px;scroll-snap-type:x proximity;scroll-padding-inline:10px}.st button{flex:1 0 104px;display:grid;justify-items:center;gap:3px;padding:14px 6px 12px;border-radius:18px;text-align:center;scroll-snap-align:start}.st button:hover{background:var(--fill)}.st [aria-pressed=true]{background:var(--fill)}
 .ring{position:relative;width:76px;height:76px;display:grid;place-items:center;margin-bottom:6px}.ring>svg{position:absolute;inset:0;stroke-width:4}.ring .av{width:58px;height:58px;font-size:20px}
@@ -331,7 +331,7 @@ const V = {
     const left = (first.length || !visible.length ? section('Needs you first', '', first.length ? list(first) : `<div class="card clear"><h2>All clear.</h2><p class="m">Nothing here is waiting for you.</p></div>`) : '')
       + quickCard(quick) + (meetings.length ? section('Walk in prepared', '', list(meetings)) : '')
       + (later.length ? section('If you have time', '', list(later)) : '') + (ready.length ? section('Ready for later', '', list(ready)) : '');
-    const moved = (d.moved || []).map(m => `<${m.item && items()[m.item] ? `button type="button" data-open="${esc(m.item)}"` : 'div'} class="card nw"><h3>${esc(m.title)}</h3><span>${esc(m.line)}</span>${m.item && items()[m.item] ? `<span>See the story ${I.chev}</span>` : ''}</${m.item && items()[m.item] ? 'button' : 'div'}>`).join('');
+    const moved = (d.moved || []).map(m => `<${m.item && items()[m.item] ? `button type="button" data-open="${esc(m.item)}"` : 'div'} class="card nw"><h3>${esc(m.title)}</h3><span>${esc(m.line)}</span>${m.item && items()[m.item] ? `<span class="go">See the story ${I.chev}</span>` : ''}</${m.item && items()[m.item] ? 'button' : 'div'}>`).join('');
     const ahead = (d.ahead || []).map(a => { const x = parseDay(a.date); return `<li class="card"><span class="cal"><small>${fmt(x, { month: 'short' })}</small>${x.getDate()}<i>${fmt(x, { weekday: 'short' })}</i></span><span><h3>${esc(a.title)}</h3><p class="m">${esc(a.line)}</p>${a.item && items()[a.item] ? `<span class="lk"><button type="button" data-open="${esc(a.item)}">See what’s ready</button></span>` : ''}</span></li>`; }).join('');
     const detail = pane();
     return `<div class="w">${banners()}<div class="seen">${seen}</div><div class="${detail ? 'split' : ''}"><div>${left}</div>${detail ? side(detail) : ''}</div>
@@ -513,7 +513,8 @@ const emptyPage = () => `<div class="w"><div class="card clear"><h2>One step lef
 function refreshState() {
   const m = docs.meta || {}, r = m.refresh || {}, steps = m.steps || [], age = r.updated_at ? Date.now() - new Date(r.updated_at) : Infinity;
   const asked = request && r.request !== request.id && (!r.started_at || new Date(request.at) > new Date(r.started_at)) && Date.now() - new Date(request.at) < 432e5;
-  if (r.state === 'running' && age < 18e5) return { s: 'run', n: r.step || 1, steps };
+  const again = asked && request.again && new Date(request.at) > new Date(r.updated_at);
+  if (r.state === 'running' && age < 18e5 && !again) return { s: 'run', n: r.step || 1, steps, quiet: Math.floor(age / 6e4) };
   if (asked) return { s: 'wait', steps };
   if (r.state === 'running') return { s: 'stopped', n: r.step || 1, steps };
   if (r.state === 'failed') return { s: 'stopped', n: 0, note: r.note, steps };
@@ -542,18 +543,18 @@ function pill() {
 }
 function refreshDialog() {
   const r = refreshState(), next = docs.meta?.next_run && new Date(docs.meta.next_run) > new Date() ? `The next scheduled run is ${fmt(new Date(docs.meta.next_run), { weekday: 'long' })} at ${clock(docs.meta.next_run)}.` : '';
-  if (r.s === 'run') return dialog(`<h2>Refreshing your board</h2><p class="m">You can keep working or close this page. The board updates when it’s done.</p><div id="rlist">${stepList(r.steps, r.n)}</div>${closeBtn()}`);
-  if (r.s === 'wait') return dialog(`<h2>Waiting for TARS to start</h2><p>${triggered === 'yes' ? 'The jobs were asked to start.' : 'Your request is saved.'} Your computer needs to be awake with Claude open. ${next}</p><p class="m">To start it now, say in Claude:</p>${words('refresh my board')}${closeBtn()}`);
+  if (r.s === 'run') return dialog(`<h2>Refreshing your board</h2><p class="m">You can keep working or close this page. The board updates when it’s done.</p><div id="rlist">${stepList(r.steps, r.n)}</div>${r.quiet >= 10 ? `<p class="late">No news for ${r.quiet} minutes. It may have stopped.</p><div class="bt">${btn('Start again', 'data-start', 'sync', 'p')}${btn('Keep waiting', 'data-close')}</div>` : closeBtn()}`);
+  if (r.s === 'wait') return dialog(`<h2>Waiting for TARS to start</h2><p>${triggered === 'yes' ? 'The jobs were asked to start.' : 'Your request is saved.'} Your computer needs to be awake with Claude open. ${next}</p><p class="m">To start it now, say in Claude:</p>${words('refresh my board')}<div class="bt">${btn('Ask again', 'data-start', 'sync')}${btn('Close', 'data-close')}</div>`);
   const early = r.s === 'stopped' ? `<p class="late">The last refresh stopped early${r.note ? ': ' + esc(r.note) : ''}.</p>` : r.s === 'part' ? `<p class="late">Last time, not everything could be read: ${esc(r.note)}</p>` : '';
   dialog(`<h2>Refresh the board now?</h2>${early}<p>This starts the scheduled jobs that feed the board, all at once. <b>It can take several minutes.</b></p>
     <ul class="rs pl">${r.steps.map(x => `<li><i></i>${esc(x)}</li>`).join('')}</ul><p class="m">You can keep working while it runs. It counts toward today’s mail reading limit and your Claude usage. Your computer needs to be awake with Claude open.</p>
     <div class="bt">${btn('Refresh now', 'data-start', 'sync', 'p')}${btn('Cancel', 'data-close')}</div>`);
 }
 async function startRefresh() {
-  const id = newId(), t = docs.meta?.trigger;
+  const id = newId(), t = docs.meta?.trigger, ask = { id, at: new Date().toISOString(), status: 'new', ...(refreshState().s === 'run' ? { again: true } : {}) };
   $('log').close();
-  try { await db.doc('refresh/request').set({ id, at: new Date().toISOString(), status: 'new' }); } catch { return toast('Not saved. Check your connection and try again.'); }
-  request = { id, at: new Date().toISOString() }; triggered = ''; pill();
+  try { await saved(db.doc('refresh/request').set(ask)); } catch { return toast('Not saved. Check your connection and try again.'); }
+  request = ask; triggered = ''; pill();
   if (t) try {
     const mcp = await claude.use('mcp');
     if (mcp) { for (const input of t.args) await mcp.callTool(t.server, t.tool, input); triggered = 'yes'; }
@@ -562,6 +563,8 @@ async function startRefresh() {
 }
 
 /* ---------- saving taps ---------- */
+// A write that never answers counts as not saved. If it lands later, the listener brings it back.
+const saved = write => Promise.race([write, new Promise((_, no) => setTimeout(no, 12000, Error('no answer')))]);
 const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 const DONE = { handled: 'Handled. TARS stops tracking it', drop: 'Dropped. TARS learns from this', discussed: 'Discussed', next: 'Kept for later', answer: 'Answer saved',
   choose: 'Choice saved', track: 'TARS is tracking it', keep: 'Kept', move: 'Moved', area_status: 'Status saved', area_take: 'TARS sets it up at its next run', area_skip: 'TARS won’t suggest it again',
@@ -573,7 +576,7 @@ async function tap(act, item = '', value = '', extra = {}) {
   taps.set(id, doc); lastTap = id;
   if (sheet && (CLOSES.has(act) || CLOSES_AREA.has(act))) sheet = false;
   draw(); toast(DONE[act] + (/TARS|Kept|inbox/.test(DONE[act]) ? '' : '. TARS applies it at its next run'), !['tell', 'paste', 'keep'].includes(act));
-  try { await db.doc('taps/' + id).set(doc); return true; } catch { taps.delete(id); draw(); toast('Not saved. Check your connection and try again.'); return false; }
+  try { await saved(db.doc('taps/' + id).set(doc)); return true; } catch { taps.delete(id); draw(); toast('Not saved. Check your connection and try again.'); return false; }
 }
 async function undo() {
   const id = lastTap, t = taps.get(id);
