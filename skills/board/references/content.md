@@ -24,6 +24,21 @@ enriched, not doubled. A free-standing item (a clash, a meeting brief) gets a
 stable `key`, the same one in every run. For an item another system holds, use
 `ref: "tasks:<its id>"`, so a tap is passed on to the tasks skill.
 
+**Keys.** `board(action="status")` lists the `keys` on the board and what was
+recently `closed`. Reuse a key for the same thing. Put the date in the key of
+something that belongs to a day (`clash-2027-01-08-1100`), so next week's clash
+is a new item.
+
+**What the owner closed stays closed.** `prepare` returns such items in
+`skipped`; leave them. A new title, date or set of options does not bring one
+back, and should not. When someone asked again after that date, prepare the item
+once more with `asked_again: true` and say in `body` what is new. The same
+goes for a suggested focus area the owner turned down. To take back something
+you prepared by mistake: `prepare(remove=[<key or ref>])`.
+
+After a choice on work that is still open, the item stays with "You chose ..."
+and its options are not shown again. Draft what they chose.
+
 - `section: "first"` for at most eight items: someone is blocked, it is due
   today, or it cannot wait until tomorrow. List them in the order you would do
   them. `later` for useful but not urgent; `ahead` for work prepared early.

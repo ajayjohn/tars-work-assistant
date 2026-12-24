@@ -185,6 +185,22 @@ class Item24Reconcile(Base):
         r = self.ok("proposals", action="reconcile", provider_items=[], lookups={"t-3": False})
         self.assertEqual(len(r["orphaned"]), 1)
 
+    def test_finished_in_the_provider_closes_here(self) -> None:
+        a, b, c = self.stage([{"kind": "task", "title": t, "external_id": x} for t, x in
+                              (("Draft budget", "t-1"), ("Book review room", "t-2"), ("Order badges", "t-3"))], source_item="m9")["staged"]
+        r = self.ok("proposals", action="reconcile", provider_items=[{"id": "t-1", "done": True}, {"id": "t-3", "done": False}],
+                    lookups={"t-2": "done"})
+        self.assertEqual(([f["id"] for f in r["finished"]], r["orphaned"], r["counts"]["linked_present"]), ([a, b], [], 1))
+        row = self.ok("proposals", action="list", status="handled")["proposals"][0]
+        self.assertEqual((row["closed_by"], row["note"]), ("provider", "Closed in the tasks system"))
+        # Reopened here: the provider's old state must not close it again.
+        self.ok("proposals", action="resolve", decision="reopen", ids=[a])
+        done = [{"id": "t-1", "done": True}]
+        r = self.ok("proposals", action="reconcile", provider_items=done)
+        self.assertEqual(([x["id"] for x in r["conflicts"]], r["finished"]), ([a], []))
+        self.ok("proposals", action="reconcile", provider_items=[{"id": "t-1", "done": False}])
+        self.assertEqual(len(self.ok("proposals", action="reconcile", provider_items=done)["finished"]), 1)
+
     def test_stage_rejects_duplicate_provider_id_and_links_covered_items(self) -> None:
         self.stage([{"kind": "task", "title": "Share the roadmap draft"}], source_item="m3")
         r = self.stage([{"kind": "task", "title": "Share roadmap draft", "external_id": "t-5"}], source_item="m3")

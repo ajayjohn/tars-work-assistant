@@ -23,13 +23,19 @@ the write returned: `board(action="published", versions={path: version})`.
    request=<the request's id>)` and write. Then `board(action="apply",
    taps=[...])` with the documents as read. Work through `routes`: hand each to
    its `skill`, then `settle` it. A `tell` route is a normal request: route it
-   by content.
+   by content. Routes left from an earlier run are in the list too: try them
+   again.
 2. **Checking your calendar.** `state="step", step=2`, write. Read today and
    the next 14 days from the `calendar` provider.
 3. **Reading mail and messages.** `step=3`, write. Run the sweep
    (`skills/maintain/references/sweep.md`) within its budgets, sent mail
    included.
-4. **Closing what is finished.** `step=4`, write. When the owner's own sent
+4. **Closing what is finished.** `step=4`, write. When open entries carry an
+   `external_id`, read those tasks from the tasks provider and call
+   `proposals(action="reconcile", provider_items=[{id, title, done}])`; pass
+   `provider_items_complete=true` only for a complete listing. What was
+   finished there closes here (`finished`). `conflicts` were reopened here:
+   reopen them there. If the provider cannot be read, note it and go on. When the owner's own sent
    message or a finished record settles an open item, close it:
    `proposals(action="resolve", decision="done", ids, note=<what settled it>)`
    and list it in `log`. Only on clear evidence for that same item; when in
@@ -42,6 +48,19 @@ Finish: `board(action="refresh", state="done")`, then `board(action="build")`,
 write, `published`. Last, delete from the page every tap document that `apply`
 reported on (any status), with the versions you read. Deleting them before the
 new documents are written would make handled items flash back.
+
+## Taps on linked tasks
+
+A route with `external_id`, or a `ref` such as `tasks:<id>`, is about a task
+another system holds. Through the tasks skill and its loaded extension:
+
+- `handled`, `done`: mark it done there. `dismiss` or `drop`: close it there
+  the way the extension says, with the owner's reason if it can hold one.
+  `reopen`: open it again.
+- The tap is the owner's approval for that one task, attended or not. Change
+  only its completion, never its title, date or owner, and no other task.
+- `settle` the route only after the provider confirms the change. If it fails
+  or no provider is available, `settle(failed={id: why})`. Never report it done.
 
 ## When something fails
 

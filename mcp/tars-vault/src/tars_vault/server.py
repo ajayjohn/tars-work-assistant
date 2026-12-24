@@ -216,7 +216,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "proposals": {
-        "description": "The owner's private queue: tasks TARS tracks, task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count; a task that is clearly the owner's is tracked without asking when tasks.tracking is auto), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; track, done, handled, dismiss with a reason, skip, discussed, defer, reopen; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), reconcile (against provider items the agent read: vanished ids are marked orphaned, never deleted) or duplicates (pairs among open entries, run after reconcile). Never sent to the tasks provider except promoted tasks.",
+        "description": "The owner's private queue: tasks TARS tracks, task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count; a task that is clearly the owner's is tracked without asking when tasks.tracking is auto), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; track, done, handled, dismiss with a reason, skip, discussed, defer, reopen; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), reconcile (against provider items the agent read: finished ones close here too, vanished ids are marked orphaned, never deleted) or duplicates (pairs among open entries, run after reconcile). Never sent to the tasks provider except promoted tasks.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -224,15 +224,17 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "action": {"type": "string", "enum": ["stage", "list", "pending", "resolve", "age", "reconcile",
                                                       "duplicates"]},
                 "provider_items": {"type": "array", "items": {"type": "object"},
-                                   "description": "reconcile: [{id, title?, status?}] as read from the tasks provider."},
-                "lookups": {"type": "object", "description": "reconcile: {provider id: true if it exists, false if gone}."},
+                                   "description": ("reconcile: [{id, title?, status?, done?}] as read from the tasks provider; "
+                                                   "done: true closes the entry here too.")},
+                "lookups": {"type": "object", "description": "reconcile: {provider id: true if it exists, false if gone, \"done\" if finished}."},
                 "provider_items_complete": {"type": "boolean",
                                             "description": "reconcile: provider_items is the full listing, so a missing id is gone."},
                 "items": {"type": "array", "items": {"type": "object"},
                           "description": ("stage: [{kind, title, ...}]. task/discussion: person?, due?, source, source_link?, "
                                           "evidence? (the exact words), external_id?, window? (when there is no date). task also: "
                                           "yours (true only when clearly the owner's own), involves (list of money, people, "
-                                          "outsiders; [] when none), asked_again?, owed_by (them when the person owes it "
+                                          "outsiders; [] when none), asked_again?, distinct? (true when it is a "
+                                          "different ask from a similar closed one), owed_by (them when the person owes it "
                                           "to the owner), area (its focus area). question/confirm: context (what prompted it), source, "
                                           "source_link?, target?, on_answer (what TARS does with the answer), options?, "
                                           "recommended?, default_tier? (silent|confirm), skill? (owning skill), person?.")},
@@ -261,7 +263,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "board": {
-        "description": "The owner's day board (a private page). status (connected page, whether a newer page ships, open routes), connect, prepare (save the headline, meetings, briefs, drafts and suggestions a run wrote), build (compose the page's documents from the owner queue, task notes, focus areas and what was prepared; returns only changed files, each with ifVersion), published (record the versions written), apply (the owner's taps, each once; returns routes for skills), settle (routes finished) and refresh (progress shown on the page). Makes no network calls: the board skill moves the files.",
+        "description": "The owner's day board (a private page). status (connected page, whether a newer page ships, open routes), connect, prepare (save the headline, meetings, briefs, drafts and suggestions a run wrote; what the owner closed stays closed and comes back in skipped), build (compose the page's documents from the owner queue, task notes, focus areas and what was prepared; returns only changed files, each with ifVersion), published (record the versions written), apply (the owner's taps, each once; returns routes for skills), settle (routes finished, or failed with a note) and refresh (progress shown on the page). Makes no network calls: the board skill moves the files.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -280,7 +282,10 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                           "description": ("prepare: [{key, ref? (queue id or note path it enriches), kind: clash|reply|decision|document|"
                                           "meeting|personal|task|person, title, sub, why, who, body: [paragraph], facts: [[label, text]], "
                                           "options: [{label, note, suggested}], draft, draft_kind: email|document, links: [{label, url}], "
-                                          "people, time, due, area, section: first|later|ahead|meeting, until}].")},
+                                          "people, time, due, area, section: first|later|ahead|meeting, until, asked_again (true only "
+                                          "when someone newly asked for something the owner closed)}].")},
+                "remove": {"type": "array", "items": {"type": "string"},
+                           "description": "prepare: keys, refs or item ids of prepared items to take back."},
                 "people": {"type": "array", "items": {"type": "object"}, "description": "prepare: [{name, line, raise: [text]}]."},
                 "work": {"type": "object", "description": ("prepare: {suggested: [{key, name, why, line, items}], "
                                                            "left_out: [{title, why}], sees: {focus-area path or id: [line]}, "
@@ -291,6 +296,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                                   "description": "published: correct the versions after a conflict without marking anything written."},
                 "taps": {"type": "array", "items": {"type": "object"}, "description": "apply: the tap documents read from the page."},
                 "ids": {"type": "array", "items": {"type": "string"}, "description": "settle: route ids the skill finished."},
+                "failed": {"type": "object",
+                           "description": "settle: {route id: one plain sentence on what went wrong}; the route stays open and the owner sees it."},
                 "state": {"type": "string", "enum": ["start", "step", "done", "partial", "failed"]},
                 "step": {"type": "integer", "minimum": 1, "maximum": 5},
                 "request": {"type": "string", "description": "refresh start: the id of the request the page wrote, if any."},

@@ -94,7 +94,9 @@ prompt, or the run says it is unattended). Follow that contract.
 - **Attended manage**: show the list and open proposals; act only on the
   user's numbered choices.
 - **Unattended manage**: read and report only; complete, archive, promote or
-  reprioritize nothing.
+  reprioritize nothing. One exception: a task the owner closed or reopened on
+  their board. That tap is their approval for that one task
+  (`skills/board/references/refresh.md`, "Taps on linked tasks").
 
 ## Proposals
 
@@ -111,7 +113,7 @@ When the provider declares `supports_proposed`, promote the provider's
 proposed item (its `external_id`) instead of creating a second copy.
 `handled` closes an item on the owner's word and is not a judgement on it;
 `dismiss` takes a `reason`. When either returns an `external_id`, close that
-item in the provider too. `defer` and `discussed` need no task write.
+item in the provider too, and say so if that fails. `defer` and `discussed` need no task write.
 
 ## Ranking and staleness
 

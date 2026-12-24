@@ -130,7 +130,10 @@ class StageQueue(Base):
     def test_question_raised_again_after_an_answer_is_a_new_entry(self) -> None:
         first = self.stage([_question("Who owns the pricing review now?")])["staged"][0]
         self.ok("proposals", action="resolve", decision="answer", ids=[first], answer="Robin")
-        again = self.stage([_question("Who owns the pricing review now?")])["staged"]
+        r = self.stage([_question("Who owns the pricing review now?")])
+        self.assertEqual(r["staged"], [], "the same mail does not ask twice")
+        self.assertIn("Robin", r["rejected"][0]["reason"])
+        again = self.stage([_question("Who owns the pricing review now?", source_link="mail://fictional-2")])["staged"]
         self.assertEqual(len(again), 1)
         self.assertNotEqual(again[0], first)
         self.stage([_question("Who owns the pricing review now?")])
