@@ -1,6 +1,6 @@
 # Changelog
 
-## v4.2.0 (unreleased)
+## v4.2.0 (2026-12-24)
 
 The day board: one private page with your day, the people waiting on you, the
 work you promised and what TARS did. And TARS stops asking permission to
