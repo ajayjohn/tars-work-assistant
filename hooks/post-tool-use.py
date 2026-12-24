@@ -45,13 +45,16 @@ MUTATING_ACTIONS = {
     "move_note",
     "archive_note",
     "proposals",
+    "board",
     "session_digest",
     "session_log",
     "uninstall_extension",
     "write_setting",
 }
 # Multi-action tools: only these actions write.
-WRITE_ACTIONS_OF = {"proposals": {"stage", "resolve", "age"}, "session_digest": {"record", "checked"},
+WRITE_ACTIONS_OF = {"proposals": {"stage", "resolve", "age"},
+                    "board": {"connect", "disconnect", "prepare", "build", "published", "apply", "settle", "refresh"},
+                    "session_digest": {"record", "checked"},
                     "session_log": {"start", "append", "close"}}
 
 

@@ -240,6 +240,26 @@ def validate_extension_preflight_contract() -> None:
         pass_("extension pre-flight and enforcement contracts are mandatory")
 
 
+def validate_tracking_contract() -> None:
+    """4.2.0: clear own tasks are tracked, everything else waits, and closing says why."""
+    checks = {
+        "skills/core/references/pending.md": ["tasks.tracking", "yours", "involves", 'decision="handled"',
+                                              'decision="dismiss"', "Ask before tracking"],
+        "skills/tasks/SKILL.md": ["yours", "involves", "tasks.tracking"],
+        "skills/maintain/references/sweep.md": ["`yours` and `involves`"],
+        "docs/SETTINGS.md": ["tasks.tracking"],
+        "docs/CAPTURE.md": ["Picked up without asking", "_system/backups/state/"],
+    }
+    problems = []
+    for rel, needles in checks.items():
+        text = " ".join(read(ROOT / rel).split())
+        problems += [f"{rel} missing {needle!r}" for needle in needles if needle not in text]
+    if problems:
+        fail("tracking contract incomplete: " + "; ".join(problems))
+    else:
+        pass_("clear own tasks are tracked, the rest wait, and closing keeps the reason")
+
+
 def validate_owner_queue_contract() -> None:
     """4.1.0: unattended runs stage open questions and held items; nothing is left only in prose."""
     def folded(rel: str) -> str:
@@ -277,6 +297,28 @@ def validate_owner_queue_contract() -> None:
         pass_("unattended runs stage open questions and held items in the owner queue")
 
 
+def validate_board_contract() -> None:
+    """4.2.0: the board asks before it exists, never sends, and hands its data through the helper."""
+    checks = {
+        "skills/board/SKILL.md": ['board(action="status")', "never approves sending a message", 'board(action="settle"',
+                                  "references/setup.md", "references/refresh.md", "references/content.md"],
+        "skills/board/references/setup.md": ["Continue only on a yes", '"read": "admin", "write": "admin"', "page_published=true"],
+        "skills/board/references/refresh.md": ['state="start"', 'board(action="apply"', 'board(action="published"', 'state="partial"',
+                                               "Deleting them before the new documents are written"],
+        "commands/board.md": ["skills/board/SKILL.md"], "skills/core/SKILL.md": ["skills/board/"],
+        "skills/maintain/references/sweep.md": ["skills/board/references/refresh.md"],
+        "skills/briefing/references/interactive.md": ["skills/board/references/refresh.md"],
+        "README.md": ["set up my board", "docs/BOARD.md"], "docs/GETTING-STARTED.md": ["set up my board"],
+        "docs/MOBILE-USAGE.md": ["BOARD.md"], "docs/BOARD.md": ["several minutes", "refresh my board"],
+    }
+    problems = [f"{rel} missing {needle!r}" for rel, needles in checks.items()
+                for needle in needles if needle not in " ".join(read(ROOT / rel).split())]
+    if problems:
+        fail("board contract:\n  " + "\n  ".join(problems))
+    else:
+        pass_("the board is set up with consent, refreshed through the helper, and leads the guides")
+
+
 def main() -> int:
     validate_tool_references()
     validate_command_registry()
@@ -285,6 +327,8 @@ def main() -> int:
     validate_required_tool_surface()
     validate_extension_preflight_contract()
     validate_owner_queue_contract()
+    validate_tracking_contract()
+    validate_board_contract()
     if FAIL:
         print("ONE OR MORE CONTRACT CHECKS FAILED")
         return 1

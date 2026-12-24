@@ -89,6 +89,7 @@ universal constraints.
 |---|---|
 | `core` | identity, routing, constraints, help |
 | `welcome` | first-run setup and mode switching |
+| `board` | the owner's private day board: set up, refresh, apply taps |
 | `doctor` | local helper and workspace health check |
 | `meeting` | transcript processing |
 | `maintain` | inbox processing, sync, archive sweep |
@@ -117,6 +118,7 @@ is unavailable, route by natural language to the matching skill.
 - Do not claim setup is complete until the canonical workspace exists.
 - Apply memory by autonomy tier (core skill): silent facts are logged and
   reversible; anything that replaces a fact indirectly, decides, or judges a
-  person waits for confirmation. Tasks stay proposals until approved.
+  person waits for confirmation. Tasks that are clearly
+  the user's are tracked without asking (`tasks.tracking`); others wait.
 - Use absolute dates in outputs and state files.
 - Explain missing integrations once and keep working with workspace-only data.

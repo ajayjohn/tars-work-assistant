@@ -57,7 +57,7 @@ Return only:
 Use mcp__tars_vault__ tools only; write nothing.
 - workspace_map and context_gaps: counts, inbox, recent journal, gaps.
 - proposals(action="pending", limit=3): the owner queue's open counts by group
-  and its top three items.
+  and its top three items; proposals(action="list", status="tracked").
 - sweep_state(action="status"): last sweep, per-source health.
 - For each named person or subject in {attendees_and_subjects}:
   context_bundle(query=<name>) for current state, entity_timeline(query=<name>)
@@ -67,7 +67,7 @@ Use mcp__tars_vault__ tools only; write nothing.
 Return only:
 {"people": [{"name": "", "summary": "", "open_items": [], "responses_owed": [],
              "changed_since": [], "note": "[[...]] or null"}],
- "proposals": [{"id": "", "kind": "task|discussion", "title": "", "person": ""}],
+ "proposals": [{"id": "", "kind": "task|discussion", "title": "", "person": "", "status": "open|tracked", "due": ""}],
  "sweep": {"last_run": "", "status": "", "held": []},
  "inbox_count": 0,
  "recent_records": [{"date": "", "title": "", "key_outcomes": []}],

@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>My day board</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A private day board kept by TARS: what needs you first, who waits on whom, promised work and focus areas.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f6,#0d1217);--card:light-dark(#fff,#171e25);--fill:light-dark(#ecf0f3,#222b34);--fill2:light-dark(#dee5ea,#303c47);--ink:light-dark(#17212b,#eef2f5);--mute:light-dark(#5e6b78,#9aa7b3);--line:light-dark(#17212b14,#ffffff17);--act:light-dark(#36607f,#cfe0ec);--on:light-dark(#fff,#1b3548);--owe:light-dark(#7a4fc0,#bda2f2);--they:light-dark(#0f7d92,#62c3d6);--bad:light-dark(#cb3650,#ff8293);--ok:light-dark(#38865a,#82cd9d);--warn:light-dark(#926711,#e6bf63);--glass:light-dark(#ffffffad,#1d27309c);--edge:light-dark(#ffffffd9,#ffffff2b);--sh:0 1px 2px #17212b0d,0 8px 24px #17212b0a;--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif;--hd:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Display",Inter,"Segoe UI",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:84px}html.lock{overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.47 var(--ui);letter-spacing:-.006em;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}:where(svg[viewBox="0 0 24 24"]){width:20px;max-width:100%;flex:none}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}button{background:none;border:0;padding:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--owe);outline-offset:2px}
+.w{max-width:1200px;margin:auto;padding-inline:max(16px,3vw)}
+[hidden]{display:none!important}
+/* glass */
+.gl{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.7);backdrop-filter:blur(24px) saturate(1.7);box-shadow:inset 0 0 0 1px var(--edge),0 8px 32px #101c2633}
+nav{position:fixed;z-index:6;top:14px;left:50%;transform:translateX(-50%);display:flex;padding:4px;border-radius:26px}
+nav button{display:flex;align-items:center;gap:7px;height:42px;padding:0 17px;border-radius:21px;font-weight:500;font-size:15px;transition:background .2s}nav svg{width:19px}
+nav [aria-selected=true]{background:var(--act);color:var(--on)}
+.dock{position:fixed;z-index:6;bottom:max(18px,env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(540px,calc(100vw - 32px));border-radius:28px;display:flex;padding:5px;transition:width .3s}
+.dock:focus-within{width:min(680px,calc(100vw - 32px))}.dock input{flex:1;border:0;background:none;outline:0;padding:0 16px;font-size:16px;height:44px}.dock input::placeholder,.ask input::placeholder{color:var(--mute)}
+.rd{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--act);color:var(--on)}.rd svg{width:20px;stroke-width:2.2}
+#more{display:none}
+/* sky */
+.sky{position:relative;color:#fff;overflow:hidden;height:548px;transition:height .45s cubic-bezier(.3,.8,.3,1)}
+.sky.amb{height:270px}.sky>svg{position:absolute;inset:0;width:100%;height:100%}
+.sky .w{position:relative;height:100%}.hd{pointer-events:none}.top{pointer-events:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;height:72px;font-size:15px;font-weight:500}
+
+h1{font:700 clamp(36px,5.2vw,62px)/1.03 var(--hd);letter-spacing:-.028em;margin-top:26px;max-width:16ch;text-wrap:balance}
+.amb h1{font-size:clamp(30px,4vw,44px);margin-top:20px;max-width:none}
+.sub{font-size:18px;margin-top:12px;color:#ffffffe0}
+#land{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;transform:translate(-50%,-100%);padding-bottom:18px;pointer-events:auto;text-align:center;font-size:13px;line-height:1.2;font-weight:500;width:92px;text-shadow:0 1px 8px #0e1f2bb0}
+.pin i{position:absolute;left:50%;bottom:-8px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;box-shadow:0 0 0 5px #ffffff38;transition:transform .2s}.pin:hover i{transform:scale(1.25)}
+.pin.x{font-weight:600}.pin.x i{background:#ff5c78;box-shadow:0 0 0 2px #fff,0 0 0 9px #ff5c7850}
+.hr{position:absolute;bottom:44px;transform:translateX(-50%);font-size:13px;color:#ffffffa8;white-space:nowrap}
+/* page */
+main{position:relative;z-index:1;margin-top:-28px;border-radius:28px 28px 0 0;background:var(--bg);padding:28px 0 120px;min-height:60vh}
+main.in>*{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(14px)}}
+h2{font:700 23px/1.2 var(--hd);letter-spacing:-.018em}h3{font-size:16px;line-height:1.35;font-weight:600;letter-spacing:-.011em}
+.m{color:var(--mute);font-size:14px;line-height:1.4}
+.sec{margin-top:34px}.sec:first-child{margin-top:0}.sh{display:flex;justify-content:space-between;align-items:end;gap:12px;padding:0 4px;margin-bottom:12px}
+.card{background:var(--card);border-radius:22px;box-shadow:var(--sh)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:28px;align-items:start}
+.seen{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:26px;padding:0 4px;font-size:14px;color:var(--mute)}.seen span{display:flex;gap:6px;align-items:center}.seen svg{width:16px;color:var(--ok);stroke-width:2.2}.seen .no,.seen .no svg{color:var(--warn)}
+/* rows */
+.list{overflow:hidden;padding:6px}
+.it{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;border-radius:16px;transition:background .15s,opacity .3s,transform .3s}
+.it+.it::before{content:"";position:absolute;top:0;left:68px;right:12px;height:1px;background:var(--line)}
+.it:hover{background:var(--fill)}.it.on{background:var(--fill)}.it.on::before,.it.on+.it::before,.it:hover::before,.it:hover+.it::before{opacity:0}
+.it>.hit{display:grid;grid-template-columns:46px 1fr;gap:12px;align-items:center;padding:12px 6px 12px 10px;border-radius:16px;width:100%}
+.it h3{font-weight:500}.it .m{margin-top:2px}.it.bye{opacity:0;transform:translateX(24px)}.it.bye h3{text-decoration:line-through}
+.ck{width:48px;height:48px;display:grid;place-items:center;color:transparent}.ck svg{width:25px;height:25px;padding:4px;border-radius:50%;box-shadow:inset 0 0 0 1.6px light-dark(#b3bdc6,#586673);stroke-width:3.4;transition:.15s}.ck:hover svg{box-shadow:inset 0 0 0 2px var(--ok);color:var(--ok)}.bye .ck svg{background:var(--ok);color:#fff;box-shadow:none;transform:scale(1.12)}
+.av{position:relative;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:15px;letter-spacing:0;color:light-dark(var(--b),color-mix(in oklab,var(--a) 62%,#fff));background:light-dark(color-mix(in oklab,var(--a) 24%,#fff),color-mix(in oklab,var(--b) 48%,#171e25));flex:none}
+.av u{position:absolute;right:-7px;bottom:-6px;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--card);display:grid;place-items:center;box-shadow:0 0 0 2px var(--card);text-decoration:none}.av u svg{width:11px;stroke-width:2.4}
+.tile{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,var(--a),var(--b));flex:none}.tile svg{width:22px}
+.tm{font-weight:600;font-size:14px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;text-align:right;padding-right:7px;border-right:3px solid var(--they);line-height:1.15;align-self:stretch;display:grid;align-content:center}.tm small{font-size:12px;font-weight:500;color:var(--mute)}
+.chev{width:18px;color:var(--mute);margin-right:12px;opacity:.6}
+/* detail */
+.side{position:sticky;top:78px}.pane{padding:26px;max-height:calc(100dvh - 172px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pane header{display:flex;gap:14px;align-items:center;margin-bottom:16px}.pane header>span:nth-child(2){flex:1}.pane .x{display:none}
+.pane h2{font-size:25px;text-wrap:balance;margin-bottom:10px}.pane p+p{margin-top:9px}.pane section{margin-top:22px}
+.pane h4{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--mute)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--c,var(--mute))}.tag::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}.tag.at::before{border-radius:2.5px;transform:rotate(45deg)}.tag.no::before{background:none;box-shadow:inset 0 0 0 2px}
+.ops{border-radius:16px;background:var(--fill);overflow:hidden;margin-top:18px}.ops button{display:grid;grid-template-columns:1fr 18px;gap:10px;align-items:center;width:100%;padding:13px 14px 13px 16px;min-height:52px}.ops button+button{border-top:1px solid var(--line)}.ops button:hover{background:var(--fill2)}.ops b{font-weight:500;display:block}.ops svg{width:18px;color:var(--mute)}.ops em{font-style:normal;font-size:13px;color:var(--owe);font-weight:500;display:block}
+textarea{display:block;width:100%;min-height:190px;border:0;border-radius:16px;background:var(--fill);padding:16px 18px;resize:none;line-height:1.5;field-sizing:content;outline-offset:0}
+.bt{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.b{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 17px;border-radius:22px;background:var(--fill);font-weight:500;font-size:15px;transition:background .15s,transform .1s}.b:hover{background:var(--fill2)}.b:active{transform:scale(.97)}.b svg{width:18px}.b.p{background:var(--act);color:var(--on)}.b.q{background:none;color:var(--mute);padding-inline:10px}.b.q:hover{color:var(--ink)}.b.s{min-height:36px;padding:0 13px;font-size:14px}
+.qa .b,.qa .ops,.pane .b{--x:0}
+.foot{border-top:1px solid var(--line);padding-top:16px}
+.lk{display:flex;flex-wrap:wrap;gap:4px 18px}.lk button{display:inline-flex;gap:6px;align-items:center;min-height:40px;font-size:15px;font-weight:500;color:var(--they)}.lk svg{width:17px}
+.ask{display:flex;margin-top:18px;border-radius:24px;background:var(--fill);padding:2px}.ask input{flex:1;border:0;background:none;outline:0;height:42px;padding:0 16px;font-size:16px}.ask .rd{width:38px;height:38px;margin:2px;background:var(--fill2);color:var(--ink)}
+.sg{display:inline-flex;padding:3px;border-radius:12px;background:var(--fill)}.sg button{height:36px;padding:0 14px;border-radius:9px;font-size:14px;font-weight:500}.sg [aria-pressed=true]{background:light-dark(#fff,#4c5a67);box-shadow:0 1px 4px #17212b26}
+.vw{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;padding:9px 0}.vw+.vw{border-top:1px solid var(--line)}
+.kn li{padding:12px 0;border-top:1px solid var(--line)}.kn li:first-child{border:0;padding-top:2px}.kn b{display:block;font-weight:600;font-size:14px;color:var(--mute)}
+.kn .d{display:grid;grid-template-columns:62px 1fr}
+/* quick answers */
+.qa{padding:22px 22px 24px;color:#fff;background:linear-gradient(150deg,#4f7f9f,#315873 80%)}.qa h3{font:600 20px/1.25 var(--hd);letter-spacing:-.015em;margin:10px 0 4px}.qa .m,.qa .t{color:#d5e3ec}.qa .b{background:#ffffff26}.qa .b:hover{background:#ffffff40}.qa .t{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:500}.dots{display:flex;gap:6px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffffff47}.dots i.f{background:#fff}
+/* tiles */
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.nw{padding:20px;display:grid;align-content:start;gap:6px;transition:transform .2s}.nw:hover{transform:translateY(-3px)}.nw svg{width:18px;color:var(--mute)}.nw .go{display:flex;gap:6px;align-items:center;color:var(--they);font-size:15px;font-weight:500;margin-top:6px}
+.ah{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}.ah li{display:grid;grid-template-columns:58px 1fr;gap:16px;padding:16px;align-items:start}
+.cal{border-radius:13px;background:var(--fill);text-align:center;overflow:hidden;font:600 25px/1 var(--hd);padding-bottom:9px;letter-spacing:-.03em}.cal small{display:block;background:light-dark(#d5304f,#c23a54);color:#fff;font:600 12px/20px var(--ui);margin-bottom:8px;letter-spacing:0}.cal i{display:block;font:500 12px/1.2 var(--ui);color:var(--mute);letter-spacing:0;margin-top:3px}
+.held{display:flex;align-items:center;gap:14px;width:100%;padding:16px 18px;margin-top:34px}.held>span:not(.chev){flex:1;min-width:0}.held>svg:first-child{width:24px;color:var(--mute)}
+/* people */
+.st{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:14px 10px;scroll-snap-type:x proximity;scroll-padding-inline:10px}.st button{flex:1 0 104px;display:grid;justify-items:center;gap:3px;padding:14px 6px 12px;border-radius:18px;text-align:center;scroll-snap-align:start}.st button:hover{background:var(--fill)}.st [aria-pressed=true]{background:var(--fill)}
+.ring{position:relative;width:76px;height:76px;display:grid;place-items:center;margin-bottom:6px}.ring>svg{position:absolute;inset:0;stroke-width:4}.ring .av{width:58px;height:58px;font-size:20px}
+.st b{font-weight:600;font-size:15px}
+.key{display:flex;gap:16px}.key span{display:flex;gap:6px;align-items:center}.key i{width:14px;height:4px;border-radius:2px;background:var(--c)}
+.ph{display:flex;align-items:center;gap:14px;margin:34px 4px 16px}.ph>span:nth-child(2){flex:1}.ph h2{font-size:28px}
+.col{padding:18px 8px 8px 18px;border-top:0}.col>h3{display:flex;justify-content:space-between;padding-right:14px;color:var(--c);margin-bottom:6px}.col .it{border-radius:10px}.col .it+.it::before{left:0}.col .it:hover{background:none}.col .bd{padding:11px 0}.col .none{padding:12px 0 16px}
+.room .three{grid-template-columns:minmax(0,1fr)}.room .col{padding:22px 24px}.room .col h3.t{font-size:21px;font-weight:600;line-height:1.3}.room .ck{display:none}.room .bd{padding:16px 0}.room .b svg{color:var(--ok)}.room .b+.b svg,.room .ph svg{color:inherit}
+/* gantt */
+.gt{position:relative;padding:20px 22px 14px}.gt .g{display:grid;grid-template-columns:230px 1fr;gap:20px;align-items:center;width:100%;padding:9px 10px;margin-inline:-10px;width:calc(100% + 20px);border-radius:14px}.gt button.g:hover{background:var(--fill)}
+.gt .g>span:first-child{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center}.gt .tile{width:34px;height:34px;border-radius:10px}.gt .tile svg{width:18px}.gt h3{font-weight:500;font-size:15px}
+.tr{position:relative;height:30px}.tr i{position:absolute;top:9px;height:12px;border-radius:6px}.tr .l{background:color-mix(in srgb,var(--c) 26%,transparent)}.tr .f{background:var(--c)}.tr .late{background:repeating-linear-gradient(115deg,var(--c) 0 3px,transparent 3px 7px);opacity:.6}
+.tr .e{width:18px;height:18px;top:6px;margin-left:-9px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 5px var(--c)}
+.ax{height:24px;font-size:13px;color:var(--mute)}.ax span{position:absolute;transform:translateX(-50%);white-space:nowrap}.ax .n{background:var(--ink);color:var(--card);font-weight:600;border-radius:10px;padding:1px 9px;top:-2px;z-index:1}
+/* tars */
+.rl{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:16px 14px;position:relative}.rl+.rl{border-top:1px solid var(--line)}.rl .bt{margin:0;flex-wrap:nowrap}.ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--fill)}.ic:hover{background:var(--fill2)}.ic svg{width:19px;stroke-width:2.2}.ic.y{color:var(--ok)}.ic.n{color:var(--mute)}
+.big{padding:24px}.big>b{font:600 56px/1 var(--hd);letter-spacing:-.04em;display:block;margin:6px 0 16px}
+/* overlays */
+.toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:30;border-radius:24px;padding:4px 6px 4px 20px;min-height:48px;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 32px);font-size:15px;font-weight:500;animation:pop .3s cubic-bezier(.2,.9,.3,1.2)}@keyframes pop{from{opacity:0;transform:translate(-50%,16px) scale(.96)}}.toast button{min-height:40px;padding:0 14px;border-radius:20px;font-weight:600;color:var(--they)}.toast button[hidden]+*{display:none}#tm{padding:7px 14px 7px 0}
+dialog{border:0;border-radius:26px;background:var(--card);color:var(--ink);padding:26px;width:min(520px,calc(100vw - 24px));max-height:82dvh;box-shadow:0 30px 90px #101c2666}dialog[open]{animation:dl .28s cubic-bezier(.2,.8,.2,1)}@keyframes dl{from{opacity:0;transform:scale(.96) translateY(12px)}}dialog::backdrop{background:#101c2666;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}dialog h2{margin-bottom:6px}dialog section{margin-top:20px}
+.fld{display:block;margin-top:14px;font-size:14px;color:var(--mute)}.fld input{display:block;width:100%;height:48px;border:0;border-radius:13px;background:var(--fill);padding:0 15px;font-size:16px;margin-top:6px;color:var(--ink)}
+.scrim{display:none}.lock nav,.lock #more,.lock .dock{display:none!important}.key span{white-space:nowrap}
+/* refresh */
+.wh{display:flex;align-items:center;gap:14px}.rf{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px 0 11px;border-radius:18px;background:#ffffff24;font-size:14px;font-weight:500;white-space:nowrap;transition:background .2s}.rf:hover{background:#ffffff3d}.rf svg{width:17px;position:relative}.rf span{position:relative}.rf b{font-weight:600}
+.rf::before{content:"";position:absolute;inset:0;background:#ffffff33;transform-origin:0 0;transform:scaleX(0)}.rf.run::before{transform:scaleX(var(--p));transition:transform .6s}.rf.run svg{animation:sp 1.4s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.rf.fin{background:#fff;color:#286a45;animation:fin .5s cubic-bezier(.2,.9,.3,1.4)}.rf.fin svg{stroke-width:2.6}@keyframes fin{from{transform:scale(.9)}}
+.rs{margin:16px 0}.rs li{display:flex;gap:12px;align-items:center;padding:7px 0;color:var(--mute)}.rs i{width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;box-shadow:inset 0 0 0 1.6px light-dark(#b3bdc6,#586673)}.rs.pl li{padding:4px 0;color:inherit}.rs.pl i{width:6px;height:6px;margin:0 6px;background:var(--mute);box-shadow:none}.rs .ok i{background:var(--ok);color:var(--card);box-shadow:none}.rs .ok svg{width:14px;stroke-width:3}.rs .go{color:var(--ink);font-weight:500}.rs .go i{box-shadow:none;border:2.4px solid var(--act);border-top-color:transparent;animation:sp .9s linear infinite}dialog p+.rs+.m{margin-top:0}
+main.lit .card{animation:lit 1.6s ease-out}@keyframes lit{0%{box-shadow:0 0 0 0 var(--ok)}25%{box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 55%,transparent)}100%{box-shadow:var(--sh)}}
+@media(min-width:701px) and (max-width:900px){.pin{width:64px;font-size:12.5px}}
+/* the floating nav is centred: below this width the header row sits under it */
+@media(min-width:701px) and (max-width:1180px){.top{margin-top:68px;height:56px}.sky{height:600px}.sky.amb{height:322px}h1{margin-top:20px}.amb h1{margin-top:14px}}
+@media(max-width:900px){
+.split,.three{grid-template-columns:minmax(0,1fr)}.it.on:not(:hover){background:none}.it.on::before,.it.on+.it::before{opacity:1}
+.side{display:none}.side.open{display:block;position:fixed;inset:54px 0 0;z-index:20;top:54px}.side.open .pane{height:100%;max-height:none;border-radius:28px 28px 0 0;padding:20px 20px 60px}.side.pop{animation:sh .38s cubic-bezier(.2,.9,.25,1)}@keyframes sh{from{transform:translateY(100%)}}
+.pane .x{display:grid}.scrim.open{display:block;position:fixed;inset:0;z-index:19;background:#101c2673}
+}
+@media(max-width:700px){
+nav{top:auto;bottom:max(14px,env(safe-area-inset-bottom,0px));left:14px;right:72px;transform:none;border-radius:32px;justify-content:space-between}nav button{flex:1;flex-direction:column;gap:2px;height:52px;padding:6px 0 0;font-size:12px;border-radius:26px;justify-content:start}nav svg{width:22px}
+.dock{display:none;bottom:max(14px,env(safe-area-inset-bottom,0px));border-radius:32px;padding:8px}#more{display:grid;position:fixed;z-index:6;right:12px;bottom:max(17px,calc(env(safe-area-inset-bottom,0px) + 3px));width:54px;height:54px;border-radius:50%;place-items:center}#more svg{width:23px}
+.say .dock{display:flex}.say nav,.say #more{display:none}
+.toast{bottom:88px}.wh{gap:8px}.rf{height:40px;border-radius:20px}.sky{height:450px}.sky.amb{height:232px}.top{height:60px}h1{margin-top:12px}.amb h1{margin-top:8px}.sub{font-size:16px;margin-top:8px}
+.pin{width:44px;height:44px;padding:0;font-size:0;transform:translate(-50%,-50%)}.pin i{bottom:14px}
+.it>.hit{padding-left:8px}.ph h2{font-size:23px}.gt{padding:16px}.gt .g{grid-template-columns:1fr;gap:4px;padding:8px 10px}.gt .axr>span:first-child{display:none!important}.ax .o{display:none}
+dialog{margin:auto auto 0;width:100%;max-width:none;border-radius:28px 28px 0 0;padding-bottom:40px}.st{margin-inline:0}.st button{flex-basis:92px}
+}
+@media(max-width:540px){.rf{padding:0;width:40px;justify-content:center}.rf span{display:none}}
+@media(max-width:370px){.top{gap:6px}.wh{gap:6px;font-size:13px;white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
+h2,h3{text-wrap:pretty}.pane .it+.it::before{left:0}
+@media(min-width:1150px){.ah li:last-child:nth-child(3n+1){grid-column:1/-1}}
+
+/* additions of the live board */
+.g .tr:not(.ax)::after{content:"";position:absolute;left:var(--now);top:-3px;height:36px;width:2px;margin-left:-1px;background:var(--ink);opacity:.8}
+.pane p+.kn{margin-top:18px}.sh .m{margin-top:3px}.m.late,p.late{color:var(--bad)}.lower{margin-top:34px}.end{padding-right:14px}.two{display:flex}.gap{margin-top:18px!important}
+.pane header b{font-weight:600}.hit.flat{grid-template-columns:1fr!important;padding-left:0!important}.ck.mv{color:var(--mute)}.ck.mv svg,.ck.mv:hover svg{width:20px;height:20px;padding:0;border-radius:0;box-shadow:none;stroke-width:1.8;color:inherit}
+.clear{padding:28px 24px}.clear .m{margin-top:6px}.none{padding:18px 14px}.pad{padding:18px 20px}.split.even{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}.even>div>.sec:first-child{margin-top:0}
+.note{display:grid;grid-template-columns:26px 1fr;gap:14px;padding:18px 20px;margin-bottom:16px}.note>svg{width:24px;color:var(--act)}.note.bad>svg{color:var(--warn)}.note .m{margin-top:3px}
+.words{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.words code{font:500 15px/1.4 var(--ui);background:var(--fill);border-radius:12px;padding:9px 14px}
+a{color:inherit;text-decoration:none}.lk a{display:inline-flex;gap:6px;align-items:center;min-height:40px;font-size:15px;font-weight:500;color:var(--they)}.lower .lk,.even .lk{padding:8px 6px 0}
+.col .bd button{display:block;width:100%;min-height:24px}.room{max-width:820px}.room .ph{margin-top:0}.nw{width:100%}.rl>button{padding:2px 0}.rl .bt{gap:4px}.big{margin-top:28px}
+.paste{padding:14px}.paste textarea{min-height:120px;max-height:40dvh}
+.pin b{font-weight:inherit;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pin.dot{width:44px;height:44px;padding:0;transform:translate(-50%,-50%)}.pin.dot i{bottom:14px}
+.rf.wait{background:#ffffff40}.rf.warn{background:#fff;color:#8a5a00}
+.tour{text-align:center}.tour .tile{margin:4px auto 18px;width:60px;height:60px;border-radius:18px}.tour .tile svg{width:30px}.tour .dots{justify-content:center;margin:20px 0 4px}.tour .dots i{background:var(--fill2)}.tour .dots i.f{background:var(--act)}.tour .bt{justify-content:center}
+#log .list{padding:0}#log h4{margin:0 0 4px;font-size:14px;font-weight:600;color:var(--mute)}
+@media(max-width:700px){.pin b{display:none}}
+</style></head><body>
+<nav class="gl" role="tablist" id="tabs" aria-label="Pages"></nav>
+<header class="sky" id="sky"><svg id="art" preserveAspectRatio="none" aria-hidden="true"></svg><div id="land"></div>
+<div class="w hd"><div class="top"><span class="wh"><span id="when"></span><button type="button" class="rf" id="rf" data-refresh hidden></button></span></div>
+<h1 id="ttl"></h1><p class="sub" id="sub"></p></div></header>
+<main id="v"></main>
+<form class="dock gl" id="cap"><input id="say" aria-label="Tell TARS anything" placeholder="Tell TARS anything" autocomplete="off"><button class="rd" id="snd" aria-label="Send"></button></form>
+<button type="button" class="gl" id="more" data-more aria-label="Tell TARS something"></button>
+<div class="toast gl" id="toast" role="status" hidden><span id="tm"></span><button type="button" id="un" data-undo>Undo</button></div>
+<dialog id="log"></dialog>
+<script>{
+/* TARS day board. The page holds no data: TARS writes board/* and the page writes
+   taps/* and refresh/request. Everything shown from data goes through esc(). */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') ? u : '';
+const still = matchMedia('(prefers-reduced-motion:reduce)');
+const narrow = () => innerWidth <= 900;
+
+/* ---------- state ---------- */
+const DOCS = ['day', 'people', 'work', 'tars', 'items', 'meta'];
+const docs = {};            // board/<name> as last read
+const taps = new Map();     // taps not applied yet, by id
+const drafts = {};          // drafts the owner is editing, by item
+let db = null, loaded = false, failed = '', request = null, tourSeen = null, triggered = '';
+let tab = 'day', cur = '', person = '', area = '', room = false, sheet = false, pop = false;
+let lastTap = '', toastTimer, tourStep = 0, redrawWaiting = false, wasRunning = false, pending = null;
+
+const CLOSES = new Set(['handled', 'done', 'drop', 'discussed', 'next', 'answer', 'choose', 'track']);
+const CLOSES_AREA = new Set(['area_take', 'area_skip', 'area_merge', 'area_drop']);
+const closed = id => [...taps.values()].some(t => t.item === id && (CLOSES.has(t.act) || CLOSES_AREA.has(t.act)));
+const lastValue = (id, act) => [...taps.values()].filter(t => t.item === id && t.act === act)
+  .sort((a, b) => a.at < b.at ? 1 : -1)[0]?.value;
+const items = () => docs.items?.byId || {};
+const open = ids => (ids || []).filter(id => items()[id] && !closed(id));
+
+/* ---------- words and dates ---------- */
+const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+const count = (n, one, many = one + 's') => `${NUM[n] ?? n} ${n === 1 ? one : many}`;
+const day0 = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const parseDay = s => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+const daysTo = s => { const d = parseDay(s); return d ? Math.round((d - day0(new Date())) / 864e5) : null; };
+const fmt = (d, o) => new Intl.DateTimeFormat(undefined, o).format(d);
+const shortDay = s => { const d = parseDay(s); return d ? fmt(d, { day: 'numeric', month: 'short' }) : esc(s); };
+const clock = s => s ? fmt(new Date(s), { hour: 'numeric', minute: '2-digit' }) : '';
+const hour = t => { const [h, m] = String(t).split(':'); return +h + (+m || 0) / 60; };
+const clockOf = t => fmt(new Date(2000, 0, 1, ...String(t).split(':').map(Number)), { hour: 'numeric', minute: '2-digit' });
+function when(s) {            // "just now", "7:21 am", "Monday 7:21 am"
+  if (!s) return '';
+  const d = new Date(s), n = Math.round((day0(new Date()) - day0(d)) / 864e5);
+  if (Date.now() - d < 9e4) return 'just now';
+  return n === 0 ? clock(s) : n < 7 ? `${fmt(d, { weekday: 'long' })} ${clock(s)}` : fmt(d, { day: 'numeric', month: 'short' });
+}
+function dueLine(it) {
+  const n = daysTo(it.due);
+  if (n === null) return it.due || it.window || '';
+  if (n < 0) return `Was due ${shortDay(it.due)}`;
+  return n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : `Due ${shortDay(it.due)}`;
+}
+
+/* ---------- icons and small pieces ---------- */
+const SHAPES = {
+  sync: '<path d="M20 11.500A8 8 0 006.200 6.400L4 8.500M4 4v4.500h4.500M4 12.500a8 8 0 0013.800 5.100l2.200-2.100M20 20v-4.500h-4.500"/>',
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>',
+  people: '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.4-3.8 3-5.8 6.5-5.8s6.1 2 6.5 5.8M16 4.8a3.4 3.4 0 010 6.4M18.2 14.9c2 .8 3.1 2.5 3.4 5.1"/>',
+  work: '<rect x="3" y="7.5" width="18" height="12.5" rx="3"/><path d="M8.5 7.5V6a2 2 0 012-2h3a2 2 0 012 2v1.5M3 12.8h18"/>',
+  tars: '<circle cx="12" cy="12" r="3"/><path d="M12 3.2a8.8 8.8 0 018.8 8.8M12 20.8A8.8 8.8 0 013.2 12"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/>',
+  doc: '<path d="M7 3h7l5 5v10a3 3 0 01-3 3H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5M9 13h6M9 16.5h4"/>',
+  reply: '<path d="M9.5 5L4 10.5 9.5 16M4.5 10.5H14c3.6 0 6 2.4 6 6V19"/>',
+  pen: '<path d="M4 20l1-4.5L16.2 4.3a2 2 0 012.8 0l.7.7a2 2 0 010 2.8L8.5 19z"/>',
+  ask: '<path d="M8.8 9a3.3 3.3 0 116 1.8c-.9 1.2-2.8 1.6-2.8 3.4M12 18.3v.1"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-4.2 3.6-6.2 7.5-6.2s6.900 2 7.500 6.200"/>',
+  home: '<path d="M4 11l8-7 8 7v7a2.500 2.500 0 01-2.500 2.500h-11A2.500 2.500 0 014 18zM10 20.500V15h4v5.500"/>',
+  check: '<path d="M5 12.700l4.500 4.500L19 7.500"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chev: '<path d="M9 5.500l6.500 6.500L9 18.500"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  spark: '<path d="M12 3.500l1.900 5.600 5.600 1.900-5.600 1.900L12 18.500l-1.900-5.600L4.500 11l5.600-1.900zM19 16.500v4M17 18.500h4"/>',
+  up: '<path d="M12 19V5.500M6 11l6-6 6 6"/>',
+  out: '<path d="M8 16.500L17.500 7M9.500 6.500H18V15"/>',
+  warn: '<path d="M12 8.500v4.500M12 16.500v.1M10.300 4.300L2.900 17.200A2 2 0 004.600 20h14.800a2 2 0 001.700-2.800L13.700 4.300a2 2 0 00-3.400 0z"/>',
+  pause: '<path d="M8.500 5.500v13M15.500 5.500v13"/>',
+  tray: '<path d="M3.500 13l2.700-7.200A2 2 0 018 4.500h8a2 2 0 011.800 1.300L20.500 13v4.500a2 2 0 01-2 2h-13a2 2 0 01-2-2zM3.500 13H8l1.500 2.500h5L16 13h4.500"/>',
+  copy: '<rect x="8.500" y="8.500" width="12" height="12" rx="3"/><path d="M15.500 5.500a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2"/>',
+  mute: '<path d="M4 4l16 16M6.500 9.500c0 4-2 5.500-2 6.500h11.500M9 5.700A5.500 5.500 0 0117.500 10c0 1.800.4 3 .9 4M10 19.500a2.200 2.200 0 004 0"/>',
+  move: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  target: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.1"/>',
+  flag: '<path d="M6 21V4M6 4.500c4-2.500 7 2 12 0v9c-5 2-8-2.500-12 0"/>',
+  clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+};
+const I = Object.fromEntries(Object.entries(SHAPES).map(([k, v]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true">${v}</svg>`]));
+const HUES = [['#7f9db3', '#3f647f'], ['#5b9bd0', '#2b6ca3'], ['#a98ae0', '#7049b5'], ['#dfb552', '#9a7014'], ['#4eb0c1', '#0f7183'],
+  ['#d183ab', '#9b4375'], ['#929da8', '#586673'], ['#ee7a8b', '#bf3550']];
+const KIND = { clash: ['cal', 7, 'Calendar clash'], reply: ['reply', 1, 'Reply'], decision: ['pen', 2, 'Your decision'],
+  question: ['ask', 2, 'Quick question'], document: ['doc', 5, 'Document'], meeting: ['cal', 0, 'Meeting'],
+  personal: ['home', 3, 'Personal'], task: ['check', 4, 'To do'], person: ['people', 4, 'To raise'] };
+const STATES = { 'on-track': ['On track', '', 'ok'], 'at-risk': ['At risk', 'at', 'warn'], 'off-track': ['Off track', 'at', 'bad'],
+  paused: ['Paused', 'no', 'mute'], '': ['Not set', 'no', 'mute'] };
+const DROP = [['not-mine', 'Not mine'], ['not-worth-it', 'Too small to track'], ['duplicate', 'I track it elsewhere'],
+  ['wrong', 'TARS got it wrong'], ['too-late', 'It no longer matters']];
+const hue = n => { const h = HUES[(n || 0) % HUES.length]; return `style="--a:${h[0]};--b:${h[1]}"`; };
+const tile = (icon, n) => `<span class="tile" ${hue(n)}>${I[icon]}</span>`;
+const face = (who, icon) => `<span class="av" ${hue(who.hue)}>${esc(who.initials)}${icon ? `<u>${I[icon]}</u>` : ''}</span>`;
+const kind = it => KIND[it.kind] || KIND.task;
+const lead = it => { const k = kind(it); return it.who && it.kind !== 'document' ? face(it.who, k[0]) : tile(k[0], k[1]); };
+const btn = (label, attrs, icon, cls = '') => `<button type="button" class="b ${cls}" ${attrs}>${icon ? I[icon] : ''}<span>${label}</span></button>`;
+const tick = it => it.kind === 'meeting' ? `<span class="chev">${I.chev}</span>`
+  : `<button type="button" class="ck" data-tap="handled" data-id="${esc(it.id)}" title="Handled" aria-label="Mark handled: ${esc(it.title)}">${I.check}</button>`;
+const section = (title, note, body) => `<div class="sec"><div class="sh"><span><h2>${title}</h2>${note ? `<p class="m">${note}</p>` : ''}</span></div>${body}</div>`;
+const words = say => `<div class="words"><code>${esc(say)}</code>${btn('Copy', `data-words="${esc(say)}"`, 'copy', 's')}</div>`;
+const askBox = label => `<form class="ask" data-ask><input aria-label="${label}" placeholder="${label}" autocomplete="off"><button class="rd" aria-label="Send">${I.up}</button></form>`;
+const closeBtn = (label = 'Close') => `<div class="bt">${btn(label, 'data-close')}</div>`;
+
+const whoDue = it => it.who && dueLine(it) ? `${it.who.name}, ${dueLine(it).replace(/^(Was|Due)/, w => w.toLowerCase())}` : it.who?.name || dueLine(it);
+function row(id) {
+  const it = items()[id], sub = it.sub || whoDue(it) || (it.since ? `Since ${shortDay(it.since)}` : '');
+  const left = it.kind === 'meeting' && /^\d/.test(it.time || '') ? `<span class="tm">${esc(clockOf(it.time))}</span>` : lead(it);
+  return `<li class="it ${id === cur ? 'on' : ''}"><button type="button" class="hit" data-open="${esc(id)}">${left}<span><h3>${esc(it.title)}</h3><p class="m ${!it.sub && daysTo(it.due) < 0 ? 'late' : ''}">${esc(sub)}</p></span></button>${tick(it)}</li>`;
+}
+const list = ids => `<ul class="card list">${ids.map(row).join('')}</ul>`;
+
+/* ---------- detail ---------- */
+function pane() {
+  const it = items()[cur];
+  if (!it || closed(cur)) return '';
+  const k = kind(it), id = esc(cur), question = it.kind === 'question', answer = question ? 'answer' : 'choose';
+  const link = safeUrl(it.links?.[0]?.url), doc = it.draft_kind === 'document';
+  const options = (it.options || []).map(o => `<button type="button" data-tap="${answer}" data-id="${id}" data-value="${esc(o.label)}"><span>${o.suggested ? '<em>TARS suggests</em>' : ''}<b>${esc(o.label)}</b>${o.note ? `<span class="m">${esc(o.note)}</span>` : ''}</span>${I.chev}</button>`).join('');
+  const draft = it.draft ? `<section><h4>${doc ? 'A starting point' : 'Draft, for you to send'}</h4>
+    <textarea data-draft="${id}" aria-label="Draft">${esc(drafts[cur] ?? it.draft)}</textarea>
+    <div class="bt">${link && !doc ? `<a class="b p" href="${esc(link)}" target="_blank" rel="noopener" data-copydraft>${I.out}<span>Copy and open the original</span></a>` : ''}${btn('Copy', 'data-copydraft', 'copy', link && !doc ? '' : 'p')}${doc ? btn('Save as a document', `data-savedoc="${id}"`, 'doc') : ''}</div></section>` : '';
+  const main = it.proposed ? btn('Track it', `data-tap="track" data-id="${id}"`, 'plus', 'p') : '';
+  const foot = it.kind === 'meeting' ? '' : question ? btn('Ask me later', `data-tap="next" data-id="${id}"`, 'clock')
+    : btn('Handled', `data-tap="handled" data-id="${id}"`, 'check');
+  return `<div class="pane card"><header>${lead(it)}<span><b>${k[2]}</b><p class="m ${daysTo(it.due) < 0 ? 'late' : ''}">${esc(it.why || dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p></span>
+    <button type="button" class="ic x" data-back aria-label="Close">${I.x}</button></header>
+    <h2>${esc(it.title)}</h2>${(it.body || []).map(p => `<p>${esc(p)}</p>`).join('')}
+    ${it.facts?.length ? `<ul class="kn">${it.facts.map(f => `<li><b>${esc(f[0])}</b>${esc(f[1])}</li>`).join('')}</ul>` : ''}
+    ${options ? `<div class="ops">${options}</div>` : ''}${draft}
+    <section class="foot">${links(it)}<div class="bt">${main}${foot}${it.kind === 'meeting' ? '' : btn('Not worth tracking', `data-why="${id}"`, 'mute', 'q')}</div>
+    ${askBox(question ? 'Answer in your own words' : 'Ask or tell TARS about this')}</section></div>`;
+}
+function links(it) {
+  const people = (docs.people?.people || []).filter(p => p.name === it.who?.name || (it.people || []).includes(p.name));
+  const out = (it.links || []).slice(it.draft && it.draft_kind !== 'document' ? 1 : 0).filter(l => safeUrl(l.url)).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${I.out}${esc(l.label)}</a>`)
+    .concat(people.map(p => `<button type="button" data-person="${esc(p.name)}">${I.person}${esc(p.name.split(' ')[0])}’s list</button>`));
+  return out.length ? `<div class="lk">${out.join('')}</div>` : '';
+}
+const side = html => `<div class="scrim ${sheet ? 'open' : ''}" data-back></div><div class="side ${sheet ? 'open' : ''} ${pop ? 'pop' : ''}" id="side">${html}</div>`;
+
+/* ---------- what needs saying first ---------- */
+function setupStep() {
+  const s = docs.meta?.stage || {};
+  if (!s.calendar) return ['cal', 'Connect a calendar to see your day', 'Meetings, clashes and what to prepare show up here.', 'connect my calendar to TARS'];
+  if (!s.mail) return ['reply', 'Connect your mail to see who is waiting on you', 'TARS finds what you owe people and drafts replies. You send them.', 'connect my mail to TARS'];
+  if (!s.schedule) return ['clock', 'Let TARS fill this board by itself', 'A scheduled run keeps it ready before your day starts.', 'set up my scheduled TARS runs'];
+  if (!s.areas) return ['target', 'Name what you are responsible for', 'Two or three focus areas are enough. TARS files work under them.', 'help me set up my focus areas'];
+  return null;
+}
+function banners() {
+  const m = docs.meta || {}, out = [], missed = m.next_run && Date.now() - new Date(m.next_run) > 72e5 && new Date(m.updated_at) < new Date(m.next_run);
+  const card = (icon, title, text, say, cls = '') => out.push(`<div class="card note ${cls}">${I[icon]}<span><h3>${title}</h3><p class="m">${text}</p>${say ? `<p class="m">In Claude, say:</p>${words(say)}` : ''}</span></div>`);
+  if (missed) card('warn', 'TARS missed its last run', `It was due ${esc(when(m.next_run))}. What you see is from ${esc(when(m.updated_at))}. Your computer needs to be awake with Claude open.`, 'refresh my board', 'bad');
+  for (const n of m.notices || []) card('warn', 'Worth knowing', esc(n), '', 'bad');
+  for (const r of (m.results || []).slice(-3)) if (Date.now() - new Date(r.at) < 864e5) {
+    const it = items()[r.item];
+    card('warn', it ? esc(it.title) : 'One tap was not used', esc(r.message), '', 'bad');
+  }
+  const step = setupStep();
+  if (step) card(...step.map((x, i) => i ? esc(x) : x));
+  return out.join('');
+}
+
+/* ---------- the four pages ---------- */
+const V = {
+  day() {
+    const d = docs.day, first = open(d.first), later = open(d.later), meetings = open(d.meetings), quick = open(d.quick), held = open(d.held), ready = open(d.ready);
+    const visible = first.concat(later, meetings, ready);
+    if (!items()[cur] || closed(cur)) cur = first[0] || meetings[0] || later[0] || '';
+    const seen = (d.sources || []).map(s => `<span class="${s.state === 'ok' ? '' : 'no'}">${I[s.state === 'ok' ? 'check' : 'warn']}${esc(s.name)}${s.note ? ', ' + esc(s.note) : ''}</span>`).join('');
+    const left = (first.length || !visible.length ? section('Needs you first', '', first.length ? list(first) : `<div class="card clear"><h2>All clear.</h2><p class="m">Nothing here is waiting for you.</p></div>`) : '')
+      + quickCard(quick) + (meetings.length ? section('Walk in prepared', '', list(meetings)) : '')
+      + (later.length ? section('If you have time', '', list(later)) : '') + (ready.length ? section('Ready for later', '', list(ready)) : '');
+    const moved = (d.moved || []).map(m => `<${m.item && items()[m.item] ? `button type="button" data-open="${esc(m.item)}"` : 'div'} class="card nw"><h3>${esc(m.title)}</h3><span>${esc(m.line)}</span>${m.item && items()[m.item] ? `<span class="go">See the story ${I.chev}</span>` : ''}</${m.item && items()[m.item] ? 'button' : 'div'}>`).join('');
+    const ahead = (d.ahead || []).map(a => { const x = parseDay(a.date); return `<li class="card"><span class="cal"><small>${fmt(x, { month: 'short' })}</small>${x.getDate()}<i>${fmt(x, { weekday: 'short' })}</i></span><span><h3>${esc(a.title)}</h3><p class="m">${esc(a.line)}</p>${a.item && items()[a.item] ? `<span class="lk"><button type="button" data-open="${esc(a.item)}">See what’s ready</button></span>` : ''}</span></li>`; }).join('');
+    const detail = pane();
+    return `<div class="w">${banners()}<div class="seen">${seen}</div><div class="${detail ? 'split' : ''}"><div>${left}</div>${detail ? side(detail) : ''}</div>
+      ${moved ? section('What moved', '', `<div class="three">${moved}</div>`) : ''}${ahead ? section('Further out', '', `<ul class="ah">${ahead}</ul>`) : ''}
+      ${held.length ? `<button type="button" class="card held" data-held>${I.tray}<span><h3>Everything else is held, not lost</h3><p class="m">${count(held.length, 'item')}, with nothing to do today.</p></span><span class="chev">${I.chev}</span></button>` : ''}</div>`;
+  },
+  people() {
+    const all = docs.people?.people || [], p = all.find(x => x.name === person) || all[0];
+    if (!p) return `<div class="w">${banners()}<div class="card clear"><h2>Nobody yet.</h2><p class="m">When someone waits on you, or you wait on them, they show up here. Paste meeting notes below to start.</p></div></div>`;
+    person = p.name;
+    const live = (x, k) => (x[k] || []).filter(e => e.text || (items()[e.id] && !closed(e.id))), f = esc(p.name.split(' ')[0]);
+    const col = (k, title, color) => {
+      const rows = live(p, k);
+      return `<div class="card col" style="--c:var(--${color})"><h3>${title}<span>${rows.length || ''}</span></h3><ul>${rows.map(e => {
+        if (e.text) return `<li class="it"><div class="bd"><h3 class="t">${esc(e.text)}</h3></div></li>`;
+        const it = items()[e.id], id = esc(e.id);
+        return `<li class="it"><div class="bd"><button type="button" ${room ? 'disabled' : ''} data-open="${id}"><h3 class="t">${esc(it.title)}</h3></button><p class="m">${esc(dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p>${room ? `<div class="bt">${btn(k === 'raise' ? 'Discussed' : 'Handled', `data-tap="${k === 'raise' ? 'discussed' : 'handled'}" data-id="${id}"`, 'check')}</div>` : ''}</div>${room ? '' : k === 'raise' ? `<button type="button" class="ck" data-tap="discussed" data-id="${id}" title="Discussed" aria-label="Mark discussed: ${esc(it.title)}">${I.check}</button>` : tick(it)}</li>`;
+      }).join('') || '<li class="m none">Nothing open.</li>'}</ul></div>`;
+    };
+    const cols = `<div class="three">${col('raise', 'Raise', 'ink')}${col('owe', `You owe ${f}`, 'owe')}${col('owed', `${f} owes you`, 'they')}</div>`;
+    if (room) return `<div class="w room"><div class="ph">${face(p)}<span><h2>${esc(p.name)}</h2><p class="m">Only this person’s list is on screen</p></span>${btn('End', 'data-room', 'x')}</div>${cols}</div>`;
+    return `<div class="w">${all.length ? '' : banners()}<div class="sh"><span><h2>Who is waiting on whom</h2></span><span class="key m"><span><i style="--c:var(--owe)"></i>You owe</span><span><i style="--c:var(--they)"></i>They owe</span></span></div>
+      <div class="card st">${all.map(x => `<button type="button" data-person="${esc(x.name)}" aria-pressed="${x === p}"><span class="ring">${ring(live(x, 'owe').length, live(x, 'owed').length)}${face(x)}</span><b>${esc(x.name.split(' ')[0])}</b><span class="m">${esc(x.line)}</span></button>`).join('')}</div>
+      <div class="ph">${face(p)}<span><h2>${esc(p.name)}</h2><p class="m">${esc(p.line)}</p></span>${btn('Start the 1:1', 'data-room title="Shows only this person’s list, so you can share your screen"', 'people', 'p')}</div>${cols}</div>`;
+  },
+  work() {
+    const w = docs.work, areas = (w.areas || []).filter(a => !closed(a.id)), sugg = (w.suggested || []).filter(s => !closed(s.key));
+    const fresh = [...taps.values()].filter(t => t.act === 'area_new');
+    if (!areas.some(a => a.id === area) && !sugg.some(s => s.key === area)) area = areas[0]?.id || sugg[0]?.key || '';
+    const detail = areaPane(areas.find(a => a.id === area), sugg.find(s => s.key === area));
+    const rows = areas.map(a => `<li class="it ${a.id === area ? 'on' : ''}"><button type="button" class="hit" data-area="${esc(a.id)}">${tile('target', a.name.length)}<span><h3>${esc(a.name)}</h3><p class="m">${esc([a.delegated ? a.owner || 'Delegated' : 'You', areaItems(a).length ? `${areaItems(a).length} open` : ''].filter(Boolean).join(', '))}</p></span></button><span class="end">${tag(status(a))}</span></li>`).join('')
+      + fresh.map(t => `<li class="it"><div class="hit">${tile('flag', 6)}<span><h3>${esc(parse(t.value).name)}</h3><p class="m">TARS sets it up at its next run</p></span></div></li>`).join('');
+    return `<div class="w">${gantt(w.promised || [])}<div class="${detail ? 'split' : ''} lower"><div><div class="sh"><h2>Focus areas</h2>${btn('Add', 'data-add', 'plus', 's')}</div>
+      ${rows ? `<ul class="card list">${rows}</ul>` : `<div class="card clear"><h3>Name two or three things you are responsible for.</h3><p class="m">TARS files work under them and shows you where each one stands.</p></div>`}
+      ${sugg.length ? section('TARS suggests', 'Nothing is added until you say so.', `<ul class="card list">${sugg.map(s => `<li class="it ${s.key === area ? 'on' : ''}"><button type="button" class="hit" data-area="${esc(s.key)}">${tile('spark', 3)}<span><h3>${esc(s.name)}</h3><p class="m">${esc(s.line)}</p></span></button><span class="chev">${I.chev}</span></li>`).join('')}</ul>`) : ''}
+      ${w.left_out?.length ? `<div class="lk"><button type="button" data-left>What TARS left out, and why</button></div>` : ''}</div>${detail ? side(detail) : ''}</div></div>`;
+  },
+  tars() {
+    const t = docs.tars || {}, picked = open(t.picked).filter(id => !lastTapOf(id, 'keep')), log = t.log || [], s = t.score;
+    return `<div class="w">${banners()}<div class="split even"><div>
+      ${section('Picked up without asking', 'Do nothing and TARS keeps them.', `<ul class="card list">${picked.map(id => `<li class="rl"><button type="button" data-open="${esc(id)}"><h3>${esc(items()[id].title)}</h3><p class="m">${esc(items()[id].who?.name || '')}</p></button><span class="bt">${btn('Keep', `data-tap="keep" data-id="${esc(id)}"`, '', 's')}${btn('Drop', `data-why="${esc(id)}"`, '', 's q')}</span></li>`).join('') || '<li class="m none">Nothing new.</li>'}</ul>`)}
+      ${s ? `<div class="card big"><p class="m">In the last 30 days</p><b>${s.picked - s.dropped} of ${s.picked}</b><p>items TARS picked up by itself were right. You dropped ${s.dropped}.</p></div>` : ''}</div>
+      <div>${section('Give TARS something to read', 'A transcript, an email thread or rough notes.', `<form class="card paste" data-paste><textarea aria-label="Paste notes or a transcript" placeholder="Paste it here"></textarea><div class="bt"><button class="b p">${I.tray}<span>Add to TARS’s inbox</span></button></div></form>`)}
+      ${section('What TARS did', '', `<ul class="card kn pad">${log.slice(0, 8).map(l => `<li><b>${esc(l.source)}, ${esc(when(l.at))}</b>${esc(l.line)}</li>`).join('') || '<li class="m">Nothing yet.</li>'}</ul>${log.length > 8 ? `<div class="lk"><button type="button" data-log>Show everything</button></div>` : ''}`)}
+      <div class="lk"><button type="button" data-tour>${I.spark}Show me around again</button></div></div></div></div>`;
+  }
+};
+const lastTapOf = (id, act) => [...taps.values()].some(t => t.item === id && t.act === act);
+const parse = s => { try { return JSON.parse(s); } catch { return { name: s }; } };
+
+function quickCard(ids) {
+  if (!ids.length) return '';
+  const it = items()[ids[0]], id = esc(ids[0]), few = (it.options || []).slice(0, 4);
+  return `<div class="sec"><div class="card qa"><div class="t"><span>Quick answers</span><span>${ids.length > 1 ? `${ids.length} left` : 'Last one'}</span></div><h3>${esc(it.title)}</h3><p class="m">${esc((it.body || [])[0] || '')}</p>
+    <div class="bt">${few.map(o => btn(esc(o.label), `data-tap="answer" data-id="${id}" data-value="${esc(o.label)}"`)).join('')}${btn(few.length ? 'More' : 'Answer', `data-open="${id}"`)}${btn('Later', `data-tap="next" data-id="${id}"`)}</div></div></div>`;
+}
+function ring(owe, owed) {
+  const n = owe + owed, r = 35, at = a => `${(38 + r * Math.cos(a)).toFixed(1)} ${(38 + r * Math.sin(a)).toFixed(1)}`;
+  if (n < 2) return `<svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="35" stroke="var(--${!n ? 'fill2' : owe ? 'owe' : 'they'})"/></svg>`;
+  const part = 360 / n, gap = n > 14 ? 4 : 13;
+  return `<svg viewBox="0 0 76 76">${Array.from({ length: n }, (_, i) => { const a = (i * part + gap / 2 - 90) * Math.PI / 180, z = ((i + 1) * part - gap / 2 - 90) * Math.PI / 180;
+    return `<path d="M${at(a)}A35 35 0 0 1 ${at(z)}" stroke="var(--${i < owe ? 'owe' : 'they'})"/>`; }).join('')}</svg>`;
+}
+
+/* ---------- work ---------- */
+const status = a => { const v = lastValue(a.id, 'area_status'); return v === undefined ? a.status || '' : v === 'clear' ? '' : v; };
+const tag = s => { const [t, shape, color] = STATES[s] || STATES['']; return `<span class="tag ${shape}" style="--c:var(--${color})">${t}</span>`; };
+const areaItems = a => Object.keys(items()).filter(id => !closed(id) && (lastValue(id, 'move') ?? (a.items.includes(id) ? a.id : '')) === a.id);
+function areaPane(a, s) {
+  const head = (icon, top, sub) => `<header>${tile(icon, a ? a.name.length : 3)}<span>${top}<p class="m">${sub}</p></span><button type="button" class="ic x" data-back aria-label="Close">${I.x}</button></header>`;
+  if (s) return `<div class="pane card">${head('spark', '<b>TARS suggests</b>', 'Not a focus area yet')}<h2>${esc(s.name)}</h2><p>${esc(s.why)}</p>
+    ${s.items?.length ? `<section><h4>What it would hold</h4><ul class="kn">${s.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>` : ''}
+    <div class="bt">${btn('Make it a focus area', `data-tap="area_take" data-id="${esc(s.key)}"`, 'plus', 'p')}${btn('Part of another', `data-merge="${esc(s.key)}"`, 'move')}${btn('Not one', `data-skip="${esc(s.key)}"`, '', 'q')}</div></div>`;
+  if (!a) return '';
+  const now = status(a), rows = areaItems(a), id = esc(a.id), set = lastValue(a.id, 'area_status') !== undefined ? 'today' : a.status_at ? shortDay(a.status_at) : '';
+  return `<div class="pane card">${head('target', tag(now), a.delegated ? `Owned by ${esc(a.owner || 'someone else')}` : 'Owned by you')}<h2>${esc(a.name)}</h2>
+    ${a.summary ? `<p>${esc(a.summary)}</p>` : ''}${a.due ? `<p class="m">Finish line ${shortDay(a.due)}</p>` : ''}
+    <section><h4>${now ? `You set this ${set}` : 'Where does it stand?'}</h4><div class="sg">${['on-track', 'at-risk', 'off-track'].map(k => `<button type="button" data-tap="area_status" data-id="${id}" data-value="${k}" aria-pressed="${now === k}">${STATES[k][0]}</button>`).join('')}</div>
+    ${a.sees.length ? `<h4 class="gap">What TARS sees</h4><ul class="kn">${a.sees.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</section>
+    <section><h4>Open items</h4>${rows.length ? `<ul>${rows.map(i => { const it = items()[i]; return `<li class="it"><button type="button" class="hit flat" data-open="${esc(i)}"><span><h3>${esc(it.title)}</h3><p class="m">${esc(whoDue(it))}</p></span></button><span class="two"><button type="button" class="ck mv" data-move="${esc(i)}" aria-label="Move: ${esc(it.title)}" title="Move">${I.move}</button>${tick(it)}</span></li>`; }).join('')}</ul>` : '<p class="m">Nothing linked. Tell TARS below if something is missing.</p>'}</section>
+    <section class="foot"><div class="bt">${btn(now === 'paused' ? 'Resume' : 'Pause', `data-tap="area_status" data-id="${id}" data-value="${now === 'paused' ? 'clear' : 'paused'}"`, 'pause')}${btn('Drop', `data-tap="area_drop" data-id="${id}"`, '', 'q')}</div>${askBox('Ask or tell TARS about this')}</section></div>`;
+}
+function gantt(promised) {
+  const rows = promised.filter(p => items()[p.id] && !closed(p.id));
+  if (!rows.length) return section('What you’ve promised to produce', '', '<div class="card clear"><p class="m">Nothing with a date right now.</p></div>');
+  const from = Math.max(-45, Math.min(-7, ...rows.map(r => daysTo(r.start) ?? 0))) - 1, to = Math.max(14, ...rows.map(r => daysTo(r.due))) + 3;
+  const at = n => `${((Math.min(Math.max(n, from), to) - from) / (to - from) * 100).toFixed(2)}%`, step = to - from > 70 ? 28 : to - from > 35 ? 14 : 7, ticks = [];
+  for (let n = Math.ceil(from / step) * step; n <= to - 2; n += step) if (n) { const d = day0(new Date()); d.setDate(d.getDate() + n); if (Math.abs(n) > (to - from) / 9) ticks.push(`<span class="o" style="left:${at(n)}">${fmt(d, { day: 'numeric', month: 'short' })}</span>`); }
+  return section('What you’ve promised to produce', 'Each bar starts when TARS first noticed the ask.', `<div class="card gt" style="--now:${at(0)}"><div class="g axr"><span></span><span class="tr ax">${ticks.join('')}<span class="n" style="left:${at(0)}">Today</span></span></div>${rows.map(r => {
+    const it = items()[r.id], s = Math.min(daysTo(r.start) ?? 0, 0), e = daysTo(r.due), late = e < 0, bar = (c, a, b) => `<i class="${c}" style="left:${at(a)};width:calc(${at(b)} - ${at(a)})"></i>`;
+    return `<button type="button" class="g" data-open="${esc(r.id)}" style="--c:var(--${late ? 'bad' : 'owe'})"><span>${tile(kind(it)[0], kind(it)[1])}<span><h3>${esc(it.title)}</h3><p class="m ${late ? 'late' : ''}">${esc(dueLine(it))}</p></span></span><span class="tr">${late ? bar('f', Math.min(s, e), e) + bar('late', e, 0) : bar('l', s, e) + bar('f', s, 0)}<i class="e" style="left:${at(e)}"></i></span></button>`;
+  }).join('')}</div>`);
+}
+
+/* ---------- header ---------- */
+const part = () => { const h = new Date().getHours(); return h < 11 ? 0 : h < 17 ? 1 : 2; };
+const SKIES = [{ s: ['#3a7fb8', '#7fb8dc', '#ffd9a0', '#ffc98a'], h: [['#e3b9b4', '#b9a3bd'], ['#8f9dbd', '#647fa3'], ['#3b6275', '#18323f']], o: ['#fffdf0', '#ffd36e'], x: .075, y: .665 },
+  { s: ['#2f77b3', '#6aa9d6', '#b9d9ea', '#e9f3f4'], h: [['#a9c3d0', '#8eb0b8'], ['#8aab86', '#5f8a64'], ['#4a7552', '#1f3d2f']], o: ['#fffef4', '#fff0b8'], x: .72, y: .27 },
+  { s: ['#17203c', '#4a4470', '#b56f7c', '#f2b08a'], h: [['#8d6b80', '#655670'], ['#4f4a66', '#343650'], ['#262f42', '#10161f']], o: ['#fff0dc', '#ffbf94'], x: .8, y: .6 }];
+function events() {
+  const d = docs.day;
+  if (!d || daysTo(d.date) !== 0) return [];
+  return (d.events || []).map(e => ({ ...e, a: hour(e.start), z: Math.max(hour(e.end), hour(e.start) + .25) })).filter(e => e.z > e.a && e.a < 24);
+}
+/* The ridge rises where the day is full; each pin is a meeting. */
+function sky() {
+  const el = $('sky'), H = el.offsetHeight, W = el.offsetWidth, day = tab === 'day', m = part(), c = SKIES[m];
+  if (!W) return;
+  const ev = events(), lo = Math.min(8, ...ev.map(e => Math.floor(e.a))), hi = Math.max(18, ...ev.map(e => Math.ceil(e.z))), X = t => (t - lo) / (hi - lo) * W;
+  const load = t => ev.reduce((s, e) => s + Math.exp(-(((t - (e.a + e.z) / 2) / ((e.z - e.a) * .62 + .12)) ** 2)), 0);
+  const y = t => day ? H - 88 - 5 * Math.sin(t * 1.3) - Math.min(load(t), 2.6) * H * .094 : H - 52 - 16 * Math.sin(t * 1.1) - 9 * Math.sin(t * 2.3);
+  const path = g => { let a = ''; for (let t = lo; t <= hi + .02; t += .05) a += `L${X(t).toFixed(1)} ${g(t).toFixed(1)}`; return `M0 ${H}${a}L${W} ${H}Z`; };
+  const sx = (day ? c.x : .86) * W, sy = (day ? c.y : W < 700 ? .74 : .52) * H, r = Math.min(day ? 54 : 40, W * .09);
+  const grad = (id, stops) => `<linearGradient id="${id}" x2="0" y2="1">${stops.map(([o, q]) => `<stop offset="${o}" stop-color="${q}"/>`).join('')}</linearGradient>`;
+  $('art').setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('art').innerHTML = `<defs>${grad('sk', c.s.map((q, i) => [(day ? [0, .36, .74, .95] : [0, .55, .9, 1])[i], q]))}${c.h.map((q, i) => grad('h' + i, [[0, q[0]], [1, q[1]]])).join('')}${grad('su', [[0, c.o[0]], [1, c.o[1]]])}
+    <radialGradient id="gw">${[[0, .6], [.3, .3], [.6, .09], [1, 0]].map(([o, a]) => `<stop offset="${o}" stop-color="${c.o[1]}" stop-opacity="${a}"/>`).join('')}</radialGradient></defs>
+    <g stroke="none"><rect width="${W}" height="${H}" fill="url(#sk)"/>${m === 2 ? Array.from({ length: 42 }, (_, i) => `<circle cx="${(i * 137.5) % W}" cy="${(i * 53) % (H * .42)}" r="${i % 5 ? .8 : 1.4}" fill="#fff" opacity="${.3 + i % 4 * .15}"/>`).join('') : ''}
+    <circle cx="${sx}" cy="${sy}" r="${r * 5.5}" fill="url(#gw)"/><circle cx="${sx}" cy="${sy}" r="${r}" fill="url(#su)"/>
+    <path d="${path(t => H * (day ? .66 : .79) - H * .06 * Math.sin(t * 1.25 + .6) - H * .035 * Math.sin(t * 2.7))}" fill="url(#h0)" opacity=".8"/>
+    <path d="${path(t => H * (day ? .75 : .86) - H * .05 * Math.sin(t * 1.7 + 2) - H * .03 * Math.sin(t * 3.3 + 1))}" fill="url(#h1)"/><path d="${path(y)}" fill="url(#h2)"/></g>`;
+  if (!day) { $('land').innerHTML = ''; return; }
+  const h = new Date().getHours() + new Date().getMinutes() / 60;
+  let edge = -99;
+  $('land').innerHTML = ev.filter(e => e.z > h).map(e => {
+    const pad = W > 700 ? 48 : 22, x = Math.min(Math.max(X((e.a + e.z) / 2), pad), W - pad), quiet = x - edge < 96, tagName = items()[e.item] ? 'button' : 'span';
+    if (!quiet) edge = x;
+    return `<${tagName} class="pin ${e.clash ? 'x' : ''} ${quiet ? 'dot' : ''}" ${tagName === 'button' ? `type="button" data-open="${esc(e.item)}"` : ''} title="${esc(e.title)}" aria-label="${esc(e.title)}, ${clockOf(e.start)}" style="left:${x}px;top:${y((e.a + e.z) / 2)}px">${quiet ? '' : `<b>${esc(e.title)}</b>`}<i></i></${tagName}>`;
+  }).join('') + (ev.length ? [9, 12, 15, 18, 21].filter(t => t > lo && t < hi - .7 || t === 9).map(t => `<span class="hr" style="left:${X(t)}px">${fmt(new Date(2000, 0, 1, t), { hour: 'numeric' })}</span>`).join('') : '');
+}
+function hero() {
+  const d = docs.day || {};
+  if (tab === 'day') {
+    if (!docs.day) return ['Your board is ready.', 'It fills up at TARS’s first run.'];
+    if (daysTo(d.date) !== 0) return [`This is ${fmt(parseDay(d.date), { weekday: 'long' })}’s board.`, 'Refresh it to see today.'];
+    return [d.title, d.sub];
+  }
+  if (tab === 'people') {
+    const all = docs.people?.people || [], owe = p => p.owe.filter(e => e.text || items()[e.id] && !closed(e.id)).length;
+    const top = [...all].sort((a, b) => owe(b) - owe(a))[0], p = all.find(x => x.name === person);
+    if (room && p) return [`With ${p.name.split(' ')[0]}.`, ''];
+    const back = all.reduce((s, x) => s + x.owed.filter(e => items()[e.id] && !closed(e.id)).length, 0);
+    return [top && owe(top) ? `${top.name.split(' ')[0]} is waiting on ${count(owe(top), 'thing').toLowerCase()}.` : 'Nobody is waiting on you.', back ? `People owe you ${count(back, 'thing').toLowerCase()} in return.` : ''];
+  }
+  if (tab === 'work') {
+    const late = (docs.work?.promised || []).filter(p => items()[p.id] && !closed(p.id) && daysTo(p.due) < 0).length;
+    const risk = (docs.work?.areas || []).filter(a => ['at-risk', 'off-track'].includes(status(a))).length;
+    return [late ? `${count(late, 'promise')} ${late === 1 ? 'is' : 'are'} past due.` : 'Nothing is past due.', risk ? `${count(risk, 'focus area')} ${risk === 1 ? 'needs' : 'need'} attention.` : ''];
+  }
+  return ['How TARS is doing.', 'Keep what it got right. Correct what it didn’t.'];
+}
+
+/* ---------- drawing ---------- */
+const TABS = [['day', 'Day', 'sun'], ['people', 'People', 'people'], ['work', 'Work', 'work'], ['tars', 'TARS', 'tars']];
+const typing = () => { const a = document.activeElement; return a && $('v').contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName); };
+function draw(anim) {
+  const h = hero();
+  $('when').textContent = fmt(new Date(), { weekday: 'short', day: 'numeric', month: 'long' });
+  $('ttl').textContent = h[0]; $('sub').textContent = h[1];
+  $('sky').classList.toggle('amb', tab !== 'day');
+  $('tabs').innerHTML = TABS.map(t => `<button type="button" role="tab" data-tab="${t[0]}" aria-selected="${t[0] === tab}">${I[t[2]]}${t[1]}</button>`).join('');
+  const top = $('side')?.querySelector('.pane')?.scrollTop;
+  $('v').className = anim ? 'in' : '';
+  $('v').innerHTML = !loaded ? waitingPage() : !docs[tab === 'tars' ? 'meta' : tab] ? emptyPage() : V[tab]();
+  if (!$('side')) sheet = false;
+  document.documentElement.classList.toggle('lock', sheet && narrow());
+  if (top && !pop && !anim) { const p = $('side')?.querySelector('.pane'); if (p) p.scrollTop = top; }
+  pop = false; redrawWaiting = false;
+  pill(); sky();
+}
+function changed() {            // new data must never replace a field the owner is typing in
+  if (typing()) { redrawWaiting = true; pill(); return; }
+  draw();
+}
+const waitingPage = () => `<div class="w"><div class="card clear"><h2>${failed ? 'The board cannot load here.' : 'Loading your board'}</h2><p class="m">${failed || 'This can take a moment the first time.'}</p></div></div>`;
+const emptyPage = () => `<div class="w"><div class="card clear"><h2>One step left.</h2><p class="m">TARS fills this board when it runs. In Claude, say:</p>${words('refresh my board')}</div></div>`;
+
+/* ---------- refresh ---------- */
+function refreshState() {
+  const m = docs.meta || {}, r = m.refresh || {}, steps = m.steps || [], age = r.updated_at ? Date.now() - new Date(r.updated_at) : Infinity;
+  const asked = request && r.request !== request.id && (!r.started_at || new Date(request.at) > new Date(r.started_at)) && Date.now() - new Date(request.at) < 432e5;
+  const again = asked && request.again && new Date(request.at) > new Date(r.updated_at);
+  if (r.state === 'running' && age < 18e5 && !again) return { s: 'run', n: r.step || 1, steps, quiet: Math.floor(age / 6e4) };
+  if (asked) return { s: 'wait', steps };
+  if (r.state === 'running') return { s: 'stopped', n: r.step || 1, steps };
+  if (r.state === 'failed') return { s: 'stopped', n: 0, note: r.note, steps };
+  if (r.state === 'partial') return { s: 'part', note: r.note, steps };
+  if (r.state === 'done' && Date.now() - new Date(r.finished_at) < 12e4) return { s: 'fin', steps };
+  return { s: '', steps };
+}
+const stepList = (steps, n) => `<ul class="rs">${steps.map((x, i) => `<li class="${i + 1 < n ? 'ok' : i + 1 === n ? 'go' : ''}"><i>${i + 1 < n ? I.check : ''}</i>${esc(x)}</li>`).join('')}</ul>`;
+function pill() {
+  const r = refreshState(), el = $('rf'), at = docs.meta?.updated_at;
+  el.hidden = !loaded || !db;
+  el.className = 'rf ' + ({ run: 'run', fin: 'fin', wait: 'wait', stopped: 'warn', part: 'warn' }[r.s] || '');
+  el.style.setProperty('--p', r.s === 'run' ? (r.n - 1) / Math.max(1, r.steps.length) : 0);
+  el.innerHTML = (r.s === 'fin' ? I.check : r.s === 'wait' ? I.clock : r.s === 'stopped' || r.s === 'part' ? I.warn : I.sync) + `<span>${r.s === 'run' ? `<b>Refreshing</b> ${r.n} of ${r.steps.length}` : r.s === 'wait' ? 'Waiting for TARS' : r.s === 'stopped' ? 'Refresh stopped early' : r.s === 'part' ? 'Partly refreshed' : at ? `Updated ${esc(when(at))}` : 'Refresh'}</span>`;
+  el.setAttribute('aria-label', r.s === 'run' ? 'Refreshing. Show progress' : 'Refresh the board');
+  if ($('rlist') && $('log').open && r.s === 'run') $('rlist').innerHTML = stepList(r.steps, r.n);
+  if (r.s === 'run') wasRunning = true;
+  else if (wasRunning && r.s !== 'wait') {
+    wasRunning = false;
+    if ($('rlist') && $('log').open) $('log').close();
+    if (r.s === 'fin' || r.s === 'part') {
+      $('v').classList.remove('lit'); void $('v').offsetWidth; $('v').classList.add('lit');
+      toast(r.s === 'fin' ? 'Refresh complete. Your board is up to date.' : 'Refreshed, except: ' + (r.note || 'one source'));
+    } else toast('The refresh stopped early. Tap refresh to try again.');
+  }
+}
+function refreshDialog() {
+  const r = refreshState(), next = docs.meta?.next_run && new Date(docs.meta.next_run) > new Date() ? `The next scheduled run is ${fmt(new Date(docs.meta.next_run), { weekday: 'long' })} at ${clock(docs.meta.next_run)}.` : '';
+  if (r.s === 'run') return dialog(`<h2>Refreshing your board</h2><p class="m">You can keep working or close this page. The board updates when it’s done.</p><div id="rlist">${stepList(r.steps, r.n)}</div>${r.quiet >= 10 ? `<p class="late">No news for ${r.quiet} minutes. It may have stopped.</p><div class="bt">${btn('Start again', 'data-start', 'sync', 'p')}${btn('Keep waiting', 'data-close')}</div>` : closeBtn()}`);
+  if (r.s === 'wait') return dialog(`<h2>Waiting for TARS to start</h2><p>${triggered === 'yes' ? 'The jobs were asked to start.' : 'Your request is saved.'} Your computer needs to be awake with Claude open. ${next}</p><p class="m">To start it now, say in Claude:</p>${words('refresh my board')}<div class="bt">${btn('Ask again', 'data-start', 'sync')}${btn('Close', 'data-close')}</div>`);
+  const early = r.s === 'stopped' ? `<p class="late">The last refresh stopped early${r.note ? ': ' + esc(r.note) : ''}.</p>` : r.s === 'part' ? `<p class="late">Last time, not everything could be read: ${esc(r.note)}</p>` : '';
+  dialog(`<h2>Refresh the board now?</h2>${early}<p>This starts the scheduled jobs that feed the board, all at once. <b>It can take several minutes.</b></p>
+    <ul class="rs pl">${r.steps.map(x => `<li><i></i>${esc(x)}</li>`).join('')}</ul><p class="m">You can keep working while it runs. It counts toward today’s mail reading limit and your Claude usage. Your computer needs to be awake with Claude open.</p>
+    <div class="bt">${btn('Refresh now', 'data-start', 'sync', 'p')}${btn('Cancel', 'data-close')}</div>`);
+}
+async function startRefresh() {
+  const id = newId(), t = docs.meta?.trigger, ask = { id, at: new Date().toISOString(), status: 'new', ...(refreshState().s === 'run' ? { again: true } : {}) };
+  $('log').close();
+  try { await saved(db.doc('refresh/request').set(ask)); } catch { return toast('Not saved. Check your connection and try again.'); }
+  request = ask; triggered = ''; pill();
+  if (t) try {
+    const mcp = await claude.use('mcp');
+    if (mcp) { for (const input of t.args) await mcp.callTool(t.server, t.tool, input); triggered = 'yes'; }
+  } catch { triggered = 'no'; }
+  if (triggered !== 'yes' && refreshState().s === 'wait') refreshDialog(); else toast('TARS is starting the refresh.');
+}
+
+/* ---------- saving taps ---------- */
+// A write that never answers counts as not saved. If it lands later, the listener brings it back.
+const saved = write => Promise.race([write, new Promise((_, no) => setTimeout(no, 12000, Error('no answer')))]);
+const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+const DONE = { handled: 'Handled. TARS stops tracking it', drop: 'Dropped. TARS learns from this', discussed: 'Discussed', next: 'Kept for later', answer: 'Answer saved',
+  choose: 'Choice saved', track: 'TARS is tracking it', keep: 'Kept', move: 'Moved', area_status: 'Status saved', area_take: 'TARS sets it up at its next run', area_skip: 'TARS won’t suggest it again',
+  area_merge: 'TARS files it there at its next run', area_drop: 'TARS closes it at its next run. Its items stay', area_new: 'TARS sets it up at its next run', tell: 'Saved for TARS', paste: 'Added to TARS’s inbox' };
+async function tap(act, item = '', value = '', extra = {}) {
+  if (!db) return toast('Not saved: the board is not connected.');
+  const id = newId(), it = items()[item], doc = { id, act, item, value: String(value).slice(0, 200000), at: new Date().toISOString(), status: 'new', ...extra };
+  if (it?.rev) doc.rev = it.rev;
+  taps.set(id, doc); lastTap = id;
+  if (sheet && (CLOSES.has(act) || CLOSES_AREA.has(act))) sheet = false;
+  draw(); toast(DONE[act] + (/TARS|Kept|inbox/.test(DONE[act]) ? '' : '. TARS applies it at its next run'), !['tell', 'paste', 'keep'].includes(act));
+  try { await saved(db.doc('taps/' + id).set(doc)); return true; } catch { taps.delete(id); draw(); toast('Not saved. Check your connection and try again.'); return false; }
+}
+async function undo() {
+  const id = lastTap, t = taps.get(id);
+  $('toast').hidden = true; lastTap = '';
+  if (t) {                       // not applied yet: take the tap back
+    taps.delete(id); if (tab === 'day' && items()[t.item]) cur = t.item; draw();
+    try { await db.doc('taps/' + id).delete(); } catch { taps.set(id, t); draw(); toast('Could not undo. Check your connection.'); }
+  } else toast('TARS already applied it. Tell TARS below to bring it back.');
+}
+function toast(text, canUndo) {
+  $('tm').textContent = text; $('un').hidden = !canUndo;
+  $('toast').hidden = true; void $('toast').offsetWidth; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
+}
+const dialog = html => { $('log').innerHTML = html; if (!$('log').open) $('log').showModal(); };
+const choices = (rows, attr) => `<div class="ops">${rows.map(([v, t]) => `<button type="button" ${attr}="${esc(v)}"><b>${esc(t)}</b>${I.chev}</button>`).join('')}</div>`;
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Copying is blocked here. Select the text and copy it.'); }
+}
+
+/* ---------- first look around ---------- */
+const TOUR = [['sun', 'Start with Day', 'The landscape is your day: it rises where your calendar is full. Below it is what needs you first, with replies already drafted.'],
+  ['check', 'Clear things with one tap', 'Tap the circle when you have dealt with something, or open it to read the story, choose or edit a draft. TARS never sends anything for you.'],
+  ['people', 'People and Work', 'People shows who waits on whom, and a clean list for your next 1:1. Work shows what you promised and where your focus areas stand.'],
+  ['sync', 'Tell TARS, or refresh', 'Type anything in the box at the bottom, or paste notes on the TARS page. Refresh runs all the jobs again and can take several minutes.']];
+function tour(n = 0) {
+  tourStep = n;
+  const t = TOUR[n];
+  dialog(`<div class="tour">${tile(t[0], n + 1)}<h2>${t[1]}</h2><p>${t[2]}</p><div class="dots">${TOUR.map((_, i) => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</div><div class="bt">${btn(n < TOUR.length - 1 ? 'Next' : 'Start', 'data-next', '', 'p')}${n < TOUR.length - 1 ? btn('Skip', 'data-endtour', '', 'q') : ''}</div></div>`);
+}
+function endTour() {
+  $('log').close();
+  if (!tourSeen) { tourSeen = true; db?.doc('prefs/tour').set({ seen: true, at: new Date().toISOString() }).catch(() => {}); }
+}
+
+/* ---------- clicks ---------- */
+const go = {
+  tab(d) { const move = tab !== d.tab || room; tab = d.tab; room = sheet = false; scrollTo(0, 0); draw(move); },
+  open(d) {
+    const move = tab !== 'day'; cur = d.open; tab = 'day'; sheet = pop = narrow(); room = false;
+    if ($('log').open) $('log').close();
+    draw(move);
+    const s = $('side'); if (s && !sheet && (move || s.getBoundingClientRect().bottom < 200 || s.getBoundingClientRect().top > innerHeight - 200)) s.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' });
+    s?.querySelector('.pane')?.scrollTo(0, 0);
+  },
+  back() { sheet = false; draw(); },
+  person(d) { const move = tab !== 'people'; person = d.person; tab = 'people'; sheet = room = false; if (move) scrollTo(0, 0); draw(move); },
+  room() { room = !room; scrollTo(0, 0); draw(true); },
+  area(d) { area = d.area; sheet = pop = narrow(); draw(); $('side')?.querySelector('.pane')?.scrollTo(0, 0); },
+  tap(d, el) {
+    const run = () => { tap(d.tap, d.id, d.value || ''); if ($('log').open) $('log').close(); }, li = el.closest('.it');
+    if (li && el.classList.contains('ck') && !still.matches) { if (li.classList.contains('bye')) return; li.classList.add('bye'); setTimeout(run, 330); } else run();
+  },
+  why(d) { pending = d.why; dialog(`<h2>What was wrong with it?</h2><p class="m">TARS learns from the reason. If you simply dealt with it, choose Handled instead.</p>${choices(DROP, 'data-drop')}${closeBtn('Cancel')}`); },
+  drop(d) { $('log').close(); tap('drop', pending, d.drop); },
+  move(d) { pending = d.move; dialog(`<h2>Move it where?</h2>${choices([...docs.work.areas.filter(a => a.id !== area).map(a => [a.id, a.name]), ['none', 'No focus area']], 'data-to')}${closeBtn('Cancel')}`); },
+  to(d) { $('log').close(); tap('move', pending, d.to); },
+  merge(d) { pending = d.merge; dialog(`<h2>Which one does it belong to?</h2>${choices(docs.work.areas.map(a => [a.id, a.name]), 'data-into')}${closeBtn('Cancel')}`); },
+  into(d) { $('log').close(); tap('area_merge', pending, d.into); },
+  skip(d) { pending = d.skip; dialog(`<h2>Why not?</h2>${choices(['Too small or too short', 'Only information, not my outcome', 'Someone else owns it'].map(x => [x, x]), 'data-skipwhy')}${closeBtn('Cancel')}`); },
+  skipwhy(d) { $('log').close(); tap('area_skip', pending, d.skipwhy); },
+  add() { dialog(`<h2>Add a focus area</h2><p class="m">Only the name is needed. TARS then looks for related work and shows you what it found.</p><form data-newarea><label class="fld">Name<input name="name" required maxlength="80"></label><label class="fld">What does done look like?<input name="outcome" maxlength="300"></label><label class="fld">Who owns it?<input name="owner" placeholder="You" maxlength="80"></label><div class="bt"><button class="b p">${I.plus}<span>Add it</span></button>${btn('Cancel', 'data-close')}</div></form>`); },
+  held() {
+    const ids = open(docs.day.held), group = (t, a) => a.length ? `<section><h4>${t}</h4><ul class="list">${a.map(row).join('')}</ul></section>` : '';
+    dialog(`<h2>Held quietly</h2><p class="m">Nothing here is deleted. When one gets urgent it moves to your day.</p>${group('Waiting on other people', ids.filter(i => items()[i].owed_by === 'them'))}${group('Yours, with no date soon', ids.filter(i => items()[i].owed_by !== 'them'))}${closeBtn()}`);
+  },
+  left() { dialog(`<h2>Considered and left out</h2><p class="m">These stay as tasks unless they grow.</p><ul class="kn">${docs.work.left_out.map(x => `<li><h3>${esc(x.title)}</h3><p class="m">${esc(x.why)}</p></li>`).join('')}</ul>${closeBtn()}`); },
+  log() { dialog(`<h2>What TARS did</h2><ul class="kn">${docs.tars.log.map(l => `<li><b>${esc(l.source)}, ${esc(when(l.at))}</b>${esc(l.line)}</li>`).join('')}</ul>${closeBtn()}`); },
+  refresh() { refreshDialog(); }, start() { startRefresh(); }, close() { $('log').close(); }, undo() { undo(); },
+  words(d) { copy(d.words); },
+  copydraft() { const t = document.querySelector('[data-draft]'); if (t) copy(t.value); },
+  savedoc(d) { tap('tell', d.savedoc, 'Save this draft as a document in my workspace:\n\n' + document.querySelector('[data-draft]').value); },
+  tour() { tour(); }, next() { tourStep < TOUR.length - 1 ? tour(tourStep + 1) : endTour(); }, endtour() { endTour(); },
+  more() { document.body.classList.add('say'); $('say').focus(); }
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('button,a,[data-back]');
+  if (!el) { if (e.target === $('log')) $('log').close(); return; }
+  const h = ['tap', 'copydraft'].find(k => k in el.dataset) || Object.keys(el.dataset).find(k => go[k]);
+  if (h) go[h](el.dataset, el);
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  if ('newarea' in f.dataset) {
+    const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, x.trim()]));
+    if (!v.name) return;
+    $('log').close(); tap('area_new', '', JSON.stringify(v)); return;
+  }
+  const input = f.querySelector('input,textarea'), text = input.value.trim();
+  if (!text) return;
+  input.value = ''; input.blur();
+  let ok;
+  if ('paste' in f.dataset) ok = await tap('paste', '', text);
+  else if ('ask' in f.dataset) ok = await (tab === 'day' && items()[cur]?.kind === 'question' ? tap('answer', cur, text) : tap('tell', tab === 'work' ? area : cur, text));
+  else ok = await tap(text.length > 600 ? 'paste' : 'tell', '', text);
+  if (ok === false) { const again = document.querySelector('paste' in f.dataset ? '[data-paste] textarea' : 'ask' in f.dataset ? '[data-ask] input' : '#say'); if (again) again.value = text; }
+});
+document.addEventListener('input', e => { const id = e.target.dataset?.draft; if (id) drafts[id] = e.target.value; });
+document.addEventListener('focusout', () => setTimeout(() => { if (redrawWaiting && !typing()) draw(); }, 200));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet && !$('log').open) go.back(); });
+$('log').addEventListener('close', () => { if ($('log').open) return; if (!tourSeen && document.querySelector('.tour')) endTour(); $('log').innerHTML = ''; });
+$('say').addEventListener('blur', () => setTimeout(() => document.body.classList.remove('say'), 150));
+let startY = null;             // swipe a sheet down to close it
+document.addEventListener('touchstart', e => { const p = e.target.closest('.side.open .pane'); startY = p && p.scrollTop <= 0 && !e.target.closest('textarea') ? e.touches[0].clientY : null; }, { passive: true });
+document.addEventListener('touchmove', e => { if (startY === null) return; const d = e.touches[0].clientY - startY; $('side').style.transform = d > 0 ? `translateY(${d}px)` : ''; }, { passive: true });
+document.addEventListener('touchend', e => { if (startY === null) return; const d = e.changedTouches[0].clientY - startY; startY = null; if (!$('side')) return; if (d > 110) go.back(); else $('side').style.transform = ''; });
+
+/* ---------- start ---------- */
+$('more').innerHTML = I.pen; $('snd').innerHTML = I.up;
+let size = '';
+new ResizeObserver(() => { const s = $('sky').offsetWidth + 'x' + $('sky').offsetHeight; if (s !== size) { size = s; sky(); } }).observe($('sky'));
+setInterval(pill, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && loaded) changed(); });
+draw();
+(async () => {
+  const slow = setTimeout(() => { if (!loaded) { failed = 'Still trying. If this stays, open the board in the Claude app.'; draw(); } }, 10000);
+  try { db = window.claude ? await claude.use('db') : null; } catch { db = null; }
+  if (!db) { clearTimeout(slow); failed = 'Its saved data is only available to you in Claude. Open the board from your artifacts.'; draw(); return; }
+  const got = new Set();
+  const ready = name => {
+    got.add(name);
+    if (!loaded && got.size >= DOCS.length + 1) {
+      loaded = true; failed = ''; clearTimeout(slow); draw(true);
+      db.doc('prefs/tour').get().then(s => { tourSeen = !!s.exists; if (!tourSeen && docs.meta && !$('log').open) tour(); }).catch(() => { tourSeen = true; });
+    } else if (loaded) changed();
+  };
+  const lost = () => { if (!loaded) { failed = 'Its saved data could not be read. Reload the page to try again.'; draw(); } };
+  for (const name of DOCS) db.doc('board/' + name).onSnapshot(s => { if (!s.exists && s.metadata?.fromCache) return; docs[name] = s.exists ? s.data() : undefined; ready(name); }, lost);
+  db.collection('taps').onSnapshot(s => {
+    const seen = new Set(s.docs.map(x => x.id));
+    for (const x of s.docs) taps.set(x.id, { ...x.data(), id: x.id });
+    if (!s.metadata?.fromCache) for (const [id, t] of taps) if (!seen.has(id) && Date.now() - new Date(t.at) > 15000) taps.delete(id);
+    ready('taps');
+  }, lost);
+  db.doc('refresh/request').onSnapshot(s => { request = s.exists ? s.data() : null; if (loaded) pill(); }, () => {});
+})();
+}</script></body></html>

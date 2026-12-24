@@ -12,19 +12,21 @@ and offer one menu of what is still open:
 
 ```text
 Deferred setup still available:
-1. Add key people
-2. Add focus areas and initiatives
-3. Connect calendar/tasks
-4. Configure briefings and maintenance
-5. Add brand context
-6. Enable Obsidian browsing
-7. Mark setup complete for now
+1. Set up your day board
+2. Connect calendar, mail and tasks
+3. Add key people
+4. Add focus areas and initiatives
+5. Configure briefings and maintenance
+6. Add brand context
+7. Enable Obsidian browsing
+8. Mark setup complete for now
 ```
 
 Run only the chosen module, then mark it done in `_system/maturity.yaml`
-(`deferred_setup.modules`). Item 4 is `--setup-schedules`
-(`references/schedules.md`); item 5 starts from
-`templates/brand-guidelines.md`; item 6 is `--enable-obsidian`. People, focus
+(`deferred_setup.modules`). Item 1 is
+`skills/board/references/setup.md`; item 5 is `--setup-schedules`
+(`references/schedules.md`); item 6 starts from
+`templates/brand-guidelines.md`; item 7 is `--enable-obsidian`. People, focus
 areas and initiatives go through the normal review gates (core → "Review gates
 and autonomy tiers"); initiatives are background notes without status.
 

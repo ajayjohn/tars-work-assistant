@@ -1,6 +1,6 @@
 ---
 name: ideate
-description: Ideas from served techniques and distant-domain collisions. Use when the user says "surprising angles for", "non-obvious approaches to", "what haven't we thought of", "brainstorm", "give me ideas for", "run an ideation session", "more ideas like the ones I loved".
+description: Brainstorming, naming and ideas beyond the obvious. Use when the user says "brainstorm", "let's brainstorm names", "help me name", "give me ideas for", "surprising angles for", "non-obvious approaches to", "what haven't we thought of", "run an ideation session", "more ideas like the ones I loved".
 attribution: "Bisociation engine design based on Open Collider (github.com/CL-ML/open-collider)"
 user-invocable: true
 help:

@@ -46,6 +46,7 @@ template when it is missing, backs up the old file and logs the change.
 | `capture.start_date` | string | install date | Date before which calendar and capture gaps do not count |
 | `sweep.caps.per_item` | int | 3 | Proposals staged from one source item |
 | `sweep.caps.per_run` | int | 15 | Proposals staged per sweep run |
+| `tasks.tracking` | `auto` or `ask` | `auto` | `auto`: tasks that are clearly yours are tracked without asking, and anything unclear or involving money, people decisions or outsiders waits for your yes. `ask`: every task waits. Either way nothing reaches a tasks provider without a yes |
 | `queue.stale_days` | int | 30 | Days an open question or confirmation waits before it is asked again once; after as many days again it closes as "no answer". 0 turns aging off |
 | `queue.caps.per_run` | int | 10 | New questions and confirmations one run may add to the owner queue (separate from `sweep.caps`) |
 | `queue.caps.open` | int | 50 | Open questions and confirmations the queue holds in all; 0 means no limit |
@@ -84,6 +85,9 @@ template when it is missing, backs up the old file and logs the change.
 - **Research budget.** A lookup is usually one search plus one or two
   refinements; three per source answers a status question with links while a
   broad question fanned out over six sources stays under twenty searches.
+- **Tracking.** Asking before every task made the queue longer than the work,
+  so clear items are tracked and listed once under "Picked up without asking".
+  Tracking is private and can be undone, so a wrong pickup costs one reply.
 - **Owner queue.** The owner reads the queue when they ask for it, not on a
   schedule, so a question gets a month before it is asked again and another
   month before it closes as "no answer". Ten new questions per run and fifty
@@ -117,7 +121,9 @@ to name the run or session) is listed in `sweep_state` status as
 
 `schedule` is the only place jobs and times live. Each entry is a five-field
 cron string for a known job (`sweep`, `briefing-prepare`, `weekly-prepare`,
-`weekly-maintenance`, `lint`) or `{cron, run}` for your own command.
+`weekly-maintenance`, `lint`, `board-refresh`) or `{cron, run}` for your own command.
+`board-refresh` runs the sweep, the briefing draft and the board in one run, so
+it replaces `sweep` and `briefing-prepare` at the same times.
 `/welcome --setup-schedules` (or "set up my schedules") registers them
 through the `scheduler` capability; while nothing is scheduled, SessionStart
 says so once; change a time here and run it again.

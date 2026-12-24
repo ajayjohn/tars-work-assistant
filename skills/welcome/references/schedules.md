@@ -14,7 +14,9 @@ runs. There is no other scheduler state to maintain: no expiry, no renewal.
    `write_setting(key="schedule", value={...})`. Times are in the owner's
    `timezone` setting. Ask how often the sweep should run; add `sweep` only
    with the owner's cadence. `briefing-prepare` drafts from the last sweep and
-   does not run one, so suggest a sweep shortly before it.
+   does not run one, so suggest a sweep shortly before it. When the owner has
+   a board, offer one `board-refresh` job instead (for example
+   `"45 7,12 * * 1-5"`): it runs the sweep, the briefing draft and the board together.
 2. `scheduled_jobs(action="plan", scheduler_timezone=<the computer's IANA zone
    when you know it>)` returns every job with its stable name, its `cron` (owner's
    zone), `scheduler_cron` (the scheduler's zone), a `title_note`, the generated

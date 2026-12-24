@@ -5,7 +5,7 @@ All writes go through `mcp__tars_vault__*`. A meeting may create:
 - the journal record under `journal/YYYY-MM/` and the transcript record under
   `archive/transcripts/YYYY-MM/` (`transcript.md`)
 - memory changes, applied by tier
-- tasks and discussion points, as proposals until the owner approves them
+- tasks and discussion points, staged; clear own tasks are tracked, the rest wait for a yes
 
 ## Secret scan
 
@@ -27,17 +27,19 @@ can override a filter:
 
 ```text
 6 candidates, 4 pass the accountability test:
-  1. Review hiring plan (you, due 2026-03-25)
-  2. Share migration report (Alex Example, due 2026-03-24)
+  1. [TRACKING] Review API plan (you, due 2026-03-25)
+  2. [YES?] Share migration report (Alex Example, due 2026-03-24): not yours
   ...
   -- Filtered --
   5. "We should think about Q4": no owner, not concrete
   6. "Keep an eye on the timeline": not verifiable
-Create? all / 1,3 / all except 2 / move 5 to keep / none
+Track 2 too? yes / none / move 5 to keep / drop 1
 ```
 
-Create only what the owner selects, following the tasks skill, with the
-journal record as the task's source. Nothing unselected is persisted.
+Stage the candidates first, following the tasks skill (`extract.md`), with the
+journal record as the source: the helper tracks the clear ones and the review
+asks only about the rest. Nothing is created in the task store unless the
+owner asks for it there.
 
 Unattended: stage every passing candidate, and every discussion point, with
 `proposals(action="stage", run_id, source_item=<transcript file>, items)`. Use
@@ -96,3 +98,9 @@ Unattended runs stage every held memory item (`kind="confirm"`), unresolved
 name and unmatched meeting (`kind="question"`) in the owner queue, then end
 with the status line, assumptions and "N added to your queue" (core →
 "Unattended runs").
+
+## The board
+
+When `board(action="status")` says a page is connected, finish with the short
+update in `skills/board/references/refresh.md`, so the owner sees the result
+there too. Inside a full board refresh skip this: that run updates it.

@@ -2,7 +2,7 @@
 
 Turn the commitments in a piece of text (transcript excerpt, email,
 conversation, rough notes, an inbox item, or a hand-off from the meeting
-workflow) into tasks the owner approves. The accountability test, duplicate
+workflow) into tracked tasks, asking the owner only about unclear ones. The accountability test, duplicate
 check, and attended/unattended split are in the card; this file holds the
 detail.
 
@@ -60,17 +60,20 @@ decision, record it in `tars-blocked-by` (list of wikilinks).
 
 ## Review (attended)
 
-Show every candidate in one numbered list, so the user sees what was
-filtered and why:
+Stage the kept candidates first ("Unattended" below lists the fields), then
+show every candidate in one numbered list, so the user sees what is tracked,
+what needs a yes and what was filtered. Mark by what the helper returned
+(`tracked` or `waiting`, with its reason). When `tasks.tracking` is `ask`,
+every kept candidate needs a yes.
 
 ```
 9 possible tasks; 5 pass the accountability test.
 
-  1. [KEEP] Review hiring plan (you, due 2026-03-25, high)
-  2. [KEEP] Share migration report (Alex Example, due 2026-03-24, medium)
-  3. [KEEP] Update API documentation (you, due 2026-03-28, medium)
-  4. [KEEP] Schedule vendor demo (Sam Example, due 2026-03-26, low)
-  5. [KEEP] Draft budget proposal (you, due 2026-03-31, high)
+  1. [TRACKING] Review API plan (you, due 2026-03-25, high)
+  2. [YES?] Share migration report (Alex Example, due 2026-03-24, medium): not yours
+  3. [TRACKING] Update API documentation (you, due 2026-03-28, medium)
+  4. [YES?] Schedule vendor demo (you, due 2026-03-26, low): involves outsiders
+  5. [YES?] Draft budget proposal (you, due 2026-03-31, high): involves money
 
   -- Filtered out --
   6. "We should think about Q4": no owner, not concrete
@@ -78,26 +81,30 @@ filtered and why:
   8. "Keep an eye on the timeline": not verifiable
 
   -- Duplicates --
-  9. "Review hiring plan": already open since 2026-03-18
+  9. "Review API plan": already open since 2026-03-18
 
-Create which? all / 1, 3 / all except 4 / move 7 to keep / none
+Track 2, 4 and 5 too? all / 2, 5 / none / move 7 to keep / drop 1
 ```
 
 `move N to keep` overrides a filter: ask for the missing owner, or for a
-concrete rephrasing, before keeping it. No reply, or `none`, creates
-nothing. When the meeting workflow hands over candidates, this review still
-happens; it is the owner's approval.
+concrete rephrasing, before keeping it. A yes is
+`resolve decision="track"`. No reply, or `none`, leaves
+2, 4 and 5 waiting in the queue and keeps 1 and 3 tracked. `drop` is
+`resolve decision="dismiss"` with the reason given. "Add them to my task
+list" promotes: only then is anything created in the task store ("Create").
+When the meeting workflow hands over candidates, this review still happens.
 
 ## Unattended
 
 Stage the kept candidates with `proposals(action="stage", items=[...])`
-(`kind: "task"`, `title`, `person` = owner, `due`, `source`, `source_link`,
-and `evidence`: the sentence that made it a commitment). Also stage in the
+(`kind: "task"`, `title`, `person` = owner, `due` or `window`, `source`,
+`source_link`, `evidence`: the exact sentence that made it a commitment,
+`yours` and `involves` as `skills/core/references/pending.md` defines them). Also stage in the
 provider's proposed view when it declares `supports_proposed`, passing its
 id as `external_id`. Filtered candidates are not staged; list a count of
 them as a queue question (`kind="question"`) only when an owner was ambiguous.
 
-## Create (after approval)
+## Create (after a yes)
 
 With a tasks provider, create each approved task there as the extension
 instructs, carrying owner, due date, priority and a link back to the source.
