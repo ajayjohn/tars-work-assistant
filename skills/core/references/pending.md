@@ -135,3 +135,16 @@ The daily briefing shows the open count and the top three
 (`proposals(action="pending", limit=3)`), with how many tasks were picked up;
 the answer skill flags an open
 question or confirmation about the subject it was asked about.
+
+## Who owes it, and where it belongs
+
+When a person promised the owner something, stage a `task` with
+`owed_by: "them"`, that `person`, the exact words and a source. It is tracked
+like the owner's own work and shows as theirs. Add `area` (the focus area's
+name) when it is plain which one an item belongs to.
+
+## The board
+
+When `board(action="status")` says a page is connected, finish with the short
+update in `skills/board/references/refresh.md`, so the owner sees the result
+there too. Inside a full board refresh skip this: that run updates it.

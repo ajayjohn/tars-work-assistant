@@ -14,7 +14,7 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-ALL_TESTS="structure frontmatter references routing templates scripts harness-budget notice-strings skill-links framework-contracts phase5-6 docs real-world-smoke script-writes evals schema-history"
+ALL_TESTS="structure frontmatter references routing templates scripts harness-budget notice-strings skill-links framework-contracts phase5-6 docs real-world-smoke script-writes evals schema-history board"
 
 test_script_for() {
     case "$1" in
@@ -34,6 +34,7 @@ test_script_for() {
         script-writes) echo "test_script_writes.py" ;;
         evals) echo "validate-evals.py" ;;
         schema-history) echo "validate-schema-history.py" ;;
+        board) echo "test_board_page.py" ;;
         *) return 1 ;;
     esac
 }
@@ -129,10 +130,14 @@ $(git ls-files --others --exclude-standard 2>/dev/null || true)"
                     add_test framework-contracts
                     add_test real-world-smoke
                     add_test skill-links
+                    add_test board
                     ;;
                 scripts/*)
                     add_test scripts
                     add_test script-writes
+                    ;;
+                templates/board/*|tests/board/*)
+                    add_test board
                     ;;
                 templates/system/*)
                     add_test templates

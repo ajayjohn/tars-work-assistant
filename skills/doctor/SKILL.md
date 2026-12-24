@@ -51,6 +51,9 @@ When the helper is connected and a workspace is known, summarise: the active
 workspace path, whether `_system/install.yaml` exists, whether the workspace is
 writable, and whether setup looks complete.
 
+When a board is connected (`board(action="status")`), add one line: when it was
+last built, and "say 'refresh my board'" when that is older than a day.
+
 Two checks need one answer from the user, in the same turn:
 
 - **`schema_keys` reports keys outside the schema.** Key migration rewrites

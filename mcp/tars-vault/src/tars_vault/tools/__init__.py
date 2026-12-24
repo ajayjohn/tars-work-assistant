@@ -30,6 +30,7 @@ __all__ = [
     "session_digest",
     "sweep_state",
     "proposals",
+    "board",
     "freshness",
     "understanding_check",
     "write_profile",

@@ -45,7 +45,7 @@ def main() -> int:
     for name in ("test_tools.py", "test_skeleton.py", "test_search_index.py", "test_knowledge_model.py",
                  "test_thinking_tools.py", "test_schema_upgrade.py",
                  "test_install_fixes.py", "test_unattended_fixes.py", "test_weekly_sweep_fixes.py",
-                 "test_owner_queue.py", "test_tracking.py"):
+                 "test_owner_queue.py", "test_tracking.py", "test_board.py"):
         rc = _run_script(TESTS / name)
         if rc != 0:
             return rc

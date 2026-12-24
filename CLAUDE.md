@@ -89,6 +89,7 @@ universal constraints.
 |---|---|
 | `core` | identity, routing, constraints, help |
 | `welcome` | first-run setup and mode switching |
+| `board` | the owner's private day board: set up, refresh, apply taps |
 | `doctor` | local helper and workspace health check |
 | `meeting` | transcript processing |
 | `maintain` | inbox processing, sync, archive sweep |

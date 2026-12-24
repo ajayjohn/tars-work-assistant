@@ -13,7 +13,7 @@ argument-hint: "[topic, optional]"
 Read `${CLAUDE_PLUGIN_ROOT}/skills/core/SKILL.md` with the Read tool and follow its "Help routing" section.
 
 If an argument is supplied, scope the response to commands relevant to that topic.
-Otherwise, list workflows first, not commands: prepare my day, catch me up,
+Otherwise, list workflows first, not commands: open my board, prepare my day, catch me up,
 process a meeting, remember this, draft a message, create an artifact, and
 clean up my workspace. Include one "Recommended next workflow" based on
 `_system/maturity.yaml`; if deferred setup is incomplete, recommend

@@ -121,7 +121,9 @@ to name the run or session) is listed in `sweep_state` status as
 
 `schedule` is the only place jobs and times live. Each entry is a five-field
 cron string for a known job (`sweep`, `briefing-prepare`, `weekly-prepare`,
-`weekly-maintenance`, `lint`) or `{cron, run}` for your own command.
+`weekly-maintenance`, `lint`, `board-refresh`) or `{cron, run}` for your own command.
+`board-refresh` runs the sweep, the briefing draft and the board in one run, so
+it replaces `sweep` and `briefing-prepare` at the same times.
 `/welcome --setup-schedules` (or "set up my schedules") registers them
 through the `scheduler` capability; while nothing is scheduled, SessionStart
 says so once; change a time here and run it again.

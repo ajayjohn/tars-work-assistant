@@ -2,11 +2,25 @@
 
 ## v4.2.0 (unreleased)
 
-TARS stops asking permission to remember your own work. These are the
-foundations for the day board, which follows in a later step.
+The day board: one private page with your day, the people waiting on you, the
+work you promised and what TARS did. And TARS stops asking permission to
+remember your own work.
 
 ### Added
 
+- **The day board** (`docs/BOARD.md`). Say "set up my board". Four pages (Day,
+  People, Work, TARS), items that open in place with their story, choices and a
+  draft to send yourself, one-tap **Handled** with undo, quick answers, a clean
+  list for a 1:1, focus areas with a status you set, and a place to paste notes.
+  It works on a phone, needs no other website, and is private to you.
+- **Refresh on demand.** The button warns that it can take several minutes,
+  shows the step it is on and says when it is done, when one source failed or
+  when it stopped early. A draft you are editing is never replaced.
+- A new board names one next step at a time and starts with a short look around.
+- Skill `board`, command `/board`, helper tool `board`, and a `board-refresh` job
+  that runs the sweep, the briefing draft and the board together.
+- Queue items can say who owes them (`owed_by: "them"`) and which focus area they
+  belong to (`area`). What a person clearly promised you is tracked too.
 - **Tracking without approval, on by default.** A task that is clearly yours is
   tracked as soon as TARS notices it. The helper checks this: the item must say
   it is yours, that no money, people decision or outsider is involved, and carry

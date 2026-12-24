@@ -142,6 +142,8 @@ From each item keep only what passes the memory tests and the task tests in
   its exact words (`evidence`), `due` or `window`, `yours` and `involves`
   (`skills/core/references/pending.md`, "Tracking tasks without asking"). The
   helper tracks it or leaves it waiting for a yes.
+- Something a person promised the owner: a `task` with `owed_by: "them"` and
+  that `person`.
 - Something to raise with a person: stage a `discussion` point naming them.
 
 Task caps (`sweep.caps`) limit task and discussion proposals only. Facts are
@@ -183,3 +185,9 @@ asking (`tracked`), assumptions, and the last line "N added to your queue"
 only in the reply. Attended: then show `proposals(action="pending")` as one
 numbered review and take the answers as `skills/core/references/pending.md`
 describes.
+
+## The board
+
+When `board(action="status")` says a page is connected, finish with the short
+update in `skills/board/references/refresh.md`, so the owner sees the result
+there too. Inside a full board refresh skip this: that run updates it.

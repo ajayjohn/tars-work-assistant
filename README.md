@@ -4,6 +4,8 @@
 
 TARS turns a local Markdown workspace into a persistent Claude assistant for meetings, memory, tasks, briefings, strategic thinking, and stakeholder communication.
 
+**Start with the board.** It is one private page with what needs you today, who is waiting on you, what you promised, and drafts ready for you to send. Tap things off on your phone or computer; TARS does the bookkeeping. After setup, say "set up my board" ([docs/BOARD.md](docs/BOARD.md)).
+
 TARS is built around a few core ideas:
 - The local Markdown workspace is the data model. Obsidian is optional and can be enabled later as a visual browser.
 - The local TARS helper (`tars-vault`) is the required guardrail layer for workspace writes. It ships with the plugin and runs locally.
@@ -31,6 +33,8 @@ After installing the plugin, run `/welcome`. It creates a local Markdown workspa
 /welcome
 ```
 
+Then say "set up my board". A new board names one next step at a time, starting with your calendar.
+
 ## What you get over time
 
 - **Day 1**: useful structure from pasted meetings, emails, calls, and docs.
@@ -39,9 +43,10 @@ After installing the plugin, run `/welcome`. It creates a local Markdown workspa
 
 ## What ships in the framework
 
-The framework ships with 15 skills, 16 slash-command wrappers, note templates, office content outlines, seven personas, live views for Obsidian mode, and deterministic maintenance scripts.
+The framework ships with 16 skills, 17 slash-command wrappers, note templates, office content outlines, seven personas, live views for Obsidian mode, and deterministic maintenance scripts.
 
 Core user-facing capabilities:
+- A private day board (Day, People, Work, TARS) with one-tap handling, prepared drafts and refresh on demand
 - Adaptive briefings for day-start, week planning, re-entry after time away, sparse intake, and drift
 - Meeting processing that links transcripts, journal notes, decisions, and follow-through — with nuance-capture pass
 - Inbox processing for bulk transcripts, PDFs, decks, docs, screenshots, exports, and raw notes
@@ -64,7 +69,7 @@ Core user-facing capabilities:
 The framework uses this high-level structure:
 
 ```text
-skills/           Behavioral and workflow protocols (15 skills)
+skills/           Behavioral and workflow protocols (16 skills)
 commands/         Thin slash-command wrappers into the skills
 hooks/            SessionStart / PreToolUse / PostToolUse / PreCompact / SessionEnd
 mcp/tars-vault/   Local TARS helper + retrieval + organization tools
@@ -103,8 +108,9 @@ Existing workspaces do not need a manual migration for `3.7.3`. The first `/brie
 1. Install the framework from the marketplace or from a local checkout.
 2. Point TARS at a local folder for your Markdown workspace.
 3. Run `/welcome` to scaffold the workspace, pick a persona, and set your identity.
-4. Paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes when welcome offers the first guided workflow.
-5. Continue deeper setup later with `/welcome --continue-setup`; enable Obsidian with `/welcome --enable-obsidian` if you want live views.
+4. Say "set up my board" and open it on your phone too.
+5. Paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes when welcome offers the first guided workflow.
+6. Continue deeper setup later with `/welcome --continue-setup`; enable Obsidian with `/welcome --enable-obsidian` if you want live views.
 
 Examples:
 
