@@ -9,7 +9,7 @@
   const send = (form, text) => { form.querySelector('input,textarea').value = text; form.requestSubmit(); };
   const back = async () => { q('#un').click(); await wait(20); };
   await wait(300);
-  await step('day shows everything', () => { ok(q('#ttl').textContent.includes('clash'), q('#ttl').textContent); ok(q('.qa'), 'quick'); ok(q('[data-held]'), 'held'); ok(q('.pin.x'), 'pin or late hour'); fits('day'); });
+  await step('day shows everything', () => { ok(q('#ttl').textContent.includes('clash'), q('#ttl').textContent); ok(q('.qa'), 'quick'); ok(q('[data-held]'), 'held'); ok(!!q('.pin.x') === new Date().getHours() < 12, 'the 11:00 clash is marked until it is over'); fits('day'); });
   await step('every item opens', () => { for (const id of new Set(all('main [data-open]').map(x => x.dataset.open))) { q(`main [data-open="${id}"]`)?.click(); ok(q('.pane h2').textContent, id); fits(id); if (q('.side.open')) q('.pane [data-back]').click(); } });
   await step('handled, then undo', async () => { const n = all('main .ck').length; q('main .ck').click(); await wait(20); ok(all('main .ck').length === n - 1, 'still listed'); ok(taps().length === 1 && taps()[0].act === 'handled' && taps()[0].rev, 'tap'); await back(); ok(all('main .ck').length === n && !taps().length, 'undo'); });
   await step('choice', async () => { const it = Object.values(T.store.get('board/items').byId).find(i => i.kind === 'clash'); q(`main [data-open="${it.id}"]`).click(); ok(q('.ops em'), 'suggested'); q('.pane .ops button').click(); await wait(20); ok(taps()[0].act === 'choose' && taps()[0].value.startsWith('Go to the demo'), 'tap'); await back(); });
