@@ -7,8 +7,8 @@ help:
   purpose: |-
     Turn commitments in any text into concrete, owned, verifiable tasks
     (extract), or review, rank, complete and tidy open tasks and promote
-    staged proposals (manage). Nothing becomes a task without the owner's
-    approval.
+    staged proposals (manage). Tasks that are clearly the owner's are tracked
+    without asking; anything else waits for a yes.
   use_cases:
     - "Extract tasks from this email"
     - "What's on my plate today?"
@@ -26,7 +26,7 @@ help:
 
 The owner's task list should hold only real commitments: each one concrete,
 owned by one person, and checkable, with no duplicates and nothing the owner
-did not approve. A short trustworthy list beats a complete noisy one.
+would not recognise as theirs. A short trustworthy list beats a complete noisy one.
 
 ## Where tasks live
 
@@ -69,8 +69,8 @@ missing (an owner, or a concrete rephrasing).
 
 Before creating or promoting anything, search open tasks by title keywords
 and owner (provider search, or `search_by_tag(tag="tars/task",
-frontmatter={"tars-status": "open"}, query=...)`), and open proposals with
-`proposals(action="list")`.
+frontmatter={"tars-status": "open"}, query=...)`), and the queue with
+`proposals(action="list", status="active")`.
 
 - Same task, same owner: skip and say "already exists" with its date.
 - Similar task, same owner: show both and let the user choose.
@@ -81,11 +81,12 @@ frontmatter={"tars-status": "open"}, query=...)`), and open proposals with
 Unattended is decided only by core → "Unattended runs" (a scheduled-run
 prompt, or the run says it is unattended). Follow that contract.
 
-- **Attended extract**: one numbered review of every candidate (kept,
-  filtered with reasons, duplicates); create only what the user selects.
-- **Unattended extract**: create nothing. Stage each kept candidate with
+- **Attended extract**: stage the kept candidates, then one numbered review of
+  every candidate (tracked, waiting for a yes, filtered with reasons,
+  duplicates). Ask only about the ones waiting.
+- **Unattended extract**: create nothing in the task store. Stage each kept candidate with
   `proposals(action="stage", items=[{kind: "task", title, person, due,
-  source, source_link, evidence}])`; when the provider declares
+  window, source, source_link, evidence, yours, involves}])`; when the provider declares
   `supports_proposed`, also stage it in the provider's private proposed view
   and pass that id as `external_id`. Respect what the helper rejects (caps,
   duplicates). Stage an ambiguous owner or date as a queue question. End
@@ -97,13 +98,20 @@ prompt, or the run says it is unattended). Follow that contract.
 
 ## Proposals
 
-Tasks found by the sweep, live capture or an unattended run wait in the
-owner's private queue until the owner promotes them:
+Every task found by the sweep, live capture or extraction is staged in the
+owner's private queue. One that is clearly the owner's (`yours: true`,
+`involves: []`, exact words, a source) is `tracked` at once while
+`tasks.tracking` is `auto`; the rest wait for a yes. Load
+`skills/core/references/pending.md` ("Tracking tasks without asking") for what
+counts as clear. Tracked tasks are the owner's work: list, rank and close them
+with the rest. Only a yes puts one in the task store:
 `proposals(action="resolve", ids, decision="promote", approved=true)` only
 after the user's reply, then create each returned item in the task store.
 When the provider declares `supports_proposed`, promote the provider's
 proposed item (its `external_id`) instead of creating a second copy.
-`dismiss`, `defer` and `discussed` need no task write.
+`handled` closes an item on the owner's word and is not a judgement on it;
+`dismiss` takes a `reason`. When either returns an `external_id`, close that
+item in the provider too. `defer` and `discussed` need no task write.
 
 ## Ranking and staleness
 

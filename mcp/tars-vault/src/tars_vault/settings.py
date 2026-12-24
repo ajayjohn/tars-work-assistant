@@ -33,6 +33,7 @@ SCHEMA: dict[str, tuple[str, Any, str]] = {
     "sweep.caps.per_run": ("int", 15, "Maximum proposals staged per sweep run"),
     "sweep.run_ttl_minutes": ("int", 60, "An unfinished sweep run younger than this still claims its sources"),
     "sweep.default_window_days": ("int", 7, "Days a source with no watermark is listed back on its first run"),
+    "tasks.tracking": ("enum:auto|ask", "auto", "auto: items that are clearly the owner's are tracked without asking; ask: every item waits for a yes"),
     "queue.stale_days": ("int", 30, "Days an open question or confirmation waits before it is asked again once, then closed as no answer; 0 turns aging off"),
     "queue.caps.per_run": ("int", 10, "New questions and confirmations one run may add to the owner queue"),
     "queue.caps.open": ("int", 50, "Open questions and confirmations the owner queue holds; 0 means no limit"),

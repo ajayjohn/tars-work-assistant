@@ -240,6 +240,26 @@ def validate_extension_preflight_contract() -> None:
         pass_("extension pre-flight and enforcement contracts are mandatory")
 
 
+def validate_tracking_contract() -> None:
+    """4.2.0: clear own tasks are tracked, everything else waits, and closing says why."""
+    checks = {
+        "skills/core/references/pending.md": ["tasks.tracking", "yours", "involves", 'decision="handled"',
+                                              'decision="dismiss"', "Ask before tracking"],
+        "skills/tasks/SKILL.md": ["yours", "involves", "tasks.tracking"],
+        "skills/maintain/references/sweep.md": ["`yours` and `involves`"],
+        "docs/SETTINGS.md": ["tasks.tracking"],
+        "docs/CAPTURE.md": ["Picked up without asking", "_system/backups/state/"],
+    }
+    problems = []
+    for rel, needles in checks.items():
+        text = " ".join(read(ROOT / rel).split())
+        problems += [f"{rel} missing {needle!r}" for needle in needles if needle not in text]
+    if problems:
+        fail("tracking contract incomplete: " + "; ".join(problems))
+    else:
+        pass_("clear own tasks are tracked, the rest wait, and closing keeps the reason")
+
+
 def validate_owner_queue_contract() -> None:
     """4.1.0: unattended runs stage open questions and held items; nothing is left only in prose."""
     def folded(rel: str) -> str:
@@ -285,6 +305,7 @@ def main() -> int:
     validate_required_tool_surface()
     validate_extension_preflight_contract()
     validate_owner_queue_contract()
+    validate_tracking_contract()
     if FAIL:
         print("ONE OR MORE CONTRACT CHECKS FAILED")
         return 1

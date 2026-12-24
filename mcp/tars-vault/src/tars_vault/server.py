@@ -216,7 +216,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "proposals": {
-        "description": "The owner's private queue of everything waiting on them: task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; dismiss, skip, discussed, defer; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), reconcile (against provider items the agent read: vanished ids are marked orphaned, never deleted) or duplicates (pairs among open entries, run after reconcile). Never sent to the tasks provider except promoted tasks.",
+        "description": "The owner's private queue: tasks TARS tracks, task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count; a task that is clearly the owner's is tracked without asking when tasks.tracking is auto), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; track, done, handled, dismiss with a reason, skip, discussed, defer, reopen; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), reconcile (against provider items the agent read: vanished ids are marked orphaned, never deleted) or duplicates (pairs among open entries, run after reconcile). Never sent to the tasks provider except promoted tasks.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -230,21 +230,27 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                                             "description": "reconcile: provider_items is the full listing, so a missing id is gone."},
                 "items": {"type": "array", "items": {"type": "object"},
                           "description": ("stage: [{kind, title, ...}]. task/discussion: person?, due?, source, source_link?, "
-                                          "evidence?, external_id?. question/confirm: context (what prompted it), source, "
+                                          "evidence? (the exact words), external_id?, window? (when there is no date). task also: "
+                                          "yours (true only when clearly the owner's own), involves (list of money, people, "
+                                          "outsiders; [] when none), asked_again?. question/confirm: context (what prompted it), source, "
                                           "source_link?, target?, on_answer (what TARS does with the answer), options?, "
                                           "recommended?, default_tier? (silent|confirm), skill? (owning skill), person?.")},
                 "run_id": {"type": "string",
                            "description": "stage: the sweep run id for tasks; any run label for questions and confirmations."},
                 "source_item": {"type": "string"},
-                "status": {"type": "string", "enum": ["open", "promoted", "dismissed", "discussed", "orphaned",
-                                                      "answered", "no-answer", "defaulted", "all"]},
+                "status": {"type": "string", "enum": ["open", "tracked", "active", "done", "handled", "promoted",
+                                                      "dismissed", "discussed", "orphaned", "answered", "no-answer", "defaulted", "all"]},
                 "kind": {"type": "string", "enum": ["task", "discussion", "question", "confirm"]},
                 "person": {"type": "string"},
                 "query": {"type": "string", "description": "list: keep entries whose title, context, target or person contain every word."},
                 "ids": {"type": "array", "items": {"type": "string"}},
                 "numbers": {"type": "array", "items": {"type": "integer"},
                             "description": "resolve: item numbers from the last pending listing, instead of ids."},
-                "decision": {"type": "string", "enum": ["promote", "dismiss", "skip", "discussed", "defer", "answer"]},
+                "decision": {"type": "string", "enum": ["promote", "track", "done", "handled", "dismiss", "skip", "discussed",
+                                                        "defer", "answer", "reopen"]},
+                "reason": {"type": "string", "enum": ["not-mine", "not-worth-it", "duplicate", "wrong", "too-late", "other"],
+                           "description": "resolve decision=dismiss: why, so TARS can learn from it."},
+                "note": {"type": "string", "description": "resolve: the owner's own words about closing it."},
                 "answer": {"type": "string", "description": "resolve decision=answer: the owner's answer for every id given."},
                 "answers": {"type": "object",
                             "description": "resolve decision=answer: {id or number: the owner's answer text}."},

@@ -10,7 +10,9 @@ Briefs for parallel gathering are in `gather.md`.
   The daily list holds only fresh and aging items, ranked by a weight that fades
   with age. Stale items wait for the weekly batch; never list them today.
 - The owner queue: `proposals(action="pending", limit=3)` for the open counts
-  per group and the top three items.
+  per group and the top three items, `counts.picked_up` and any `notices`.
+  Tracked tasks (`proposals(action="list", status="tracked")`) are ranked with
+  the other tasks; one with a date stays listed until it is closed.
 - `context_gaps`, the last sweep (`sweep_state(action="status")`), inbox count.
 - For each meeting's main attendees and subject: `context_bundle` for current
   state, `entity_timeline` for what changed since the last meeting.
@@ -37,7 +39,9 @@ there is content:
 - **Pending on you**: the queue's open count by group (questions,
   confirmations, task proposals, discussion points) and the top three items,
   each with its number, title and recommended default; then: say `/pending`
-  or "what's pending" to answer. Leave the section out when nothing is open.
+  or "what's pending" to answer. Put any `notices` first, and add "N tasks
+  picked up without asking" when `picked_up` is not 0. Leave the section out
+  when all of these are empty.
 - **Focus opportunities**: open block, suggested task.
 - **Unrecognized people**.
 - **System status**: live counts, inbox items pending, last sweep.

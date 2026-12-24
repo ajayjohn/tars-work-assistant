@@ -1,5 +1,43 @@
 # Changelog
 
+## v4.2.0 (unreleased)
+
+TARS stops asking permission to remember your own work. These are the
+foundations for the day board, which follows in a later step.
+
+### Added
+
+- **Tracking without approval, on by default.** A task that is clearly yours is
+  tracked as soon as TARS notices it. The helper checks this: the item must say
+  it is yours, that no money, people decision or outsider is involved, and carry
+  the exact words and a source. Anything less waits for your yes. Tracking stays
+  in the private queue: nothing reaches a tasks provider until you say so. New
+  pickups show once under "Picked up without asking" in `/pending`.
+- Setting `tasks.tracking` (`auto` or `ask`). Say "ask before tracking" to
+  approve every task as before. After an upgrade, TARS says once that tracking
+  is new and how to turn it off.
+- `proposals(action="resolve")` decisions `track`, `done`, `handled` and
+  `reopen`. `handled` closes any kind of item without judging it. `dismiss`
+  takes a `reason` and a `note`.
+- Queue items can carry `window` when there is no date. `list` takes
+  `status="tracked"` and `status="active"`.
+- Backups of the owner queue in `_system/backups/state/`: the latest copy and
+  one a day for 14 days.
+
+### Changed
+
+- An item you closed does not come back from the same source. When a different
+  message asks again it returns, says how you closed it, and waits for your yes
+  if you had dismissed it.
+
+### Fixed
+
+- A damaged queue file was read as empty and then saved over, which lost the
+  queue. It is now restored from the newest good copy, the unreadable file is
+  kept, and `/pending` says what happened.
+- Two runs changing the queue at the same time could lose each other's items.
+  On macOS and Linux, changes now happen one at a time.
+
 ## v4.1.1 (2026-12-24)
 
 ### Changed
