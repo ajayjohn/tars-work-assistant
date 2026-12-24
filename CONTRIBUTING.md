@@ -16,7 +16,8 @@ Use this checklist whenever you change the framework. TARS is opinionated and th
   pull request.
 - Run `python3 tests/validate-no-private-data.py` before every commit. Keep
   your own extra terms in an untracked `.tars-private-denylist` (one term per
-  line) at the repository root.
+  line) at the repository root. The check also covers the messages and author
+  addresses of commits not yet on `origin/main`, so list your work domain too.
 
 ## If you change a skill
 

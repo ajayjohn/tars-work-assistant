@@ -5,7 +5,8 @@ Rules (narrow first pass):
   * *-Walkthrough-*.md, *-Meeting-*.md → contexts/events/<first-token-slug>/
                                           OR contexts/people/<slug>/ if first
                                           token resolves as a person tag
-  * *Atlas*, *atlas-hub*                 → contexts/initiatives/<slug>/
+  * filename names one of the workspace's own initiatives (title or alias)
+                                      → contexts/initiatives/<slug>/
   * *-research*, *research*           → contexts/research/YYYY-MM/
   * Anything else                     → contexts/misc/  (flagged low-confidence)
 
@@ -28,6 +29,28 @@ from .. import _common
 
 def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def _matching_initiative(vault: Path, stem: str) -> str | None:
+    """Slug of the workspace initiative whose title or alias the filename contains."""
+    folder = vault / "memory" / "initiatives"
+    if not folder.is_dir():
+        return None
+    target = f"-{_slug(stem)}-"
+    best = ("", "")
+    for note in sorted(folder.rglob("*.md")):
+        if note.name.startswith("_"):
+            continue
+        try:
+            fm, _ = _common.split_frontmatter(note.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            fm = None
+        aliases = (fm or {}).get("aliases") or []
+        for name in [note.stem, *([aliases] if isinstance(aliases, str) else aliases)]:
+            slug = _slug(str(name))
+            if len(slug) >= 3 and f"-{slug}-" in target and len(slug) > len(best[0]):
+                best = (slug, _slug(note.stem))
+    return best[1] or None
 
 
 def classify_file(**kwargs: Any) -> dict:
@@ -67,9 +90,9 @@ def classify_file(**kwargs: Any) -> dict:
         proposed = f"contexts/events/{_slug(stem)[:40] or 'misc'}/{name}"
         rationale = "*-Meeting-*.md → event folder"
         confidence = 0.75
-    elif re.search(r"\batlas\b|atlas-hub|atlas_hub", low):
-        proposed = f"contexts/initiatives/Atlas/{name}"
-        rationale = "initiative keyword match"
+    elif initiative := _matching_initiative(vault_p, stem):
+        proposed = f"contexts/initiatives/{initiative}/{name}"
+        rationale = "names a workspace initiative"
         confidence = 0.8
     elif re.search(r"research|strategy|roadmap", low):
         today = date.today()

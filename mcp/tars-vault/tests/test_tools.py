@@ -395,6 +395,21 @@ class ToolTests(unittest.TestCase):
         self.assertIn("people", r["proposed"])
         self.assertGreaterEqual(r["confidence"], 0.8)
 
+    def test_classify_file_matches_the_workspace_initiatives(self) -> None:
+        folder = self.vault / "memory" / "initiatives"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "project-harbor.md").write_text("---\naliases: [PHX, Harbor]\n---\nbody\n")
+        (self.vault / "contexts").mkdir(exist_ok=True)
+        for name, expected in (
+            ("PHX design notes.md", "contexts/initiatives/project-harbor/"),
+            ("project harbor roadmap.md", "contexts/initiatives/project-harbor/"),
+            ("harbormaster list.md", "contexts/misc/"),
+        ):
+            (self.vault / "contexts" / name).write_text("body")
+            r = classify_file(vault=str(self.vault), path=f"contexts/{name}")
+            self.assertEqual(r["status"], "ok")
+            self.assertTrue(r["proposed"].startswith(expected), r["proposed"])
+
     def test_detect_near_duplicates(self) -> None:
         (self.vault / "contexts").mkdir()
         (self.vault / "contexts" / "a.md").write_text("---\n---\nsame body\n")

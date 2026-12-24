@@ -1,5 +1,18 @@
 # Changelog
 
+## v4.1.1 (2026-12-24)
+
+### Changed
+
+- `classify_file` matches a loose file to the initiatives in your own
+  workspace, by title or alias. It used to carry one fixed keyword rule.
+- `tests/validate-no-private-data.py` also checks the messages and author
+  addresses of commits that are not on `origin/main` yet, against the local
+  denylist. `--commits RANGE` checks any other range.
+- The repository history was simplified, and retired planning documents were
+  removed from it. If you have a clone, clone it again or reset it to
+  `origin/main`.
+
 ## v4.1.0 (2026-12-17)
 
 The owner queue. Unattended runs used to end with open questions and held
@@ -656,7 +669,7 @@ The v3.1.0 release shipped the Python MCP harness as a Phase-1a skeleton: `run_s
 - **`tools/search_by_tag.py`** — walks the vault, parses frontmatter, matches exact tag or (with `prefix_match=true`) tag prefix.
 - **`tools/archive_note.py`** — archives into `archive/YYYY-MM/` with guardrails: refuses if note carries a durable tag (`tars/decision`, `tars/org-context`) or `tars-archive-exempt: true`, unless `force=true`. Uses `move_note` internally so wikilink refs follow.
 - **`tools/move_note.py`** — moves a note and rewrites path-qualified wikilinks (`[[folder/old]]` and `[[folder/old|alias]]`) across the vault.
-- **`tools/classify_file.py`** — path-based classifier for the Organization Engine. Rule set covers resumes, walkthroughs, meeting prep, initiative, research/strategy/roadmap, and screening-interview-CV docs; falls through to `contexts/misc/` at low confidence.
+- **`tools/classify_file.py`** — path-based classifier for the Organization Engine. Rule set covers resumes, walkthroughs, meeting prep, initiatives, research/strategy/roadmap, and screening-interview-CV docs; falls through to `contexts/misc/` at low confidence.
 - **`tools/detect_near_duplicates.py`** — three similarity signals (content SHA-256, normalized filename, body-prefix hash) with cluster reporting.
 - **`tools/resolve_capability.py`** — reads `_system/integrations.md` preferences + `_system/tools-registry.yaml` discovered state; prefers connected servers, falls back to declared, returns `unresolved` with reason when nothing covers a capability.
 - **`tools/refresh_integrations.py`** — shells out to `scripts/discover-mcp-tools.py` and returns the updated registry path.

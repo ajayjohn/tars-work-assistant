@@ -7,7 +7,8 @@ Fails on:
   * opaque connector-style identifiers (UUIDs, record/base ids),
   * provider names in skills, commands, hooks, templates and helper code
     outside the provider catalog,
-  * any term in an optional, untracked local denylist.
+  * any term in an optional, untracked local denylist, in files, and in the
+    messages and author or committer addresses of commits not yet on origin/main.
 
 The denylist is one term per line (case-insensitive, `#` comments allowed) in
 `.tars-private-denylist` at the repository root (gitignored) or at the path in
@@ -16,6 +17,7 @@ The denylist is one term per line (case-insensitive, `#` comments allowed) in
 Usage:
   python3 tests/validate-no-private-data.py              # scan tracked + new files
   python3 tests/validate-no-private-data.py --root DIR   # scan every file under DIR
+  python3 tests/validate-no-private-data.py --commits RANGE  # check this commit range instead
 """
 from __future__ import annotations
 
@@ -193,13 +195,40 @@ def scan(root: Path, use_git: bool = True) -> list[str]:
     return findings
 
 
+def scan_commits(commit_range: str) -> list[str]:
+    """Denylist terms in commit messages and in author or committer addresses."""
+    names, _ = author_identity()
+    author_tokens = {tok.lower() for name in names for tok in name.split()}
+    terms = [t for t in load_denylist() if t.lower() not in author_tokens]
+    if not terms:
+        return []
+    try:
+        log = subprocess.run(
+            ["git", "log", "-z", "--format=%h%n%ae%n%ce%n%B", commit_range, "--"],
+            cwd=ROOT, capture_output=True, check=True,
+        ).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.CalledProcessError):
+        return []  # no such range here, e.g. a shallow clone
+    findings = []
+    for record in filter(None, log.split("\0")):
+        commit, author, committer, message = (record.lstrip("\n").split("\n", 3) + [""] * 3)[:4]
+        for where, text in (("author address", author), ("committer address", committer), ("message", message)):
+            for term in terms:
+                if re.search(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", text, re.IGNORECASE):
+                    findings.append(f"commit {commit}: local denylist term {term!r} in {where}")
+    return findings
+
+
 def main(argv: list[str]) -> int:
     root = ROOT
     use_git = True
+    commit_range = argv[argv.index("--commits") + 1] if "--commits" in argv else "origin/main..HEAD"
     if "--root" in argv:
         root = Path(argv[argv.index("--root") + 1]).resolve()
         use_git = False
     findings = scan(root, use_git)
+    if use_git:
+        findings += scan_commits(commit_range)
     for finding in findings:
         print(f"FAIL {finding}")
     if findings:
