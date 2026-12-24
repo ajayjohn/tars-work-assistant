@@ -63,6 +63,32 @@ class PrivateDataValidatorTests(unittest.TestCase):
         self.plant("Example extension for a fictional Outlook-like provider.", rel="docs/CATALOG.md")
         self.assertEqual(self.run_validator().returncode, 0)
 
+    def test_commit_addresses_and_messages_are_checked(self) -> None:
+        repo = self.root / "repo"
+        (repo / "tests").mkdir(parents=True)
+        shutil.copy(VALIDATOR, repo / "tests" / VALIDATOR.name)
+
+        def git(*args: str, email: str = "dev@example.com") -> None:
+            subprocess.run(["git", "-c", "user.name=Dev", "-c", f"user.email={email}",
+                            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                           cwd=repo, check=True, capture_output=True)
+
+        def check() -> subprocess.CompletedProcess:
+            return subprocess.run(
+                [sys.executable, str(repo / "tests" / VALIDATOR.name), "--commits", "HEAD"],
+                capture_output=True, text=True,
+                env=dict(os.environ, TARS_PRIVATE_DENYLIST=str(self.denylist)))
+
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-qm", "first")
+        self.assertEqual(check().returncode, 0, check().stdout)
+        git("commit", "-q", "--allow-empty", "-m", "Prepare the Quasarbank renewal")  # tars:allow-private-data (planted fixture)
+        self.assertIn("in message", check().stdout)
+        git("commit", "-q", "--allow-empty", "-m", "second", email="dev@quasarbank.example")  # tars:allow-private-data (planted fixture)
+        self.assertIn("in author address", check().stdout)
+        self.assertEqual(check().returncode, 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
