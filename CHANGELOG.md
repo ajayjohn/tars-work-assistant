@@ -46,6 +46,8 @@ remember your own work.
 
 ### Fixed
 
+- Asking to brainstorm names was often answered without the ideation skill. Its
+  summary now covers brainstorming and naming.
 - A damaged queue file was read as empty and then saved over, which lost the
   queue. It is now restored from the newest good copy, the unreadable file is
   kept, and `/pending` says what happened.
