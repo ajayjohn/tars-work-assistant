@@ -60,7 +60,7 @@ class Browser(unittest.TestCase):
         html = preview.render(preview.build(), test=True)
         for width in (1280, 1000, 760, 390):
             with self.subTest(width=width):
-                self.assertEqual(self.title(html, width), "OK 16 []")
+                self.assertEqual(self.title(html, width), "OK 17 []")
 
     def test_first_open_of_an_empty_board(self) -> None:
         check = ("<script>setTimeout(()=>{const t=document.querySelector('#log').textContent;"

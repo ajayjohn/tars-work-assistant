@@ -54,6 +54,7 @@ Your computer has to be awake with Claude open. If the button says
 | Waiting for TARS | Wake the computer and open Claude, or say "refresh my board" |
 | Partly refreshed | One source could not be read; the message names it. Try again later |
 | Refresh stopped early | Tap refresh again |
+| Refreshing, but no news for 10 minutes | Tap it and choose **Start again** |
 | TARS missed its last run | Say "refresh my board"; if it happens again, "check my TARS install" |
 | This is Monday's board | It has not run since. Refresh it |
 
