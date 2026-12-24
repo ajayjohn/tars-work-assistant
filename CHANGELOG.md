@@ -1,5 +1,59 @@
 # Changelog
 
+## v4.2.0 (2026-12-24)
+
+The day board: one private page with your day, the people waiting on you, the
+work you promised and what TARS did. And TARS stops asking permission to
+remember your own work.
+
+### Added
+
+- **The day board** (`docs/BOARD.md`). Say "set up my board". Four pages (Day,
+  People, Work, TARS), items that open in place with their story, choices and a
+  draft to send yourself, one-tap **Handled** with undo, quick answers, a clean
+  list for a 1:1, focus areas with a status you set, and a place to paste notes.
+  It works on a phone, needs no other website, and is private to you.
+- **Refresh on demand.** The button warns that it can take several minutes,
+  shows the step it is on and says when it is done, when one source failed or
+  when it stopped early. A draft you are editing is never replaced.
+- A new board names one next step at a time and starts with a short look around.
+- Skill `board`, command `/board`, helper tool `board`, and a `board-refresh` job
+  that runs the sweep, the briefing draft and the board together.
+- Queue items can say who owes them (`owed_by: "them"`) and which focus area they
+  belong to (`area`). What a person clearly promised you is tracked too.
+- **Tracking without approval, on by default.** A task that is clearly yours is
+  tracked as soon as TARS notices it. The helper checks this: the item must say
+  it is yours, that no money, people decision or outsider is involved, and carry
+  the exact words and a source. Anything less waits for your yes. Tracking stays
+  in the private queue: nothing reaches a tasks provider until you say so. New
+  pickups show once under "Picked up without asking" in `/pending`.
+- Setting `tasks.tracking` (`auto` or `ask`). Say "ask before tracking" to
+  approve every task as before. After an upgrade, TARS says once that tracking
+  is new and how to turn it off.
+- `proposals(action="resolve")` decisions `track`, `done`, `handled` and
+  `reopen`. `handled` closes any kind of item without judging it. `dismiss`
+  takes a `reason` and a `note`.
+- Queue items can carry `window` when there is no date. `list` takes
+  `status="tracked"` and `status="active"`.
+- Backups of the owner queue in `_system/backups/state/`: the latest copy and
+  one a day for 14 days.
+
+### Changed
+
+- An item you closed does not come back from the same source. When a different
+  message asks again it returns, says how you closed it, and waits for your yes
+  if you had dismissed it.
+
+### Fixed
+
+- Asking to brainstorm names was often answered without the ideation skill. Its
+  summary now covers brainstorming and naming.
+- A damaged queue file was read as empty and then saved over, which lost the
+  queue. It is now restored from the newest good copy, the unreadable file is
+  kept, and `/pending` says what happened.
+- Two runs changing the queue at the same time could lose each other's items.
+  On macOS and Linux, changes now happen one at a time.
+
 ## v4.1.1 (2026-12-24)
 
 ### Changed

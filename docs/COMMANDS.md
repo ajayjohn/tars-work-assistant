@@ -15,6 +15,7 @@ direct slash-command execution cannot bypass workspace-installed extensions.
 |---------|-------|---------|--------------------------|
 | `/help` | [skills/core/](../skills/core/SKILL.md) | Command and workflow help | "What can TARS do?" |
 | `/answer` | [skills/answer/](../skills/answer/SKILL.md) | Fast lookup with full-text + semantic fallback | "What do we know about the platform rewrite?" |
+| `/board` | [skills/board/](../skills/board/SKILL.md) | Your private day board: set up, open, refresh | "Refresh my board" |
 | `/briefing` | [skills/briefing/](../skills/briefing/SKILL.md) | Adaptive daily / weekly / re-entry briefing | "What should I focus on today?" |
 | `/communicate` | [skills/communicate/](../skills/communicate/SKILL.md) | Stakeholder drafting with RASCI | "Draft a follow-up to Sam from this call" |
 | `/create` | [skills/create/](../skills/create/SKILL.md) | Decks, documents, and the requirements family (brief, requirements document, PR/FAQ, options paper, distillate) | "Write an options paper for the EU entry" |

@@ -14,7 +14,10 @@ duplicate check, proposals and attended/unattended split are in the card.
   status change, and any linked record. The result's `daily` list is the
   working set; stale and expired tasks are held for the weekly batch (only
   the `held_for_weekly` count is shown).
-- Open proposals: `proposals(action="list", kind="task")`.
+- Tracked tasks: `proposals(action="list", kind="task", status="tracked")`.
+  They belong in the groups below like any other task; an entry whose
+  `external_id` is already in the provider's list is one task, not two.
+- Tasks waiting for a yes: `proposals(action="list", kind="task")`.
 
 Group by `tars-category` (active, delegated, backlog); within a group order
 by freshness weight, then due date, then priority. A task with
@@ -57,8 +60,10 @@ one `update_frontmatter` with the changed `tars-priority`, `tars-due`
 (absolute), `tars-category`, and `tars-modified: <today>`. Bulk forms
 ("move 5, 6 to backlog") apply the same change to each listed task.
 
-**Promote proposals** ("promote 7", "dismiss 8", "defer 9"): resolve with
-`proposals(action="resolve", ids, decision=...)`; `promote` passes
+**Queue items** ("track 7", "promote 7", "dismiss 8", "defer 9", "3 handled"):
+resolve tracked and waiting ones with `proposals(action="resolve", ids,
+decision=...)` (words and reasons: `skills/core/references/pending.md`), and
+close a tracked one with `done`, not the task-note steps above; `promote` passes
 `approved=true` and is followed by the duplicate check and creation as in
 `extract.md` ("Create"), or by promoting the provider's proposed item when it
 declares `supports_proposed`. A promoted proposal must still pass the
@@ -93,4 +98,4 @@ stale tasks are never closed, archived or re-prioritised automatically.
 
 After changes, one short summary: completed, reprioritised, promoted,
 archived (each with dates), then counts of active, delegated, backlog,
-overdue, held for weekly, and open proposals.
+overdue, held for weekly, tracked, and waiting for a yes.

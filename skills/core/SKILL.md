@@ -106,9 +106,10 @@ Common natural-language routes:
 | "Calibrate", "what do you know about how I work" | `skills/learn/` (calibrate) |
 | "What do we know about...", "who is...", "when did..." | `skills/answer/` |
 | "Extract tasks", "what's on my plate", "mark done" | `skills/tasks/` |
-| Strategy, tradeoffs, stress test, poke holes, room, forge, risk analysis | `skills/think/` |
-| Brainstorm, non-obvious ideas, naming, positioning, creative options | `skills/ideate/` |
-| "What's pending on me", "what do you need from me", `/pending` | `references/pending.md` |
+| Strategy, tradeoffs, stress test, room, forge, risk | `skills/think/` |
+| Brainstorm, naming, positioning, creative options | `skills/ideate/` |
+| "What's pending on me", `/pending` | `references/pending.md` |
+| Open, set up or refresh "my board" | `skills/board/` |
 | "Pick up where we left off", resume a session | `session_log(action="list")`, then the skill in the log's `tars-skill` |
 | Draft or refine stakeholder communication | `skills/communicate/` |
 | Focus area or initiative plan, status, performance | `skills/initiative/` |
@@ -136,8 +137,8 @@ Every proposed write is classified `NEW`, `UPDATE`, `REDUNDANT` or
 - *Never*: guardrail block matches.
 
 `_system/working-agreement.md`, when present, may move a class between silent
-and confirm; it wins over these defaults. Tasks are always proposals until the
-user approves them (`proposals`). Durable memory must pass lookup value,
+and confirm; it wins over these defaults. Clear own tasks are tracked, others
+need a yes (`references/pending.md`). Durable memory must pass lookup value,
 signal, durability and behaviour-change tests; criteria and review syntax live
 in `references/review-gates.md`.
 
@@ -165,10 +166,11 @@ follow `references/research.md` (budget, freshness, fan-out, write-back).
 In every session, keep a running ledger of what the user states: commitments,
 asks, decisions, corrections, status changes, new people and roles, working
 preferences. Apply memory by tier as you go (`update_section` with a source).
-Stage commitments and asks with `proposals(action="stage")`, and also in the
+Stage commitments and asks with `proposals(action="stage")` (`yours`,
+`involves`), and in the
 tasks provider when `resolve_capability("tasks")` returns `supports_proposed`.
-Show at most one summary line per exchange, for example "Noted: Lee owns the
-renewal; proposed: send Lee the draft by Friday." Writing through the helper
+Show at most one summary line per exchange: "Noted: Lee owns the renewal;
+tracking: draft to Lee by Friday." Writing through the helper
 marks the session captured, so the sweep will not digest it again.
 
 ## Unattended runs

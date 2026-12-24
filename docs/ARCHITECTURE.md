@@ -29,7 +29,7 @@ At a high level:
 - Obsidian Bases provide optional live query surfaces instead of hand-maintained index notes
 - Hooks (`SessionStart`, `PreToolUse`, `PostToolUse`, `PreCompact`, `SessionEnd`) enforce write discipline, capture session and skill telemetry, and mark every Claude session in `inbox/sessions/` so the sweep can digest the ones TARS did not capture live
 
-Only skill metadata loads eagerly at session start. With 15 skills, the lightweight baseline stays small before deeper instructions are loaded on demand.
+Only skill metadata loads eagerly at session start. With 16 skills, the lightweight baseline stays small before deeper instructions are loaded on demand.
 
 ## Repository layout
 
@@ -59,7 +59,7 @@ tars/
 └── CONTRIBUTING.md
 ```
 
-The framework currently ships 15 skills, 16 slash-command wrappers, and deterministic scripts.
+The framework currently ships 16 skills, 17 slash-command wrappers, and deterministic scripts.
 
 ## Deployed workspace layout
 

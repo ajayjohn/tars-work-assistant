@@ -138,7 +138,12 @@ From each item keep only what passes the memory tests and the task tests in
 - Anything only the owner can settle (who owns it, which note it belongs to,
   an ambiguous name): stage `kind="question"` with `options` and a
   `recommended` default.
-- A commitment the owner made, or an ask of the owner: stage a `task`.
+- A commitment the owner made, or an ask of the owner: stage a `task` with
+  its exact words (`evidence`), `due` or `window`, `yours` and `involves`
+  (`skills/core/references/pending.md`, "Tracking tasks without asking"). The
+  helper tracks it or leaves it waiting for a yes.
+- Something a person promised the owner: a `task` with `owed_by: "them"` and
+  that `person`.
 - Something to raise with a person: stage a `discussion` point naming them.
 
 Task caps (`sweep.caps`) limit task and discussion proposals only. Facts are
@@ -174,8 +179,15 @@ line. Report any `watermarks_refused` in the status line. When the tasks
 provider declares `supports_heartbeat`, record a heartbeat there.
 
 Unattended (core → "Unattended runs"): end with the status line (complete,
-partial or blocked), counts per source, assumptions, and the last line "N
-added to your queue". Held items and open questions are in the queue, never
+partial or blocked), counts per source, how many tasks were picked up without
+asking (`tracked`), assumptions, and the last line "N added to your queue"
+(what waits for the owner; tracked tasks do not). Held items and open questions are in the queue, never
 only in the reply. Attended: then show `proposals(action="pending")` as one
 numbered review and take the answers as `skills/core/references/pending.md`
 describes.
+
+## The board
+
+When `board(action="status")` says a page is connected, finish with the short
+update in `skills/board/references/refresh.md`, so the owner sees the result
+there too. Inside a full board refresh skip this: that run updates it.
