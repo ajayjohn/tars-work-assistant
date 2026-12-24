@@ -16,8 +16,11 @@ Actions:
   connect    {url | slug, trigger?, page_hash?} -> remember the page. ``trigger``
              ({server, tool, args: [input, ...]}) lets the page start the
              refresh job itself. ``disconnect`` forgets it.
-  prepare    {day?, items?, people?, work?, log?} -> save what a run wrote:
-             headline, meetings, briefs, drafts, people lines, suggestions.
+  prepare    {day?, items?, people?, work?, log?, remove?} -> save what a run
+             wrote: headline, meetings, briefs, drafts, people lines, suggestions.
+             What the owner closed stays closed whatever a run writes about it;
+             it comes back in ``skipped``. ``asked_again: true`` on an item is the
+             only thing that reopens it. ``remove`` takes keys, refs or item ids.
   build      {} -> compose the documents and return only the changed ones as
              ``files`` for the page database, each with ``ifVersion``.
   published  {versions: {"board/day": 3}} -> record what was written, so the
@@ -26,7 +29,8 @@ Actions:
              choice made on an older version of an item is refused, not guessed.
              What needs a skill comes back in ``routes`` and stays there until
              ``settle``.
-  settle     {ids: [...]} -> the skill finished these routes.
+  settle     {ids?: [...], failed?: {id: note}} -> the skill finished these
+             routes. A failed one stays open, and the owner sees why.
   refresh    {state: start|step|done|partial|failed, step?, note?} -> progress
              for the page. Times come from this computer's clock.
 """
@@ -41,7 +45,7 @@ from typing import Any
 
 from .. import _common, knowledge, settings, state
 from ..telemetry import append_event
-from .proposals import QUEUE_KINDS, REASONS, STORE_REL as QUEUE_REL, _run as _queue
+from .proposals import ACTIVE, QUEUE_KINDS, REASONS, SETTLED, STORE_REL as QUEUE_REL, _run as _queue, _similar, _words
 
 STORE_REL = "_system/board.json"
 OUT_REL = "_system/board/out"
@@ -59,8 +63,10 @@ ACTS = {"handled": (True, False), "done": (True, False), "drop": (True, False), 
         "paste": (False, True), "area_status": (True, True), "area_new": (False, True), "area_take": (True, False),
         "area_skip": (True, False), "area_merge": (True, True), "area_drop": (True, False)}
 VERSIONED = {"answer", "choose"}
-DAY_LIMIT, ITEM_LIMIT, ROUTE_LIMIT = 8, 400, 200
+DAY_LIMIT, ITEM_LIMIT, ROUTE_LIMIT, CLOSED_LIMIT = 8, 400, 200, 1000
+KEY_LIMIT = 300  # a note path must fit whole, or two notes share one slot
 TAP_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+QUEUE_ID = re.compile(r"^[0-9a-f]{12}$")
 REMOVED = "[removed by TARS]"
 
 
@@ -114,7 +120,8 @@ def _load(vault: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         data = {}
     for key, empty in (("prepared", {}), ("versions", {}), ("published", {}), ("built", {}), ("taps", {}), ("closed", {}),
-                       ("areas", {}), ("links", {}), ("skipped", {}), ("routes", []), ("kept", [])):
+                       ("areas", {}), ("links", {}), ("skipped", {}), ("routes", []), ("kept", []),
+                       ("chosen", {}), ("later", {}), ("dropped", {}), ("alias", {})):
         if not isinstance(data.get(key), type(empty)):
             data[key] = empty
     return data
@@ -189,16 +196,104 @@ def _clean_item(raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _same_thing(data: dict[str, Any], key: str, item: dict[str, Any], taken: set[str]) -> str:
+    """The key this item already has when a run gives it a new one, or ""."""
+    rows = [(k, v, str(v.get("at"))[:10], False) for k, v in (data["prepared"].get("items") or {}).items()]
+    for k, extra, _, _ in rows:
+        if key in (extra.get("also") or []) and k not in taken:
+            return k
+    if item.get("ref") or item["kind"] == "meeting":
+        return ""  # a ref says what it is; meetings repeat under one title
+    rows += [(c["key"], c, str(c.get("at"))[:10], True) for c in data["closed"].values() if c.get("key") and c.get("title")]
+    dated = re.findall(r"\d{4}-\d\d-\d\d", key)
+    today = date.today()
+    for k, old, at, was_closed in rows:
+        if k in taken or old.get("ref") or old.get("kind") != item["kind"] or old.get("who", "") != item.get("who", ""):
+            continue
+        other = re.findall(r"\d{4}-\d\d-\d\d", k)
+        if (dated and other and dated != other) or not _words(item["title"]) or _words(old["title"]) != _words(item["title"]):
+            continue
+        # Clashes and errands repeat from day to day under the same words.
+        days = 0 if item["kind"] in ("clash", "personal") else 7
+        if (_day(at) or date.min) >= today - timedelta(days=days):
+            return k
+    return ""
+
+
+def _prepare_items(vault: Path, data: dict[str, Any], raws: list[Any], rejected: list[dict[str, Any]]) -> dict[str, Any]:
+    items = data["prepared"].setdefault("items", {})
+    taken = {_text(r.get("key") or r.get("ref"), KEY_LIMIT) for r in raws if isinstance(r, dict)}
+    known, reused, skipped = _known(vault), {}, []
+    for raw in raws:
+        key = _text(raw.get("key") or raw.get("ref"), KEY_LIMIT) if isinstance(raw, dict) else ""
+        if not key or not str(raw.get("title") or "").strip():
+            rejected.append({"key": key, "reason": "an item needs a title and a stable key (or ref: a queue id or note path)"})
+            continue
+        item = _clean_item(raw)
+        same = "" if key in items else _same_thing(data, key, item, taken)
+        also = list((items.get(same or key) or {}).get("also") or [])
+        if same:
+            reused[key] = same
+            also = [a for a in also if a != key][-9:] + [key]
+            key = same
+        data["order"] = int(data.get("order") or 0) + 1
+        again = state.now_iso() if raw.get("asked_again") is True else (items.get(key) or {}).get("again")
+        items[key] = {**item, "at": state.now_iso(), "n": data["order"],
+                      **({"also": also} if also else {}), **({"again": again} if again else {})}
+        place, ident = _place(key, items[key], known)
+        if raw.get("asked_again") is True:
+            for old in _closed_as(data, key, items[key], ident):
+                del data["closed"][old]
+            for name in (ident, _run_id(key)):
+                data["chosen"].pop(name, None)
+                data["later"].pop(name, None)
+        closed = _closed_as(data, key, items[key], ident) if place == "free" else []
+        if place == "gone" or closed:
+            entry = known["queue"].get(ident) or {}
+            record = data["closed"][closed[0]] if closed else {}
+            skipped.append({"key": key, "title": item["title"], "closed": record.get("act") or entry.get("status") or "closed",
+                            "at": str(record.get("at") or entry.get("resolved_at") or "")[:10]})
+    # Free-standing items end with their day unless a run says how long they matter.
+    today = date.today()
+    for key, item in list(items.items()):
+        last = _day(item.get("until")) or (_day(item.get("at")) or today) + timedelta(days=1 if item.get("time") else 14)
+        if last < today:
+            del items[key]
+    return {"reused": reused, "skipped": skipped}
+
+
+def _remove(data: dict[str, Any], names: list[Any]) -> list[str]:
+    """Take prepared items back. Nothing else about the item changes."""
+    wanted, items, out = {str(n) for n in names}, data["prepared"].get("items") or {}, []
+    for key, extra in list(items.items()):
+        ref = extra.get("ref") or ""
+        if wanted & {key, ref, _run_id(key), _run_id(ref), _rel_key(ref), *(extra.get("also") or [])}:
+            del items[key]
+            out.append(key)
+    return out
+
+
+def _refused_area(data: dict[str, Any], key: str, name: str) -> str:
+    """The skipped suggestion this one repeats, however a run words it."""
+    if key in data["skipped"]:
+        return key
+    return next((k for k, s in data["skipped"].items() if s.get("name") and _similar(s["name"], name)), "")
+
+
 def _prepare(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[str, Any]:
     prepared, saved, rejected = data["prepared"], [], []
     today = date.today()
+    extra: dict[str, Any] = {"reused": {}, "skipped": []}
+    if isinstance(kwargs.get("remove"), list):
+        extra["removed"] = _remove(data, kwargs["remove"])
+        saved.append("remove")
     if isinstance(kwargs.get("day"), dict):
         raw = kwargs["day"]
         events = []
         for ev in raw.get("events") or []:
             if isinstance(ev, dict) and re.fullmatch(r"\d{1,2}:\d{2}", str(ev.get("start") or "")):
                 events.append({"start": ev["start"], "end": _text(ev.get("end"), 5) or ev["start"],
-                               "title": _text(ev.get("title"), 60), "item": _text(ev.get("item"), 80),
+                               "title": _text(ev.get("title"), 60), "item": _text(ev.get("item"), KEY_LIMIT),
                                "clash": ev.get("clash") is True})
         prepared["day"] = {
             "date": str(_day(raw.get("date")) or today), "title": _text(raw.get("title"), 90),
@@ -207,27 +302,15 @@ def _prepare(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[
                          ("ok", "partial", "missing") else "ok", "note": _text(s.get("note"), 120)}
                         for s in raw.get("sources") or [] if isinstance(s, dict) and s.get("name")][:8],
             "events": sorted(events, key=lambda e: e["start"].zfill(5))[:16],
-            "moved": [{"title": _text(m.get("title"), 90), "line": _text(m.get("line"), 240), "item": _text(m.get("item"), 80)}
+            "moved": [{"title": _text(m.get("title"), 90), "line": _text(m.get("line"), 240), "item": _text(m.get("item"), KEY_LIMIT)}
                       for m in raw.get("moved") or [] if isinstance(m, dict) and m.get("title")][:3],
             "ahead": [{"date": str(_day(a.get("date"))), "title": _text(a.get("title"), 90), "line": _text(a.get("line"), 200),
-                       "item": _text(a.get("item"), 80)}
+                       "item": _text(a.get("item"), KEY_LIMIT)}
                       for a in raw.get("ahead") or [] if isinstance(a, dict) and _day(a.get("date")) and a.get("title")][:6],
         }
         saved.append("day")
     if isinstance(kwargs.get("items"), list):
-        items = prepared.setdefault("items", {})
-        for raw in kwargs["items"]:
-            key = _text((raw or {}).get("key") or (raw or {}).get("ref"), 80) if isinstance(raw, dict) else ""
-            if not key or not str(raw.get("title") or "").strip():
-                rejected.append({"key": key, "reason": "an item needs a title and a stable key (or ref: a queue id or note path)"})
-                continue
-            data["order"] = int(data.get("order") or 0) + 1
-            items[key] = {**_clean_item(raw), "at": state.now_iso(), "n": data["order"]}
-        # Free-standing items end with their day unless a run says how long they matter.
-        for key, item in list(items.items()):
-            last = _day(item.get("until")) or (_day(item.get("at")) or today) + timedelta(days=1 if item.get("time") else 14)
-            if last < today:
-                del items[key]
+        extra.update(_prepare_items(vault, data, kwargs["items"], rejected))
         saved.append("items")
     if isinstance(kwargs.get("people"), list):
         prepared["people"] = [{"name": _name(p.get("name")), "line": _text(p.get("line"), 80),
@@ -240,6 +323,18 @@ def _prepare(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[
                   "delegated": a.get("delegated") is True, "summary": _prose(a.get("summary"), 400),
                   "due": str(_day(a.get("due")) or "")}
                  for a in raw.get("areas") or [] if isinstance(a, dict) and a.get("id") and a.get("name")][:30]
+        if "areas" in raw:  # the other system no longer lists it, so the drop is done
+            listed = {a["id"] for a in areas}
+            data["dropped"] = {k: v for k, v in data["dropped"].items() if k in listed}
+        for s in raw.get("suggested") or []:
+            if not isinstance(s, dict) or not s.get("name"):
+                continue
+            while old := _refused_area(data, _text(s.get("key"), 60) or _hash(s.get("name")), _text(s.get("name"), 90)):
+                if s.get("asked_again") is not True:
+                    extra["skipped"].append({"key": old, "title": _text(s.get("name"), 90),
+                                             "closed": data["skipped"][old]["act"], "at": str(data["skipped"][old].get("at"))[:10]})
+                    break
+                del data["skipped"][old]
         prepared["work"] = {
             "areas": areas if "areas" in raw else (prepared.get("work") or {}).get("areas") or [],
             "suggested": [{"key": _text(s.get("key"), 60) or _hash(s.get("name")), "name": _text(s.get("name"), 90),
@@ -257,9 +352,12 @@ def _prepare(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[
         prepared["log"] = (log + (prepared.get("log") or []))[:40]
         saved.append("log")
     if not saved:
-        return _common.error("prepare needs at least one of day, items, people, work or log")
+        return _common.error("prepare needs at least one of day, items, people, work, log or remove")
     _save(vault, data)
-    return _common.ok(saved=saved, rejected=rejected)
+    if extra["skipped"]:
+        extra["next"] = ("skipped: the owner closed these, so they stay off the board. Only if someone newly asked since, "
+                         "prepare the item again with asked_again: true")
+    return _common.ok(saved=saved, rejected=rejected, **extra)
 
 
 # --- collecting --------------------------------------------------------------------
@@ -268,10 +366,67 @@ def _rel_key(rel: str) -> str:
     return "t-" + hashlib.sha1(rel.encode()).hexdigest()[:12]
 
 
+def _run_id(key: str) -> str:
+    return "x-" + hashlib.sha1(key.encode()).hexdigest()[:12]
+
+
+def _own_ref(key: str, extra: dict[str, Any]) -> str:
+    """What a prepared item points at; a bare key points at nothing unless it names a task."""
+    return extra.get("ref") or (key if key.startswith("tasks:") else "")
+
+
+def _open_notes(vault: Path) -> list[tuple[str, Path, dict[str, Any]]]:
+    root, out = vault / "tasks", []
+    for path in sorted(root.rglob("*.md")) if root.is_dir() else []:
+        fm, _ = knowledge.read_fm(path)
+        if fm and str(fm.get("tars-status") or "open") in ("open", "in-progress"):
+            out.append((path.relative_to(vault).as_posix(), path, fm))
+    return out
+
+
+def _known(vault: Path) -> dict[str, Any]:
+    """Every queue entry, open or not, and the open task notes: what a prepared item may point at."""
+    entries = sorted(_queue(vault, {"action": "list", "status": "all"})["proposals"],
+                     key=lambda e: (e.get("status") in ACTIVE, str(e.get("resolved_at") or "")))
+    return {"entries": entries, "queue": {e["id"]: e for e in entries},  # the active one wins
+            "external": {f"tasks:{e['external_id']}": e for e in entries if e.get("external_id")},
+            "notes": _open_notes(vault)}
+
+
+def _place(key: str, extra: dict[str, Any], known: dict[str, Any]) -> tuple[str, str]:
+    """Where a prepared item belongs: (open, the item it enriches), (free, its own id) or (gone, what was closed)."""
+    ref = _own_ref(key, extra)
+    target, own = ref or key, _run_id(ref if ":" in ref else key)
+    entry, direct = known["queue"].get(target), True
+    if entry is None:
+        entry, direct = known["external"].get(target), False
+    if entry is not None:
+        if entry["status"] in ACTIVE:
+            return "open", entry["id"]
+        # A promoted or orphaned entry says nothing about the item in the other system.
+        if direct or entry["status"] in SETTLED:
+            again = str(extra.get("again") or "")
+            return ("free", own) if again and again > str(entry.get("resolved_at") or "") else ("gone", entry["id"])
+    if any(target == rel for rel, _, _ in known["notes"]):
+        return "open", _rel_key(target)
+    if target.startswith("tasks/") or (ref and QUEUE_ID.match(ref)):
+        return "gone", _rel_key(target) if "/" in target else target
+    return "free", own
+
+
+def _closed_as(data: dict[str, Any], key: str, extra: dict[str, Any], ident: str) -> list[str]:
+    """The records that say the owner closed this free-standing item, under any id it had."""
+    ref = _own_ref(key, extra)
+    ids = {ident, _run_id(key)}
+    return [i for i, c in data["closed"].items() if i in ids or (":" in ref and c.get("ref") == ref)]
+
+
 def _focus_areas(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Focus-area notes, plus those another system holds, as the last run read them."""
     root = vault / "memory" / "focus-areas"
-    out = {a["id"]: {**a, "stem": a["name"]} for a in (data["prepared"].get("work") or {}).get("areas") or []}
+    dropping = {r.get("ref") for r in data["routes"] if r["act"] == "area_drop"}
+    out = {a["id"]: {**a, "stem": a["name"]} for a in (data["prepared"].get("work") or {}).get("areas") or []
+           if a["id"] not in data["dropped"]}
     for path in sorted(root.rglob("*.md")) if root.is_dir() else []:
         fm, _ = knowledge.read_fm(path)
         if fm and str(fm.get("tars-status") or "active") == "active" and "tars/focus-area" in (fm.get("tags") or []):
@@ -281,20 +436,24 @@ def _focus_areas(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]
                 "owner": _name(fm.get("tars-owner")), "delegated": fm.get("tars-ownership") == "delegated",
                 "summary": _prose(fm.get("tars-summary"), 400), "due": str(_day(fm.get("tars-due")) or ""),
                 "stem": path.stem}
-    return out
+    return {k: v for k, v in out.items() if k not in dropping}
 
 
-def _closed_core(item: dict[str, Any]) -> str:
-    return _hash([item["title"], item.get("due"), [o["label"] for o in item.get("options") or []]])
+def _collect(vault: Path, data: dict[str, Any], gone: set[str] | None = None) -> dict[str, dict[str, Any]]:
+    """Every open item by id, before the page's documents are laid out.
 
-
-def _collect(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Every open item by id, before the page's documents are laid out."""
+    ``gone`` collects the names of prepared items that are left out because the
+    owner, or the system that holds them, closed them.
+    """
+    gone = set() if gone is None else gone
+    known = _known(vault)
     me = _name(settings.get(vault, "user.name").get("value")).lower()
     mine = {"", "me", "you", "owner", me, me.split(" ")[0] if me else ""}
     items: dict[str, dict[str, Any]] = {}
-    refs: dict[str, str] = {}
-    for entry in _queue(vault, {"action": "list", "status": "active"})["proposals"]:
+    for entry in known["entries"]:
+        if entry["status"] not in ACTIVE:
+            gone.add(entry["id"])
+            continue
         kind, status = entry["kind"], entry["status"]
         item: dict[str, Any] = {
             "id": entry["id"], "src": "queue", "kind": "task", "title": _text(entry["title"], 300), "state": status,
@@ -324,47 +483,53 @@ def _collect(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
             was = entry["previously"]
             item["facts"].append(["Asked again", f"You marked it {was.get('status')} on {was.get('at')}"])
         items[item["id"]] = item
-    root = vault / "tasks"
-    for path in sorted(root.rglob("*.md")) if root.is_dir() else []:
-        fm, _ = knowledge.read_fm(path)
-        if not fm or str(fm.get("tars-status") or "open") not in ("open", "in-progress"):
-            continue
-        rel = path.relative_to(vault).as_posix()
+    for rel, path, fm in known["notes"]:
         owner = _name(fm.get("tars-owner"))
         theirs = owner.lower() not in mine or fm.get("tars-category") == "delegated"
         ident = _rel_key(rel)
-        refs[rel] = ident
         items[ident] = {
             "id": ident, "src": "note", "ref": rel, "kind": "task", "title": _text(fm.get("title") or path.stem, 300),
             "state": "tracked", "who": owner if theirs and owner.lower() not in mine else "",
             "since": str(_day(fm.get("tars-created")) or ""), "due": str(_day(fm.get("tars-due")) or ""), "window": "",
             "body": [], "facts": [], "options": [], "links": [], "owed_by": "them" if theirs else "me", "people": [],
             "area": _name(fm.get("tars-initiative") or fm.get("tars-project"))}
-    for key, extra in (data["prepared"].get("items") or {}).items():
-        target = extra.get("ref") or key
-        ident = target if target in items else refs.get(target)
-        fields = {k: v for k, v in extra.items() if k not in ("ref", "at", "until", "n") and v not in ("", [], None)}
-        if ident:
+    gone -= set(items)
+    for key, extra in sorted((data["prepared"].get("items") or {}).items(), key=lambda kv: kv[1].get("n") or 0):
+        ref = _own_ref(key, extra)
+        place, ident = _place(key, extra, known)
+        names = {key, _run_id(key), *([ref] if ref else []), *(extra.get("also") or [])}
+        if place == "gone" or (place == "free" and _closed_as(data, key, extra, ident)):
+            gone |= names | {ident}
+            continue
+        fields = {k: v for k, v in extra.items() if k not in ("ref", "at", "until", "n", "again", "also") and v not in ("", [], None)}
+        if ident in items:
             base = items[ident]
-            asks = base["options"] if base["kind"] == "question" else None
+            asks = base["options"] if base["kind"] == "question" and base["src"] == "queue" else None
             facts = base["facts"]
             base.update(fields)
-            base["facts"] = (extra.get("facts") or []) + facts
+            base["facts"] = (extra.get("facts") or []) + (facts if base["src"] != "run" else [])
             if asks is not None:  # a queue question keeps the answers its skill expects
                 base["kind"], base["options"] = "question", asks
         else:
-            ident = "x-" + hashlib.sha1(key.encode()).hexdigest()[:12]
-            items[ident] = {"id": ident, "src": "run", "ref": target, "state": "tracked", "since": str(extra.get("at"))[:10],
+            items[ident] = {"id": ident, "src": "run", "ref": ref, "state": "tracked", "since": str(extra.get("at"))[:10],
                             "due": "", "window": "", "who": "", "owed_by": "me", "area": "", "facts": [], "options": [],
                             "links": [], "people": [], "body": [], **fields}
         items[ident]["key"] = key
+        items[ident]["names"] = items[ident].get("names", set()) | names
+    working = {r["item"] for r in data["routes"] if r.get("decision")}
     for ident, item in list(items.items()):
-        closed = data["closed"].get(ident)
-        if closed and closed.get("core") == _closed_core(item):
+        # The note's own status decides; a tap hides it only until a skill has written it.
+        if item["src"] == "note" and ident in data["closed"] and ident in working:
             del items[ident]
+            gone |= {ident, item["ref"]}
             continue
-        if ident in data["links"]:
-            item["area"] = data["links"][ident]
+        for name in [*item.get("names", ()), ident]:
+            if name in data["links"]:
+                item["area"] = data["links"][name]
+        chosen = data["chosen"].get(ident)
+        if chosen:
+            item["facts"] = [["You chose", chosen["value"]], *item["facts"]]
+            item["options"] = []
         item["rev"] = _hash([item["title"], [o["label"] for o in item["options"]]])
     return items
 
@@ -432,11 +597,13 @@ def _stage(vault: Path, areas: dict[str, Any]) -> dict[str, bool]:
 
 def _compose(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     today, prepared = date.today(), data["prepared"]
-    items, areas = _collect(vault, data), _focus_areas(vault, data)
+    gone: set[str] = set()
+    items, areas = _collect(vault, data, gone), _focus_areas(vault, data)
     for item in items.values():
         item["area"] = _find_area(item.get("area") or "", areas)
-    by_key = {i["key"]: i["id"] for i in items.values() if i.get("key")}
-    by_key.update({i["ref"]: i["id"] for i in items.values() if i.get("ref")})
+    by_key = {i["ref"]: i["id"] for i in items.values() if i.get("ref")}
+    by_key.update({name: i["id"] for i in items.values() for name in i.get("names", ())})
+    postponed = {i for i, day in data["later"].items() if day == today.isoformat()}
 
     def ref(value: str) -> str:
         return value if value in items else by_key.get(value, "")
@@ -450,6 +617,9 @@ def _compose(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     first, later, meetings, ahead, quick, held = [], [], [], [], [], []
     for item in sorted(items.values(), key=urgency):
         due, section = _day(item.get("due")), item.get("section")
+        if item["id"] in postponed:
+            held.append(item["id"])
+            continue
         if item.get("raise"):
             continue
         if item["kind"] == "meeting" or section == "meeting":
@@ -474,7 +644,7 @@ def _compose(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     held = later[DAY_LIMIT:] + held
     later = first[DAY_LIMIT:] + later[:DAY_LIMIT]
     first = first[:DAY_LIMIT]
-    events = [{**e, "item": ref(e["item"])} for e in current.get("events") or []]
+    events = [{**e, "item": ref(e["item"]), "clash": e["clash"] and e["item"] not in gone} for e in current.get("events") or []]
     title = current.get("title") or (f"{_count(len(first), 'thing').capitalize()} {'needs' if len(first) == 1 else 'need'} you."
                                      if first else "Nothing needs you right now.")
     sub = current.get("sub") or (f"{_count(len(events), 'meeting').capitalize()}, the first at {events[0]['start']}." if events
@@ -498,7 +668,8 @@ def _compose(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
         if isinstance(name, str) and _name(name) and "/" not in name:
             person(_name(name))
     for item in sorted(items.values(), key=urgency):
-        if not item["who"] or item["kind"] in ("meeting", "question", "clash"):
+        if not item["who"] or item["kind"] in ("meeting", "question", "clash") \
+                or (item.get("raise") and item["id"] in postponed):
             continue
         entry = person(item["who"])
         entry["raise" if item.get("raise") else "owed" if item["owed_by"] == "them" else "owe"].append({"id": item["id"]})
@@ -524,7 +695,7 @@ def _compose(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     rank = {"off-track": 0, "at-risk": 1, "": 2, "on-track": 3, "paused": 4}
     area_rows.sort(key=lambda a: (rank.get(a["status"], 2), a["name"]))
     work = {"promised": promised, "areas": area_rows,
-            "suggested": [s for s in work_prep.get("suggested") or [] if s["key"] not in data["skipped"]],
+            "suggested": [s for s in work_prep.get("suggested") or [] if not _refused_area(data, s["key"], s["name"])],
             "left_out": work_prep.get("left_out") or []}
 
     everything = _queue(vault, {"action": "list", "status": "all"})["proposals"]
@@ -532,7 +703,7 @@ def _compose(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     auto = [e for e in everything if e["kind"] == "task" and e.get("auto") and str(e.get("staged_at"))[:10] >= recent]
     picked = [i["id"] for i in items.values() if any(e["id"] == i["id"] for e in auto) and i["id"] not in data["kept"]]
     wrong = sum(1 for e in auto if e["status"] == "dismissed")
-    log = [{"at": e["resolved_at"], "source": "You", "line": f"{e['title']}: {e['status']}"}
+    log = [{"at": e["resolved_at"], "source": "Your task list" if e.get("closed_by") == "provider" else "You", "line": f"{e['title']}: {e['status']}"}
            for e in everything if e.get("resolved_at") and e["status"] in ("done", "handled", "dismissed", "answered", "discussed")]
     log = sorted(log + (prepared.get("log") or []), key=lambda x: str(x["at"]), reverse=True)[:40]
     tars = {"picked": picked[:30], "log": log, "score": {"picked": len(auto), "dropped": wrong} if len(auto) >= 10 else None}
@@ -540,7 +711,7 @@ def _compose(vault: Path, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     shown: dict[str, Any] = {}
     placed = first + later + meetings + quick + ahead + held
     for ident in list(dict.fromkeys(placed + list(items)))[:ITEM_LIMIT]:
-        item = {k: v for k, v in items[ident].items() if k not in ("key", "ref", "section") and v not in ("", [], None, False)}
+        item = {k: v for k, v in items[ident].items() if k not in ("key", "names", "ref", "section") and v not in ("", [], None, False)}
         if item.get("who"):
             item["who"] = _who(item["who"])
         shown[ident] = item
@@ -552,10 +723,18 @@ def _refresh_view(data: dict[str, Any]) -> dict[str, Any]:
     return data.get("refresh") or {"state": "idle"}
 
 
-def _notices(vault: Path) -> list[str]:
+def _notices(vault: Path, data: dict[str, Any]) -> list[str]:
     notices = []
     if state.load(vault / QUEUE_REL).get("recovered"):
         notices.append("Your list was repaired from a saved copy. Say \"what's pending\" in Claude to see what happened.")
+    # A tap that did not reach where it belongs must not look finished.
+    old = (datetime.now().astimezone() - timedelta(hours=24)).isoformat()
+    stuck = [r for r in data["routes"] if r.get("attempts") or str(r.get("at")) < old]
+    for route in stuck[-3:]:
+        what = _text(route.get("title") or route.get("value"), 80)
+        why = route.get("note") or "it has waited more than a day"
+        notices.append(f"Not finished yet: \"{what}\". Your tap is saved, but {why}. "
+                       "Say \"finish the open board follow-ups\" in Claude.")
     return notices
 
 
@@ -564,7 +743,7 @@ def _meta(vault: Path, data: dict[str, Any], stage: dict[str, bool] | None = Non
         data["stage"] = stage
     page = data.get("page") or {}
     return {"v": 1, "updated_at": data.get("built_at") or "", "owner": _text(settings.get(vault, "user.name").get("value"), 60),
-            "refresh": _refresh_view(data), "steps": STEPS, "next_run": _next_run(vault), "notices": _notices(vault),
+            "refresh": _refresh_view(data), "steps": STEPS, "next_run": _next_run(vault), "notices": _notices(vault, data),
             "stage": data.get("stage") or {}, "trigger": page.get("trigger"), "results": (data.get("results") or [])[-20:]}
 
 
@@ -609,7 +788,24 @@ def _apply_one(vault: Path, data: dict[str, Any], tap: dict[str, Any], items: di
                areas: dict[str, dict[str, Any]]) -> tuple[str, str]:
     """(status, message). Status: applied, routed, conflict or unknown."""
     act, ident, value = str(tap["act"]), str(tap.get("item") or ""), str(tap.get("value") or "").strip()
+    if ident not in items:  # the page may still show the id an item had before this run
+        now = next((i["id"] for i in items.values() if ident in i.get("names", ())), "")
+        if now and act != "undo":
+            data["alias"][ident] = now
+        ident = now or data["alias"].get(ident, ident)
     item = items.get(ident)
+
+    def close() -> None:
+        data["closed"].pop(ident, None)  # newest last
+        data["closed"][ident] = {"act": act, "value": value[:200], "at": state.now_iso(), "ref": item.get("ref", ""),
+                                 "key": item.get("key", ""), "title": item["title"], "kind": item["kind"],
+                                 "who": item.get("who", "")}
+
+    def forget(*acts: str) -> bool:
+        """Drop follow-ups of a choice the owner took back."""
+        before = len(data["routes"])
+        data["routes"] = [r for r in data["routes"] if not (r["item"] == ident and r["act"] in acts)]
+        return len(data["routes"]) < before
 
     def route(skill: str, **extra: Any) -> tuple[str, str]:
         data["routes"].append({"id": tap["id"], "act": act, "skill": skill, "item": ident, "value": value[:4000],
@@ -647,11 +843,13 @@ def _apply_one(vault: Path, data: dict[str, Any], tap: dict[str, Any], items: di
             found = next((s for s in (data["prepared"].get("work") or {}).get("suggested") or [] if s["key"] == ident), None)
             if not found:
                 return "unknown", "That suggestion is gone"
-            data["skipped"][ident] = {"act": act, "why": value[:200], "at": state.now_iso()}
+            data["skipped"][ident] = {"act": act, "name": found["name"], "why": value[:200], "at": state.now_iso()}
             return ("applied", "") if act == "area_skip" else route("initiative", title=found["name"], items=found["items"])
         if ident not in areas:
             return "unknown", "That focus area is no longer open"
         if act == "area_drop":
+            if not ident.startswith("memory/"):
+                data["dropped"][ident] = state.now_iso()
             return route("initiative", title=areas[ident]["name"], ref=ident)
         if value not in AREA_STATES:
             return "conflict", "status must be one of " + ", ".join(sorted(AREA_STATES))
@@ -661,6 +859,15 @@ def _apply_one(vault: Path, data: dict[str, Any], tap: dict[str, Any], items: di
             data["areas"][ident] = {"status": value, "at": state.now_iso()}
         return "applied", ""
     if act == "undo":
+        area_acts = ("area_take", "area_skip", "area_merge", "area_drop")
+        if forget(*area_acts) | bool(data["skipped"].pop(ident, None)) | bool(data["dropped"].pop(ident, None)):
+            return "applied", ""
+        if item is not None and (ident in data["chosen"] or ident in data["later"]):
+            forget("choose", "answer")
+            data["chosen"].pop(ident, None)
+            data["later"].pop(ident, None)
+            return "applied", ""
+        forget("choose", "answer")
         closed = data["closed"].pop(ident, None)
         if closed and closed.get("ref", "").startswith("tasks/"):
             return _note_status(vault, closed["ref"], None, route)
@@ -682,21 +889,23 @@ def _apply_one(vault: Path, data: dict[str, Any], tap: dict[str, Any], items: di
     if act == "keep":
         data["kept"] = [k for k in data["kept"] if k != ident][-300:] + [ident]
         return "applied", ""
+    if act == "next":
+        data["later"] = {k: v for k, v in data["later"].items() if v == date.today().isoformat()}
+        data["later"][ident] = date.today().isoformat()
+        return queue("defer") if item["src"] == "queue" else ("applied", "")
+    if act in ("choose", "answer") and not (item["src"] == "queue" and item["kind"] == "question"):
+        if item["src"] == "run" and not item.get("ref"):
+            close()  # the choice was all there was to it
+        else:  # the work itself is still open: keep it, and do not ask the same thing again
+            data["chosen"][ident] = {"value": value[:200], "at": state.now_iso()}
+        return route("core", kind=item["kind"], who=item.get("who", ""))
     if item["src"] == "queue":
-        if act == "choose" and item["kind"] != "question":
-            return route("core", kind=item["kind"])
         if act in ("answer", "choose"):
             return queue("answer", answer=value)
         if act == "drop":
             return queue("dismiss", reason=value if value in REASONS else "other", note="" if value in REASONS else value)
-        return queue({"next": "defer"}.get(act, act))
-    if act in ("choose", "answer"):
-        data["closed"][ident] = {"act": act, "value": value[:200], "at": state.now_iso(), "core": _closed_core(item)}
-        return route("core", kind=item["kind"], who=item.get("who", ""))
-    if act == "next":
-        return "applied", ""
-    data["closed"][ident] = {"act": act, "value": value[:200], "at": state.now_iso(), "core": _closed_core(item),
-                             "ref": item.get("ref", "")}
+        return queue(act)
+    close()
     if item["src"] == "note":
         return _note_status(vault, item["ref"], "cancelled" if act == "drop" else "done", route)
     if ":" in str(item.get("ref") or ""):  # an item another system holds, e.g. "tasks:123"
@@ -745,6 +954,9 @@ def _apply(vault: Path, data: dict[str, Any], taps: Any) -> dict[str, Any]:
         _save(vault, data)  # one tap at a time, so a stopped run never applies one twice
     for old in list(data["taps"])[:-1000]:
         del data["taps"][old]
+    for name, keep in (("closed", CLOSED_LIMIT), ("chosen", CLOSED_LIMIT), ("alias", CLOSED_LIMIT)):
+        for old in list(data[name])[:-keep]:
+            del data[name][old]
     data["routes"] = data["routes"][-ROUTE_LIMIT:]
     _save(vault, data)
     counts: dict[str, int] = {}
@@ -753,7 +965,7 @@ def _apply(vault: Path, data: dict[str, Any], taps: Any) -> dict[str, Any]:
     append_event(vault, {"event": "board_taps", **counts})
     return _common.ok(results=results, counts=counts, routes=data["routes"],
                       next=("hand each route to its skill (the owner's tap approves that item only, and never sending a message), "
-                            "then board(action=settle, ids); after the next build is written, delete the tap documents"))
+                            "then board(action=settle, ids); one that could not be finished: settle(failed={id: why}); after the next build is written, delete the tap documents"))
 
 
 # --- refresh, connection -----------------------------------------------------------
@@ -807,10 +1019,15 @@ def _connect(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[
 def _status(vault: Path, data: dict[str, Any]) -> dict[str, Any]:
     page = data.get("page") or {}
     shipped = _page_hash()
+    recent = (date.today() - timedelta(days=14)).isoformat()
+    closed = [{"key": c["key"], "title": c.get("title", ""), "at": str(c.get("at"))[:10], "act": c.get("act", "")}
+              for c in data["closed"].values() if c.get("key") and str(c.get("at"))[:10] >= recent][-60:]
+    keys = [{"key": i["key"], "title": i["title"], "kind": i["kind"]}
+            for i in _collect(vault, data).values() if i["src"] == "run"]
     return _common.ok(connected=bool(page.get("slug")), page=page, page_file=str(PAGE),
                       page_update=bool(page.get("slug") and shipped and page.get("page_hash") != shipped),
                       built_at=data.get("built_at") or "", refresh=_refresh_view(data), next_run=_next_run(vault),
-                      stage=_stage(vault, _focus_areas(vault, data)), routes=data["routes"], areas=data["areas"],
+                      stage=_stage(vault, _focus_areas(vault, data)), routes=data["routes"], areas=data["areas"], keys=keys, closed=closed,
                       repair="In Claude, say: refresh my board")
 
 
@@ -853,6 +1070,14 @@ def board(**kwargs: Any) -> dict:
             return _apply(vault_p, data, kwargs.get("taps"))
         if action == "settle":
             ids = {str(i) for i in kwargs.get("ids") or []}
+            failed = kwargs.get("failed") or {}
+            if not isinstance(failed, dict):
+                return _common.error("'failed' maps a route id to one plain sentence on what went wrong")
+            for row in data["routes"]:
+                if row["id"] in failed:
+                    row.update(attempts=int(row.get("attempts") or 0) + 1, failed_at=state.now_iso(),
+                               note=_text(failed[row["id"]], 160).rstrip(".") or "it could not be finished")
+            ids -= set(failed)
             before = len(data["routes"])
             data["routes"] = [r for r in data["routes"] if r["id"] not in ids]
             _save(vault_p, data)

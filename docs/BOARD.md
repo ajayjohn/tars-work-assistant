@@ -27,15 +27,24 @@ notes on the **TARS** page and refresh.
 ## What you can do
 
 - **Tap the circle** when something is done, wherever you did it. TARS stops
-  tracking it. **Undo** appears for a few seconds.
+  tracking it. **Undo** appears for a few seconds. It stays gone after every
+  refresh, and comes back only if someone asks you again.
 - **Open an item** for the story, the choices and the links to the original.
 - **Copy a draft**, change it, and send it yourself. TARS never sends anything.
+  Your changes are kept, also on your other devices.
+- **Ask me later** puts a question away until tomorrow.
 - **Not worth tracking** asks for a reason, so you see less like it.
 - **Tell TARS anything** in the box at the bottom. Long text goes to your inbox
   as notes to process.
 
 TARS applies your taps the next time it runs. If an item changed in the
 meantime, your choice is not used and the board tells you.
+
+If you keep tasks in another tool that TARS is connected to, closing a linked
+task on the board also closes it there at the next run, and finishing it there
+closes it on the board. If TARS could not update the other tool, the board says
+so and TARS tries again. Tasks TARS only tracks for you have no copy in the other
+tool until you ask for one.
 
 ## Refresh
 
@@ -76,7 +85,7 @@ page from your Claude account.
 
 - The page is `templates/board/index.html`: one file, no data, nothing loaded
   from elsewhere. TARS writes `board/*` to its database; the page writes `taps/*`,
-  `refresh/request` and `prefs/tour`.
+  `drafts/*`, `refresh/request` and `prefs/tour`.
 - `mcp__tars_vault__board` composes the documents and applies the taps. It makes
   no network calls. State is in `_system/board.json`.
 - `python3 tests/board/preview.py` builds a demo with a fictional person's data

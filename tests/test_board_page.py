@@ -71,7 +71,15 @@ class Browser(unittest.TestCase):
         # The page changes with the hour, so the test sets the clock instead of using the machine's.
         for width, hour in ((1280, "10:00"), (1000, "10:00"), (760, "10:00"), (390, "10:00"), (1280, "18:30"), (390, "23:50")):
             with self.subTest(width=width, hour=hour):
-                self.assertEqual(self.title(at_hour(html, hour), width), "OK 17 []")
+                self.assertEqual(self.title(at_hour(html, hour), width), "OK 18 []")
+
+    def test_a_saved_draft_is_there_after_a_reload(self) -> None:
+        docs = preview.build()
+        ident = next(k for k, v in docs["board/items"]["byId"].items() if v["kind"] == "reply")
+        docs[f"drafts/{ident}"] = {"text": "My saved words", "at": "2020-01-01T00:00:00Z"}
+        check = (f"<script>setTimeout(()=>{{document.querySelector('main [data-open=\"{ident}\"]').click();"
+                 "document.title=document.querySelector('[data-draft]').value},700)</script></body>")
+        self.assertEqual(self.title(preview.render(docs).replace("</body>", check), 1280, 3000), "My saved words")
 
     def test_first_open_of_an_empty_board(self) -> None:
         check = ("<script>setTimeout(()=>{const t=document.querySelector('#log').textContent;"

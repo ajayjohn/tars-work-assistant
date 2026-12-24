@@ -159,7 +159,7 @@ a{color:inherit;text-decoration:none}.lk a{display:inline-flex;gap:6px;align-ite
 <dialog id="log"></dialog>
 <script>{
 /* TARS day board. The page holds no data: TARS writes board/* and the page writes
-   taps/* and refresh/request. Everything shown from data goes through esc(). */
+   taps/*, drafts/* and refresh/request. Everything shown from data goes through esc(). */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') ? u : '';
@@ -170,7 +170,8 @@ const narrow = () => innerWidth <= 900;
 const DOCS = ['day', 'people', 'work', 'tars', 'items', 'meta'];
 const docs = {};            // board/<name> as last read
 const taps = new Map();     // taps not applied yet, by id
-const drafts = {};          // drafts the owner is editing, by item
+const drafts = {};          // the owner's own wording of a draft, by item; kept in drafts/<item>
+const draftTimers = {};     // edits not saved yet
 let db = null, loaded = false, failed = '', request = null, tourSeen = null, triggered = '';
 let tab = 'day', cur = '', person = '', area = '', room = false, sheet = false, pop = false;
 let lastTap = '', toastTimer, tourStep = 0, redrawWaiting = false, wasRunning = false, pending = null;
@@ -278,7 +279,7 @@ function pane() {
   const options = (it.options || []).map(o => `<button type="button" data-tap="${answer}" data-id="${id}" data-value="${esc(o.label)}"><span>${o.suggested ? '<em>TARS suggests</em>' : ''}<b>${esc(o.label)}</b>${o.note ? `<span class="m">${esc(o.note)}</span>` : ''}</span>${I.chev}</button>`).join('');
   const draft = it.draft ? `<section><h4>${doc ? 'A starting point' : 'Draft, for you to send'}</h4>
     <textarea data-draft="${id}" aria-label="Draft">${esc(drafts[cur] ?? it.draft)}</textarea>
-    <div class="bt">${link && !doc ? `<a class="b p" href="${esc(link)}" target="_blank" rel="noopener" data-copydraft>${I.out}<span>Copy and open the original</span></a>` : ''}${btn('Copy', 'data-copydraft', 'copy', link && !doc ? '' : 'p')}${doc ? btn('Save as a document', `data-savedoc="${id}"`, 'doc') : ''}</div></section>` : '';
+    <div class="bt">${link && !doc ? `<a class="b p" href="${esc(link)}" target="_blank" rel="noopener" data-copydraft>${I.out}<span>Copy and open the original</span></a>` : ''}${btn('Copy', 'data-copydraft', 'copy', link && !doc ? '' : 'p')}${doc ? btn('Save as a document', `data-savedoc="${id}"`, 'doc') : ''}${(drafts[cur] ?? it.draft) !== it.draft ? btn('Use what TARS wrote', `data-resetdraft="${id}"`, 'sync', 'q') : ''}</div></section>` : '';
   const main = it.proposed ? btn('Track it', `data-tap="track" data-id="${id}"`, 'plus', 'p') : '';
   const foot = it.kind === 'meeting' ? '' : question ? btn('Ask me later', `data-tap="next" data-id="${id}"`, 'clock')
     : btn('Handled', `data-tap="handled" data-id="${id}"`, 'check');
@@ -648,6 +649,7 @@ const go = {
   refresh() { refreshDialog(); }, start() { startRefresh(); }, close() { $('log').close(); }, undo() { undo(); },
   words(d) { copy(d.words); },
   copydraft() { const t = document.querySelector('[data-draft]'); if (t) copy(t.value); },
+  resetdraft(d) { delete drafts[d.resetdraft]; clearTimeout(draftTimers[d.resetdraft]); delete draftTimers[d.resetdraft]; db?.doc('drafts/' + d.resetdraft).delete().catch(() => {}); draw(); },
   savedoc(d) { tap('tell', d.savedoc, 'Save this draft as a document in my workspace:\n\n' + document.querySelector('[data-draft]').value); },
   tour() { tour(); }, next() { tourStep < TOUR.length - 1 ? tour(tourStep + 1) : endTour(); }, endtour() { endTour(); },
   more() { document.body.classList.add('say'); $('say').focus(); }
@@ -675,7 +677,16 @@ document.addEventListener('submit', async e => {
   else ok = await tap(text.length > 600 ? 'paste' : 'tell', '', text);
   if (ok === false) { const again = document.querySelector('paste' in f.dataset ? '[data-paste] textarea' : 'ask' in f.dataset ? '[data-ask] input' : '#say'); if (again) again.value = text; }
 });
-document.addEventListener('input', e => { const id = e.target.dataset?.draft; if (id) drafts[id] = e.target.value; });
+document.addEventListener('input', e => { const id = e.target.dataset?.draft; if (!id) return; drafts[id] = e.target.value; clearTimeout(draftTimers[id]); draftTimers[id] = setTimeout(saveDraft, 800, id); });
+function saveDraft(id) {        // an edit outlives a reload, another device and the next refresh
+  if (!(id in draftTimers)) return;
+  clearTimeout(draftTimers[id]);
+  const text = drafts[id];
+  db?.doc('drafts/' + id).set({ text: text.slice(0, 20000), at: new Date().toISOString() }).then(() => { if (drafts[id] === text) delete draftTimers[id]; }).catch(() => toast('Your edit is not saved yet. Copy it before you leave.'));
+}
+const saveDrafts = () => Object.keys(draftTimers).forEach(saveDraft);
+addEventListener('pagehide', saveDrafts);
+document.addEventListener('focusout', e => { if (e.target.dataset?.draft) saveDraft(e.target.dataset.draft); });
 document.addEventListener('focusout', () => setTimeout(() => { if (redrawWaiting && !typing()) draw(); }, 200));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet && !$('log').open) go.back(); });
 $('log').addEventListener('close', () => { if ($('log').open) return; if (!tourSeen && document.querySelector('.tour')) endTour(); $('log').innerHTML = ''; });
@@ -690,7 +701,7 @@ $('more').innerHTML = I.pen; $('snd').innerHTML = I.up;
 let size = '';
 new ResizeObserver(() => { const s = $('sky').offsetWidth + 'x' + $('sky').offsetHeight; if (s !== size) { size = s; sky(); } }).observe($('sky'));
 setInterval(pill, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && loaded) changed(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveDrafts(); if (!document.hidden && loaded) changed(); });
 draw();
 (async () => {
   const slow = setTimeout(() => { if (!loaded) { failed = 'Still trying. If this stays, open the board in the Claude app.'; draw(); } }, 10000);
@@ -712,6 +723,16 @@ draw();
     if (!s.metadata?.fromCache) for (const [id, t] of taps) if (!seen.has(id) && Date.now() - new Date(t.at) > 15000) taps.delete(id);
     ready('taps');
   }, lost);
+  db.collection('drafts').onSnapshot(s => {
+    const seen = new Set(s.docs.map(x => x.id));
+    for (const x of s.docs) {
+      const id = x.id, d = x.data(), editing = id in draftTimers || document.activeElement?.dataset?.draft === id;
+      if (loaded && docs.items && !items()[id] && Date.now() - new Date(d.at) > 12096e5) db.doc('drafts/' + id).delete().catch(() => {});  // two weeks after its item is gone
+      else if (!editing) drafts[id] = String(d.text ?? '');
+    }
+    if (!s.metadata?.fromCache) for (const id of Object.keys(drafts)) if (!seen.has(id) && !(id in draftTimers) && document.activeElement?.dataset?.draft !== id) delete drafts[id];
+    if (loaded) changed();
+  }, () => {});
   db.doc('refresh/request').onSnapshot(s => { request = s.exists ? s.data() : null; if (loaded) pill(); }, () => {});
 })();
 }</script></body></html>

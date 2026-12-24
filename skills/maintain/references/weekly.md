@@ -50,7 +50,8 @@ Gather each section; a section with nothing to report keeps its heading with
    read the open items from the tasks provider (the main agent makes the
    provider call), then `proposals(action="reconcile", provider_items=[...],
    provider_items_complete=true)` when the listing is complete (otherwise pass
-   `lookups` for the ids you checked). Vanished ids are marked orphaned, never
+   `lookups` for the ids you checked). Pass `done: true` for finished tasks:
+   they close here too. Vanished ids are marked orphaned, never
    deleted; report the counts and list unknown provider items. Then
    `proposals(action="duplicates")`: report only its pairs, both sides of which
    still exist.
