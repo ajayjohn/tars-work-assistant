@@ -22,6 +22,16 @@ CHROME = next((c for c in (os.environ.get("CHROME_BIN"), "/Applications/Google C
                            shutil.which("google-chrome"), shutil.which("chromium")) if c and Path(c).exists()), None)
 
 
+def at_hour(html: str, hour: str) -> str:
+    """The same page with its clock starting at ``hour`` today."""
+    h, m = hour.split(":")
+    clock = ("<script>{const R=Date,s=new R();s.setHours(%d,%d,0,0);const by=s-R.now();"
+             "window.Date=class extends R{constructor(...a){a.length?super(...a):super(R.now()+by)}static now(){return R.now()+by}}}</script>"
+             % (int(h), int(m)))
+    assert "<head>" in html
+    return html.replace("<head>", "<head>" + clock, 1)
+
+
 class Page(unittest.TestCase):
     def test_nothing_is_loaded_from_elsewhere(self) -> None:
         self.assertEqual(re.findall(r"""(?:src|href)=["']?https?:|@import|url\((?!#)|fetch\(|XMLHttpRequest|WebSocket""", PAGE), [])
@@ -58,9 +68,10 @@ class Browser(unittest.TestCase):
 
     def test_using_the_board(self) -> None:
         html = preview.render(preview.build(), test=True)
-        for width in (1280, 1000, 760, 390):
-            with self.subTest(width=width):
-                self.assertEqual(self.title(html, width), "OK 17 []")
+        # The page changes with the hour, so the test sets the clock instead of using the machine's.
+        for width, hour in ((1280, "10:00"), (1000, "10:00"), (760, "10:00"), (390, "10:00"), (1280, "18:30"), (390, "23:50")):
+            with self.subTest(width=width, hour=hour):
+                self.assertEqual(self.title(at_hour(html, hour), width), "OK 17 []")
 
     def test_first_open_of_an_empty_board(self) -> None:
         check = ("<script>setTimeout(()=>{const t=document.querySelector('#log').textContent;"
