@@ -1,5 +1,45 @@
 # Changelog
 
+## v4.2.1 (2026-12-24)
+
+What you tap on the board now sticks.
+
+### Fixed
+
+- **Closed items came back.** An item that a run had enriched with detail
+  reappeared as a new one after you closed it, because the detail no longer
+  found its queue entry or task note. It now stays away, and undo brings it back
+  with its detail. The same goes for items answered, approved or closed outside
+  the board.
+- A closed item came back when the next run changed its title, date, options or
+  key. Only a new request (`asked_again: true`) reopens it now.
+- An item from another task system is one item, whichever key a run gives it and
+  whether or not the queue also holds it.
+- A choice on work that is still open was asked again, or hid the work. The item
+  now stays and shows what you chose.
+- "Ask me later" now waits until the next day.
+- Undo also withdraws the follow-up of an answer or a choice.
+- A focus area you turned down or dropped came back under a slightly different
+  name, or after a rebuild.
+- A clash stayed marked at the top of the day after it was handled.
+- A tap on an item that changed its id during a run was lost.
+- Answered questions and approved tasks could be staged again from the same
+  message, and closed tasks in other words. The helper now names the closed one,
+  and takes `distinct: true` when it is a different ask.
+- Edits to a draft were lost on reload. They are saved with the page, and "Use
+  what TARS wrote" takes them back.
+
+### Added
+
+- **Linked tasks stay in step in both directions.** Closing one on the board
+  closes it in your task system, also in a scheduled run: your tap is the
+  approval for that one task. Finishing it there closes it on the board at the
+  next refresh (`proposals(action="reconcile")` takes `done: true`).
+- A tap that could not be carried out stays open and the board says so
+  (`board(action="settle", failed={id: why})`), also when it waited over a day.
+- `board(action="prepare")` returns `skipped` and `reused`, and takes `remove`.
+  `board(action="status")` lists the `keys` in use and what was recently `closed`.
+
 ## v4.2.0 (2026-12-24)
 
 The day board: one private page with your day, the people waiting on you, the

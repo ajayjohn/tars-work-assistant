@@ -34,7 +34,9 @@ nothing outside this file: an item reaches a tasks provider only when promoted.
 Closing an item records what it means. ``handled`` closes it and teaches nothing;
 ``done`` says it was useful; ``dismiss`` takes a ``reason``. A closed item comes
 back only when a different source asks again, and then says how it was closed
-(``previously``).
+(``previously``). That includes an answered question and an approved task. A
+task from the same source that is only worded differently from a closed one is
+rejected with ``similar_to``; pass ``distinct: true`` when it is another ask.
 
 Every change keeps a copy under ``_system/backups/state/``; a damaged or missing
 queue is restored from the newest good copy and reported as ``recovered``.
@@ -46,13 +48,16 @@ Actions:
   list     {status?: open, kind?, person?, query?} -> the owner's queue. ``query``
             keeps entries whose title, context, target or person contain every
             word of it (the answer skill's check for unsettled facts).
-  reconcile {provider_items: [{id, title?, status?}], lookups?: {id: true|false},
+  reconcile {provider_items: [{id, title?, status?, done?}],
+            lookups?: {id: true|false|"done"},
             provider_items_complete?: bool} -> compares open entries that carry an
             ``external_id`` with what the agent read from the tasks provider
             (the helper never calls providers). An entry is marked ``orphaned``
             (never deleted) when a lookup says its id is gone, or when its id is
-            absent from a complete provider listing. Returns orphaned, unknown
-            (provider items the ledger does not know), unchecked and counts.
+            absent from a complete provider listing. One the provider says is
+            done closes here as ``handled`` (``finished``), unless the owner
+            reopened it here since (``conflicts``). Returns those, orphaned,
+            unknown (provider items the ledger does not know), unchecked, counts.
   duplicates {} -> likely duplicate pairs among open entries (same key or
             similar titles); orphaned entries are left out, so both sides of
             every pair still exist. Run reconcile first.
@@ -96,6 +101,8 @@ DECISIONS = {"promote": "promoted", "dismiss": "dismissed", "skip": "dismissed",
 ACTIVE = {"open", "tracked"}
 # Closed by the owner: the same source must not bring these back.
 SETTLED = {"done", "handled", "dismissed", "discussed"}
+# Closed as far as staging goes: approved tasks live in the task system now.
+DECIDED = SETTLED | {"promoted"}
 REOPENABLE = SETTLED | {"answered", "no-answer", "defaulted"}
 REASONS = {"not-mine": "someone else owns it", "not-worth-it": "not worth tracking", "duplicate": "already tracked",
            "wrong": "TARS misread it", "too-late": "no longer matters", "other": "see the note"}
@@ -186,7 +193,8 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     auto = settings.get(vault, "tasks.tracking").get("value") == "auto"
     existing = {i["key"] for i in data["items"] if i.get("status") in ACTIVE}
     by_key = {i["key"]: i for i in data["items"] if i.get("status") in ACTIVE}
-    settled = {i["key"]: i for i in data["items"] if i.get("status") in SETTLED}
+    decided = [i for i in data["items"] if i.get("status") in DECIDED]
+    settled = {i["key"]: i for i in decided}
     by_external = {str(i.get("external_id")): i for i in data["items"]
                    if i.get("external_id") and i.get("status") in ("open", "tracked", "promoted")}
     linked: list[dict[str, Any]] = []
@@ -228,6 +236,15 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
             if not now or now & before:
                 rejected.append({"title": title, "reason": f"already {previous['status']} on "
                                  f"{str(previous.get('resolved_at') or '')[:10]}, and nothing new asks for it"})
+                continue
+        if previous is None and raw.get("asked_again") is not True and raw.get("distinct") is not True:
+            origin = _origin(raw, source_item)
+            alike = next((i for i in reversed(decided) if i.get("kind") == kind and origin & _origin(i)
+                          and _similar(i.get("title", ""), title, 0.5)), None)
+            if alike is not None:
+                rejected.append({"title": title, "similar_to": alike["title"],
+                                 "reason": f"the same source already gave \"{alike['title']}\", {alike['status']} on "
+                                 f"{str(alike.get('resolved_at') or '')[:10]}: stage it with distinct: true only if it is a different ask"})
                 continue
         if run is not None:
             if source_item and from_item >= per_item:
@@ -313,7 +330,9 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
     per_run = int(settings.get(vault, "queue.caps.per_run").get("value") or 0)
     max_open = int(settings.get(vault, "queue.caps.open").get("value") or 0)
     open_rows = [i for i in data["items"] if i.get("status") == "open" and i.get("kind") in QUEUE_KINDS]
-    closed_rows = [i for i in data["items"] if i.get("status") in ("handled", "dismissed") and i.get("kind") in QUEUE_KINDS]
+    closed_rows = [i for i in data["items"] if i.get("status") in ("handled", "dismissed", "answered")
+                   and i.get("kind") in QUEUE_KINDS]
+    stale = int(settings.get(vault, "queue.stale_days").get("value") or 0)
     from_run = sum(1 for i in data["items"] if run_id and i.get("kind") in QUEUE_KINDS and i.get("run_id") == run_id)
     stamp = state.now_iso()
     staged, repeated, rejected = [], [], []
@@ -336,9 +355,12 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
         previous = next((e for e in reversed(closed_rows) if _same_question(e, kind, key, title, anchor)), None)
         if previous is not None and raw.get("asked_again") is not True:
             before, now = _origin(previous), _origin(raw, source_item)
-            if not now or now & before:
+            # An old answer with no source to compare may have run its course.
+            expired = previous["status"] == "answered" and not now and 0 < stale <= _since(previous.get("resolved_at"))
+            if (not now or now & before) and not expired:
+                said = f": {previous['answer']}" if previous.get("answer") else ""
                 rejected.append({"title": title, "reason": f"already {previous['status']} on "
-                                 f"{str(previous.get('resolved_at') or '')[:10]}, and nothing new asks for it"})
+                                 f"{str(previous.get('resolved_at') or '')[:10]}{said}, and nothing new asks for it"})
                 continue
         if max_open and len(open_rows) >= max_open:
             rejected.append({"title": title, "reason": f"queue full ({max_open} open): ask the owner to clear /pending"})
@@ -377,11 +399,11 @@ def _words(title: str) -> set[str]:
     return {w for w in re.sub(r"[^a-z0-9 ]", " ", str(title).lower()).split() if w not in STOP}
 
 
-def _similar(a: str, b: str) -> bool:
+def _similar(a: str, b: str, least: float = 0.6) -> bool:
     wa, wb = _words(a), _words(b)
     if not wa or not wb:
         return False
-    return len(wa & wb) / len(wa | wb) >= 0.6
+    return len(wa & wb) / len(wa | wb) >= least
 
 
 def _reconcile(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -389,19 +411,28 @@ def _reconcile(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     lookups = kwargs.get("lookups") or {}
     complete = bool(kwargs.get("provider_items_complete"))
     if not isinstance(items, list) or not isinstance(lookups, dict):
-        return _common.error("'provider_items' must be a list of {id, title?} and 'lookups' a mapping of id to true/false")
+        return _common.error("'provider_items' must be a list of {id, title?} and 'lookups' a mapping of id to true, false or \"done\"")
     provider = {str(i.get("id")): i for i in items if isinstance(i, dict) and i.get("id")}
     data = _store(vault)
     known = {str(i.get("external_id")) for i in data["items"] if i.get("external_id")}
-    orphaned, unchecked, present = [], [], 0
+    orphaned, unchecked, finished, conflicts, present = [], [], [], [], 0
     stamp = state.now_iso()
     for item in data["items"]:
         ext = str(item.get("external_id") or "")
         if item.get("status") not in ACTIVE or not ext:
             continue
         gone = lookups.get(ext) is False or (ext not in provider and ext not in lookups and complete)
-        if ext in provider or lookups.get(ext) is True:
+        if (provider.get(ext) or {}).get("done") is True or lookups.get(ext) == "done":
+            row = {"id": item["id"], "title": item["title"], "external_id": ext}
+            if item.get("reopened_at"):
+                conflicts.append(row)  # the owner reopened it here; the provider has not caught up
+                continue
+            item.update(was=item["status"], status="handled", resolved_at=stamp, closed_by="provider",
+                        note="Closed in the tasks system")
+            finished.append(row)
+        elif ext in provider or lookups.get(ext) is True:
             present += 1
+            item.pop("reopened_at", None)
         elif gone:
             item["status"] = "orphaned"
             item["orphaned_at"] = stamp
@@ -411,12 +442,14 @@ def _reconcile(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     unknown = [{"id": pid, "title": str(p.get("title") or "")} for pid, p in provider.items() if pid not in known]
     _save(vault, data)
     open_count = sum(1 for i in data["items"] if i.get("status") in ACTIVE)
-    append_event(vault, {"event": "proposals_reconciled", "orphaned": len(orphaned), "unknown": len(unknown)})
-    return _common.ok(orphaned=orphaned, unknown=unknown, unchecked=unchecked,
+    append_event(vault, {"event": "proposals_reconciled", "orphaned": len(orphaned), "unknown": len(unknown),
+                         "finished": len(finished)})
+    return _common.ok(finished=finished, conflicts=conflicts, orphaned=orphaned, unknown=unknown, unchecked=unchecked,
                       counts={"open": open_count, "linked_present": present, "orphaned_now": len(orphaned),
+                              "finished_now": len(finished),
                               "unknown_in_provider": len(unknown), "unchecked": len(unchecked),
                               "provider_items": len(provider)},
-                      note="orphaned entries are kept (status orphaned), never deleted; unknown provider items are listed, not imported")
+                      note="conflicts: reopened here but still done in the provider, so reopen them there; orphaned entries are kept (status orphaned), never deleted; unknown provider items are listed, not imported")
 
 
 def _duplicates(vault: Path) -> dict[str, Any]:
@@ -727,8 +760,10 @@ def _resolve(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
             item["shown_at"] = stamp  # the owner just decided it
         elif decision == "reopen":
             item["status"] = item.pop("was", "open")
-            for field in ("resolved_at", "reason", "note", "answer", "reasked_at"):
+            for field in ("resolved_at", "reason", "note", "answer", "reasked_at", "closed_by"):
                 item.pop(field, None)
+            if item.get("external_id"):
+                item["reopened_at"] = stamp
             if kind in QUEUE_KINDS:
                 item["aging_from"] = stamp
         else:

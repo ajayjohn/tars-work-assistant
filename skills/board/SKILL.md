@@ -66,8 +66,15 @@ use another website or a public link instead.
 - `apply` says what happened to each tap. Never apply one by hand, and never
   guess when it says `conflict`: the page tells the owner to look again.
 - Routes go to their skill with its own review gates. After each one is done,
-  `board(action="settle", ids=[...])`. What you cannot finish stays open and is
-  named in the reply.
+  `board(action="settle", ids=[...])`. What you cannot finish:
+  `settle(failed={id: "why, in plain words"})`. It stays open, is tried again
+  at the next refresh, and the board tells the owner.
+- **Closed stays closed.** What the owner tapped stays off the board whatever a
+  later run writes about it. Only a new request from someone reopens it
+  (`asked_again: true`, `references/content.md`).
+- **A tap that closes a linked task closes it in the task system too**, also in
+  an unattended run: the tap is the owner's yes for that one task, and for
+  nothing else (`references/refresh.md`, "Taps on linked tasks").
 - Write only through `board(action="build")`. Never write page documents you
   composed yourself; the helper strips blocked content and keeps versions right.
 - The page is for one person. If the owner wants to share it, explain that

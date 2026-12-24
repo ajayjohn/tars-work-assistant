@@ -182,15 +182,21 @@ class Taps(BoardCase):
         self.assertIn("tars-status: open", (self.vault / rel).read_text())
         self.assertIn(ident, self.docs()["items"]["byId"])
 
-    def test_handled_run_item_stays_away_until_it_changes(self) -> None:
+    def test_handled_run_item_stays_away_until_asked_again(self) -> None:
         item = {"key": "mail-7", "kind": "reply", "title": "Reply to Sam", "section": "first"}
         self.board("prepare", items=[item])
         ident = self.docs()["day"]["first"][0]
         self.tap("handled", ident)
-        self.board("prepare", items=[item])
-        self.assertEqual(self.docs()["day"]["first"], [])
-        self.board("prepare", items=[{**item, "title": "Sam asked again"}])
+        for change in ({}, {"title": "Sam still waits"}, {"due": _in(1), "options": ["A", "B"]}):
+            r = self.board("prepare", items=[{**item, **change}])
+            self.assertEqual((r["skipped"][0]["key"], r["skipped"][0]["closed"]), ("mail-7", "handled"))
+            self.assertEqual(self.docs()["day"]["first"], [])
+        r = self.board("prepare", items=[{**item, "asked_again": True}])
+        self.assertEqual(r["skipped"], [])
         self.assertEqual(self.docs()["day"]["first"], [ident])
+        self.tap("handled", ident)
+        self.board("prepare", items=[item])
+        self.assertEqual(self.docs()["day"]["first"], [], "asked again once is not asked again for ever")
 
     def test_paste_lands_in_the_inbox_but_a_card_number_does_not(self) -> None:
         self.tap("paste", value="Notes from a fictional call")
@@ -204,6 +210,250 @@ class Taps(BoardCase):
     def test_hostile_ids_and_acts_are_ignored(self) -> None:
         r = self.board("apply", taps=[{"id": "../../x", "act": "paste", "value": "x"}, {"id": "good-id", "act": "rm"}, "junk"])
         self.assertEqual(r["counts"], {"unknown": 3})
+
+
+class ClosedStaysClosed(BoardCase):
+    """4.2.1: what the owner taps outlives every rebuild and whatever the next run writes."""
+
+    def prep(self, **extra) -> dict:
+        return self.board("prepare", items=[{"title": "Detail", "kind": "reply", "section": "first", "body": ["The story"], **extra}])
+
+    def shown(self) -> dict:
+        return self.docs()["items"]["byId"]
+
+    def by_title(self, title: str = "Detail") -> dict:
+        return next((i for i in self.shown().values() if i["title"] == title), {})
+
+    def test_enriched_queue_item_stays_closed(self) -> None:
+        n = 0
+        for act in ("handled", "done", "drop"):
+            for key in ({}, {"key": "own-key"}):
+                with self.subTest(act=act, key=key):
+                    n += 1
+                    ident = self.stage([_task(f"Errand number {n}{n}{n} for {act}", f"mail://f-{n}")])["staged"][0]
+                    self.prep(ref=ident, **key)
+                    self.assertEqual(self.shown()[ident]["title"], "Detail")
+                    self.tap(act, ident)
+                    self.assertEqual(self.shown(), {})
+                    self.assertEqual(self.prep(ref=ident, **key)["skipped"][0]["title"], "Detail")
+                    self.assertEqual(self.shown(), {})
+
+    def test_enriched_item_closed_in_a_session_or_answered_or_approved(self) -> None:
+        for n, (decision, item) in enumerate((("handled", _task()), ("promote", _task("Order the banner", "mail://f-8")),
+                                              ("answer", _question("Is the fair in March?")))):
+            with self.subTest(decision):
+                ident = self.stage([item])["staged"][0]
+                self.prep(ref=ident, key=f"k{n}")
+                self.resolve(decision, ident, **({"approved": True} if decision == "promote" else {"answer": "yes"}
+                                                 if decision == "answer" else {}))
+                self.assertEqual(self.shown(), {})
+
+    def test_enriched_task_note_stays_closed_and_its_own_status_decides(self) -> None:
+        rel = self.task_note()
+        self.prep(ref=rel, key="own-key")
+        ident = self.by_title()["id"]
+        self.tap("handled", ident)
+        self.prep(ref=rel, key="own-key", title="Said otherwise")
+        self.assertEqual(self.shown(), {})
+        self.task_note()  # reopened by hand
+        self.assertIn(ident, self.shown())
+
+    def test_undo_brings_the_detail_back(self) -> None:
+        ident = self.stage([_task()])["staged"][0]
+        self.prep(ref=ident)
+        self.tap("handled", ident)
+        self.assertEqual(self.shown(), {})
+        self.tap("undo", ident)
+        self.assertEqual(self.shown()[ident]["body"], ["The story"])
+
+    def test_free_standing_item_and_unknown_things(self) -> None:
+        self.prep(key="free")
+        self.assertEqual(self.by_title()["src"], "run")
+        self.prep(key="lost", ref="0123456789ab", title="Its queue entry is gone")
+        self.prep(key="gone", ref="tasks/2020-01-01-never.md", title="Its note is gone")
+        self.assertEqual([i["title"] for i in self.shown().values()], ["Detail"])
+        self.note("journal/2027-01/call.md", {"title": "Call"})
+        self.prep(key="j", ref="journal/2027-01/call.md", title="About a journal note")
+        self.assertTrue(self.by_title("About a journal note"))
+
+    def test_item_held_elsewhere_stays_closed_under_any_key_or_wording(self) -> None:
+        for ref in ("tasks:9", "focus-areas:4"):
+            with self.subTest(ref):
+                self.prep(ref=ref, key="a")
+                self.prep(ref=ref, key="b")
+                self.assertEqual(len(self.shown()), 1, "one thing, one item")
+                self.tap("handled", self.by_title()["id"])
+                self.prep(ref=ref, key="c", title="Said otherwise")
+                self.assertEqual(self.shown(), {})
+                self.prep(ref=ref, key="c", asked_again=True)
+                self.assertTrue(self.by_title())
+                self.board("prepare", remove=[ref])
+                self.board("prepare", remove=["a", "b", "c"])
+
+    def test_records_written_by_4_2_0_still_count(self) -> None:
+        path = self.vault / board_mod.STORE_REL
+        self.prep(ref="tasks:9", key="a")
+        self.prep(key="free", title="Free")
+        data = json.loads(path.read_text())
+        data["closed"] = {board_mod._run_id("a"): {"act": "handled", "at": _in(0), "core": "old", "ref": "tasks:9"},
+                          board_mod._run_id("free"): {"act": "handled", "at": _in(0), "core": "old", "ref": "free"}}
+        path.write_text(json.dumps(data))
+        self.prep(ref="tasks:9", key="b", title="Other words")
+        self.assertEqual(self.shown(), {})
+
+    def test_queue_entry_and_its_provider_task_are_one_thing(self) -> None:
+        ident = self.stage([_task(external_id="9")])["staged"][0]
+        self.prep(ref="tasks:9")
+        self.assertEqual(list(self.shown()), [ident])
+        self.tap("handled", ident)
+        self.prep(ref="tasks:9")
+        self.assertEqual(self.shown(), {})
+
+    def test_asked_again_after_a_queue_entry_was_closed(self) -> None:
+        ident = self.stage([_task()])["staged"][0]
+        self.tap("handled", ident)
+        path = self.vault / "_system" / "proposals.json"
+        data = json.loads(path.read_text())
+        data["items"][0]["resolved_at"] = "2020-01-01T08:00:00+00:00"
+        path.write_text(json.dumps(data))
+        self.prep(ref=ident)
+        self.assertEqual(self.shown(), {})
+        self.prep(ref=ident, asked_again=True)
+        self.tap("handled", self.by_title()["id"])
+        self.prep(ref=ident)
+        self.assertEqual(self.shown(), {})
+
+    def test_links_from_the_day_to_a_closed_item_are_empty(self) -> None:
+        ident = self.stage([_task()])["staged"][0]
+        self.prep(ref=ident, key="k")
+        self.board("prepare", day={"date": _in(0), "title": "t", "moved": [{"title": "Moved", "item": "k"}],
+                                   "events": [{"start": "11:00", "end": "12:00", "title": "Demo", "item": ident, "clash": True}],
+                                   "ahead": [{"date": _in(2), "title": "Fair", "item": ident}]})
+        day = self.docs()["day"]
+        self.assertEqual((day["moved"][0]["item"], day["ahead"][0]["item"], day["events"][0]["clash"]), (ident, ident, True))
+        self.tap("handled", ident)
+        day = self.docs()["day"]
+        self.assertEqual((day["moved"][0]["item"], day["ahead"][0]["item"], day["events"][0]["item"], day["events"][0]["clash"]),
+                         ("", "", "", False))
+
+    def test_a_new_key_for_the_same_thing(self) -> None:
+        clash = {"kind": "clash", "title": "Demo and call both at 11"}
+        self.prep(key="clash-a", **clash)
+        self.board("prepare", day={"date": _in(0), "title": "t", "moved": [{"title": "Moved", "item": "clash-b"}]})
+        r = self.prep(key="clash-b", **clash)
+        self.assertEqual(r["reused"], {"clash-b": "clash-a"})
+        d = self.docs()
+        self.assertEqual([d["day"]["moved"][0]["item"]], list(d["items"]["byId"]))
+        self.tap("handled", self.by_title(clash["title"])["id"])
+        r = self.prep(key="clash-c", **clash)
+        self.assertEqual((r["skipped"][0]["key"], self.shown()), ("clash-a", {}))
+        self.assertEqual(self.prep(key=f"clash-{_in(1)}", **clash)["reused"], {f"clash-{_in(1)}": "clash-a"})
+
+    def test_different_things_keep_their_own_keys(self) -> None:
+        self.prep(key=f"clash-{_in(0)}", kind="clash", title="Two calls at 11")
+        self.tap("handled", self.by_title("Two calls at 11")["id"])
+        self.assertEqual(self.prep(key=f"clash-{_in(1)}", kind="clash", title="Two calls at 11")["reused"], {})
+        self.prep(key="m1", kind="meeting", title="Weekly sync")
+        self.assertEqual(self.prep(key="m2", kind="meeting", title="Weekly sync")["reused"], {})
+        self.prep(key="r1", title="Reply", who="Sam Sample")
+        self.assertEqual(self.prep(key="r2", title="Reply", who="Robin Example")["reused"], {})
+        r = self.board("prepare", items=[{"key": "p", "title": "Same words"}, {"key": "q", "title": "Same words"}])
+        self.assertEqual(r["reused"], {}, "two items in one call are two things")
+
+    def test_a_tap_on_the_id_an_item_had_before_the_run(self) -> None:
+        ident = self.stage([_task()])["staged"][0]
+        self.prep(key="k")
+        old = next(k for k, v in self.shown().items() if v["title"] == "Detail")
+        self.prep(key="k", ref=ident)
+        self.assertEqual(self.tap("handled", old)["results"][0]["status"], "applied")
+        self.assertEqual(self.shown(), {})
+        self.tap("undo", old)
+        self.assertEqual(list(self.shown()), [ident])
+
+    def test_two_long_note_paths_do_not_share_a_slot(self) -> None:
+        refs = [self.task_note("2027-01-02-" + "a" * 90 + end) for end in ("-one", "-two")]
+        self.board("prepare", items=[{"ref": r, "title": r[-6:-3]} for r in refs])
+        self.assertEqual({i["title"] for i in self.shown().values()}, {"one", "two"})
+
+    def test_remove_and_status_keys(self) -> None:
+        self.prep(key="free")
+        self.prep(key="other", title="Other")
+        self.tap("handled", self.by_title("Other")["id"])
+        s = self.board("status")
+        self.assertEqual(([k["key"] for k in s["keys"]], [c["key"] for c in s["closed"]]), (["free"], ["other"]))
+        self.assertEqual(self.board("prepare", remove=["free", "nothing"])["removed"], ["free"])
+        self.assertEqual(self.shown(), {})
+
+
+class ChoicesAndLater(BoardCase):
+    def choose(self, ref: str) -> dict:
+        self.board("prepare", items=[{"ref": ref, "title": "Pick one", "options": ["A", "B"]}])
+        item = next(iter(self.docs()["items"]["byId"].values()))
+        r = self.tap("choose", item["id"], "A", rev=item["rev"])
+        self.assertEqual(r["routes"][-1]["skill"], "core")
+        self.board("settle", ids=[self.sent["id"]])
+        return item
+
+    def test_a_choice_is_kept_and_the_work_stays_open(self) -> None:
+        for ref in (self.stage([_task()])["staged"][0], None, "tasks:9"):
+            with self.subTest(ref):
+                ref = ref or self.task_note()
+                item = self.choose(ref)
+                self.board("prepare", items=[{"ref": ref, "title": "Pick one", "options": ["A", "C"]}])
+                again = self.docs()["items"]["byId"][item["id"]]
+                self.assertNotIn("options", again)
+                self.assertEqual(again["facts"][0], ["You chose", "A"])
+                self.board("prepare", items=[{"ref": ref, "title": "Pick one", "options": ["A", "C"], "asked_again": True}])
+                self.assertEqual(len(self.docs()["items"]["byId"][item["id"]]["options"]), 2)
+                self.tap("handled", item["id"])
+
+    def test_undo_takes_a_choice_and_its_follow_up_back(self) -> None:
+        ident = self.stage([_task()])["staged"][0]
+        self.board("prepare", items=[{"ref": ident, "title": "Pick one", "options": ["A", "B"]}])
+        self.tap("choose", ident, "A", rev=self.docs()["items"]["byId"][ident]["rev"])
+        self.assertEqual(self.tap("undo", ident)["routes"], [])
+        self.assertEqual(len(self.docs()["items"]["byId"][ident]["options"]), 2)
+
+    def test_undo_takes_an_answer_and_its_follow_up_back(self) -> None:
+        ident = self.stage([_question("Who owns pricing?")])["staged"][0]
+        self.tap("answer", ident, "Robin", rev=self.docs()["items"]["byId"][ident]["rev"])
+        self.assertEqual(self.tap("undo", ident)["routes"], [])
+        self.assertEqual(self.docs()["day"]["quick"], [ident])
+
+    def test_ask_me_later_waits_until_tomorrow(self) -> None:
+        ident = self.stage([_question("Who owns pricing?")])["staged"][0]
+        self.board("prepare", items=[{"key": "q", "kind": "question", "title": "Which room?", "section": "first"}])
+        free = self.docs()["day"]["first"][0]
+        self.tap("next", ident)
+        self.tap("next", free)
+        day = self.docs()["day"]
+        self.assertEqual((day["quick"], day["first"], sorted(day["held"])), ([], [], sorted([ident, free])))
+        path = self.vault / board_mod.STORE_REL
+        path.write_text(path.read_text().replace(f'"{ident}": "{_in(0)}"', f'"{ident}": "{_in(-1)}"'))
+        self.assertEqual(self.docs()["day"]["quick"], [ident])
+
+
+class FollowUps(BoardCase):
+    def test_a_failed_follow_up_stays_and_is_named(self) -> None:
+        ident = self.stage([_task(external_id="9")])["staged"][0]
+        self.tap("handled", ident)
+        route = self.sent["id"]
+        self.assertEqual(self.docs()["meta"]["notices"], [])
+        r = self.board("settle", ids=[route], failed={route: "the task list could not be reached."})
+        self.assertEqual((r["settled"], r["open_routes"]), (0, 1))
+        notice = self.docs()["meta"]["notices"][0]
+        self.assertIn("the task list could not be reached.", notice)
+        self.assertIn("pricing summary", notice)
+        self.board("settle", ids=[route])
+        self.assertEqual(self.docs()["meta"]["notices"], [])
+
+    def test_a_follow_up_nobody_finished_is_named_after_a_day(self) -> None:
+        self.tap("tell", value="Call the printer")
+        path = self.vault / board_mod.STORE_REL
+        data = json.loads(path.read_text())
+        data["routes"][0]["at"] = f"{_in(-2)}T08:00:00+00:00"
+        path.write_text(json.dumps(data))
+        self.assertIn("Call the printer", self.docs()["meta"]["notices"][0])
 
 
 class Areas(BoardCase):
@@ -231,6 +481,32 @@ class Areas(BoardCase):
         self.assertEqual((area["id"], area["owner"], area["items"]), ("focus-areas:7", "Sam Sample", [ident]))
         self.assertEqual(self.tap("area_status", "focus-areas:7", "on-track")["results"][0]["status"], "applied")
         self.assertEqual(self.tap("area_drop", "focus-areas:7")["routes"][0]["ref"], "focus-areas:7")
+
+    def test_a_refused_suggestion_stays_refused_in_other_words(self) -> None:
+        self.board("prepare", work={"suggested": [{"name": "Brake recall", "why": "w"}]})
+        key = self.docs()["work"]["suggested"][0]["key"]
+        self.tap("area_skip", key)
+        again = {"name": "The brake recall", "why": "w"}
+        self.assertEqual(self.board("prepare", work={"suggested": [again]})["skipped"][0]["closed"], "area_skip")
+        self.assertEqual(self.docs()["work"]["suggested"], [])
+        self.board("prepare", work={"suggested": [{**again, "asked_again": True}]})
+        self.assertEqual(len(self.docs()["work"]["suggested"]), 1)
+
+    def test_a_dropped_area_stays_away(self) -> None:
+        listing = {"areas": [{"id": "focus-areas:7", "name": "Vendor review"}]}
+        rel = self.area()
+        self.board("prepare", work=listing)
+        for ident in ("focus-areas:7", rel):
+            self.tap("area_drop", ident)
+        self.assertEqual(self.docs()["work"]["areas"], [])
+        self.tap("undo", rel)
+        self.assertEqual([a["id"] for a in self.docs()["work"]["areas"]], [rel])
+        self.board("settle", ids=[r["id"] for r in self.board("status")["routes"]])
+        self.board("prepare", work=listing)
+        self.assertEqual([a["id"] for a in self.docs()["work"]["areas"]], [rel])
+        self.board("prepare", work={"areas": []})   # the other system closed it
+        self.board("prepare", work=listing)         # and later opened it again
+        self.assertEqual(len(self.docs()["work"]["areas"]), 2)
 
 
 class Refresh(BoardCase):

@@ -70,7 +70,12 @@ mcp__tars_vault__proposals(action="stage", run_id=<sweep run id or a run label>,
 - Something the owner closed does not come back from the same source. When a
   different message asks again it does, and `previously` says how it was
   closed: tell the owner. Pass `asked_again: true` only when the owner raises
-  it again themselves.
+  it again themselves. An answered question and an approved task count as
+  closed.
+- A rejection with `similar_to` means the same source already gave a task in
+  nearly the same words, and it is closed. When yours is a different ask (the
+  same feedback for another person), stage it again with `distinct: true`;
+  otherwise leave it.
 - Caps: `queue.caps.per_run` new entries per run and `queue.caps.open` in all.
   When the queue is full, say so in the status line; never drop the item
   silently.
