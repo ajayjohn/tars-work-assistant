@@ -144,6 +144,11 @@ Slash commands are optional. You do not need to remember them; natural language 
 | `/learn` | "Remember that Alex owns onboarding" |
 | `/help` | "What can TARS do?" |
 
+### See it on your board
+
+I can keep a private page with your day, who is waiting on you and what you
+promised. It works on your phone. Say "set up my board".
+
 ### Try this now
 
 Paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes.
@@ -192,6 +197,9 @@ Detail for each: `references/focused-modes.md`; schedules:
 
 ## Gotchas
 
+- The board is offered once, after the first demo or in `--continue-setup`. It
+  needs its own yes (`skills/board/references/setup.md`), because it puts
+  summaries on a private page in the owner's Claude account.
 - Do not recommend `/briefing` as a starter action in a brand-new workspace;
   briefings become useful once there is memory, meetings, tasks, or a
   connected calendar or tasks source.

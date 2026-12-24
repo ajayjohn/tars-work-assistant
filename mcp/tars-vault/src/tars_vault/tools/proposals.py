@@ -27,7 +27,8 @@ A task is either ``open`` (waiting for the owner's yes) or ``tracked`` (held
 without asking). With ``tasks.tracking`` at ``auto`` an item is tracked only when
 the caller says it is clearly the owner's (``yours: true``), declares that no
 sensitive ground is touched (``involves: []``), and gives the exact words
-(``evidence``) and a source. Anything less waits for a yes. Tracking changes
+(``evidence``) and a source. Something a person promised the owner counts the same
+with ``owed_by: "them"`` and that ``person``. Anything less waits for a yes. Tracking changes
 nothing outside this file: an item reaches a tasks provider only when promoted.
 
 Closing an item records what it means. ``handled`` closes it and teaches nothing;
@@ -149,7 +150,7 @@ def _wants_yes(raw: dict[str, Any], auto: bool, previous: dict[str, Any] | None)
     """Why a task must wait for the owner's yes, or "" when it may be tracked."""
     if not auto:
         return "tasks.tracking is ask"
-    if raw.get("yours") is not True:
+    if raw.get("yours") is not True and not (raw.get("owed_by") == "them" and raw.get("person")):
         return "not clearly yours"
     involves = raw.get("involves")
     if not isinstance(involves, list):
@@ -245,6 +246,12 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
             "run_id": run_id, "source_item": source_item, "staged_at": state.now_iso(),
             "status": "tracked" if track else "open",
         }
+        if raw.get("owed_by") == "them":
+            entry["owed_by"] = "them"  # the person owes it to the owner
+        if raw.get("area"):
+            entry["area"] = str(raw["area"])[:200]
+        if track:
+            entry["auto"] = True
         if why_ask:
             entry["why_ask"] = why_ask
         if isinstance(raw.get("involves"), list) and raw["involves"]:

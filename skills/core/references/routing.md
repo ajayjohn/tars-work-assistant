@@ -36,6 +36,7 @@ Use these labels in `/help` and onboarding:
 
 | Workflow | Skill |
 |---|---|
+| Open or refresh my board | board |
 | Prepare my day or week | briefing |
 | Catch me up | briefing |
 | Process a meeting or rough notes | meeting |

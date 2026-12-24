@@ -106,9 +106,10 @@ Common natural-language routes:
 | "Calibrate", "what do you know about how I work" | `skills/learn/` (calibrate) |
 | "What do we know about...", "who is...", "when did..." | `skills/answer/` |
 | "Extract tasks", "what's on my plate", "mark done" | `skills/tasks/` |
-| Strategy, tradeoffs, stress test, poke holes, room, forge, risk analysis | `skills/think/` |
-| Brainstorm, non-obvious ideas, naming, positioning, creative options | `skills/ideate/` |
-| "What's pending on me", "what do you need from me", `/pending` | `references/pending.md` |
+| Strategy, tradeoffs, stress test, room, forge, risk | `skills/think/` |
+| Brainstorm, naming, positioning, creative options | `skills/ideate/` |
+| "What's pending on me", `/pending` | `references/pending.md` |
+| Open, set up or refresh "my board" | `skills/board/` |
 | "Pick up where we left off", resume a session | `session_log(action="list")`, then the skill in the log's `tars-skill` |
 | Draft or refine stakeholder communication | `skills/communicate/` |
 | Focus area or initiative plan, status, performance | `skills/initiative/` |

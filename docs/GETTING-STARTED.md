@@ -67,6 +67,17 @@ The welcome flow:
 - captures your initial profile
 - asks you to paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes so TARS can preview extraction into memory candidates, journal notes, and tasks
 
+### Set up your board
+
+Say **set up my board**. TARS explains what goes on the page, asks once, and gives you a private link. This is where most people use TARS day to day:
+
+1. Open the link and take the short look around. Add it to your phone's home screen.
+2. Follow the one next step it names: usually "connect my calendar to TARS", then your mail.
+3. Paste notes from your last meeting on the **TARS** page and refresh. Refreshing can take several minutes.
+4. Say yes when TARS offers to keep it filled on a schedule.
+
+No calendar or mail connection yet? The board still works from what you paste and tell it. Everything it can do is in [BOARD.md](BOARD.md).
+
 Fast setup intentionally stops there. Continue deeper setup later with:
 
 ```text
@@ -129,6 +140,10 @@ The first time `/answer` or any skill triggers a semantic search, FastEmbed down
 `/create` delegates `.pptx`, `.docx`, `.xlsx`, `.pdf`, and HTML rendering to Anthropic's first-party skills. `/create` checks the host's skill roster once per session. If a format is missing, `/create` informs you with a one-line install hint and falls back to markdown-only for that session.
 
 ## Your first workflows
+
+### Your board
+
+Open it in the morning. Clear what needs you first, copy the drafts you want to send, and tap the circle on what is done. Say "refresh my board" when you want it up to date now.
 
 ### Daily orientation
 
@@ -247,7 +262,7 @@ TARS has a reviewed self-learning loop. It watches lightweight telemetry and jou
 ## Operating habits that make TARS valuable
 
 The framework becomes more useful as it compounds context. The highest-leverage habits are:
-- run `/briefing` at the start of the day
+- open your board at the start of the day, or run `/briefing`
 - process important meetings soon after they happen
 - use `/learn` when new durable context emerges
 - use `/tasks` to keep commitments explicit and clean
@@ -259,4 +274,5 @@ If you want to understand the system in more depth:
 - read [README.md](README.md) for the product overview
 - read [ARCHITECTURE.md](ARCHITECTURE.md) for the full framework model
 - read [CLAUDE.md](CLAUDE.md) for the live agent operating rules
+- read [BOARD.md](BOARD.md) for everything the day board does
 - read [docs/MOBILE-USAGE.md](docs/MOBILE-USAGE.md) to capture from your phone and read prepared briefings

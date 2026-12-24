@@ -82,6 +82,11 @@ Slash commands are optional. You do not need to remember them; natural language 
 | `/learn` | "Remember that Alex owns onboarding" |
 | `/help` | "What can TARS do?" |
 
+### See it on your board
+
+I can keep a private page with your day, who is waiting on you and what you
+promised. It works on your phone. Say "set up my board".
+
 ### Try this now
 
 Paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes. I will preview what TARS can extract into memory candidates, journal notes, and tasks before saving anything.

@@ -143,6 +143,8 @@ queries, up to 2 journal entries from the current month.
 
 ## Gotchas
 
+- When the owner has a board, `board(action="status")` returns `areas`: the
+  status they set on it. Show it as theirs, with its date.
 - Never report status from the note alone when a live system resolves.
 - No course correction without a concrete trigger backed by evidence; always
   exactly three options (adjust, roll back, re-scope); nothing is written
