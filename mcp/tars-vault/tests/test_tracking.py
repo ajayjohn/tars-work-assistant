@@ -133,6 +133,29 @@ class Closing(QueueCase):
         self.assertEqual(self.stage([_question("Who now owns the pricing review?")])["staged"], [])
         self.assertEqual(len(self.stage([_question("Who owns the pricing review now?", source_link="mail://f-7")])["staged"]), 1)
 
+    def test_approved_task_does_not_come_back_from_the_same_source(self) -> None:
+        self.resolve("promote", self.stage([_task()])["staged"][0], approved=True)
+        self.assertEqual(self.stage([_task()])["staged"], [])
+        self.assertEqual(len(self.stage([_task(link="mail://fictional-9")])["staged"]), 1)
+
+    def test_closed_task_in_other_words_from_the_same_message(self) -> None:
+        self.resolve("handled", self.stage([_task()])["staged"][0])
+        other = _task("Please send Robin the pricing summary soon")
+        r = self.stage([other])
+        self.assertEqual((r["staged"], r["rejected"][0]["similar_to"]), ([], "Send Robin the pricing summary"))
+        self.assertIn("distinct", r["rejected"][0]["reason"])
+        self.assertEqual(len(self.stage([{**other, "distinct": True}])["staged"]), 1)
+
+    def test_answer_without_a_source_is_kept_until_it_is_old(self) -> None:
+        asked = _question("Is the fair in March?", source_link="")
+        self.resolve("answer", self.stage([asked])["staged"][0], answer="yes")
+        self.assertEqual(self.stage([asked])["staged"], [])
+        path = self.vault / STORE
+        data = json.loads(path.read_text())
+        data["items"][0]["resolved_at"] = "2020-01-01T08:00:00+00:00"
+        path.write_text(json.dumps(data))
+        self.assertEqual(len(self.stage([asked])["staged"]), 1)
+
     def test_reopen_restores_what_it_was(self) -> None:
         item = self.stage([_task()])["staged"][0]
         self.resolve("dismiss", item, reason="wrong", note="misread")
