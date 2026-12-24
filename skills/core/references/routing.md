@@ -48,5 +48,6 @@ Use these labels in `/help` and onboarding:
 | Create an artifact | create |
 | Plan or review a focus area or initiative | initiative |
 | Answer what's pending on me (questions, confirmations, proposals) | core (`references/pending.md`, `/pending`) |
+| "Ask before tracking", "drop N", "N is handled" | core (`references/pending.md`) |
 | Clean up stale or broken workspace state | lint / maintain |
 | Set up or diagnose TARS | welcome / doctor |

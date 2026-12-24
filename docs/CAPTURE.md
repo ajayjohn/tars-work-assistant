@@ -16,15 +16,16 @@ Every change TARS wants to make to the workspace is applied by tier:
 | Never | Guardrail block matches | Not written |
 
 The working agreement (`_system/working-agreement.md`, from `learn calibrate`)
-may move a class of change between silent and confirm. Tasks are never silent:
-they are proposals until the owner promotes them.
+may move a class of change between silent and confirm. Tasks follow
+their own rule: one that is clearly the owner's is tracked without asking, the
+rest wait for a yes, and none reaches a tasks provider before one.
 
 ## Live capture
 
 During any session TARS keeps a ledger of commitments, asks, decisions,
 corrections, status changes, new people and roles, and working preferences.
-Facts are applied by tier as they come; commitments and asks are staged as
-proposals. At most one summary line per exchange.
+Facts are applied by tier as they come; commitments and asks are staged,
+and clear own ones are tracked. At most one summary line per exchange.
 
 ## Sessions TARS did not see live
 
@@ -110,7 +111,7 @@ record in `journal/`.
 Everything waiting on the owner is one private queue (`_system/proposals.json`,
 never indexed or shared), with four kinds:
 
-- `task`: a commitment or ask. When the tasks provider declares
+- `task`: a commitment or ask, either `tracked` or waiting for a yes. When the tasks provider declares
   `supports_proposed` it is staged in its private proposed view too.
   Promotion needs the owner's reply.
 - `discussion`: something to raise with a person; closed when a meeting
@@ -119,6 +120,25 @@ never indexed or shared), with four kinds:
   an ambiguous name, a branch to prune).
 - `confirm`: a held fact. It replaces or contradicts a note, decides
   something, or judges a person, so it waits for a yes.
+
+**Tracked without asking.** With `tasks.tracking` at `auto` (the default) the
+helper tracks a task only when the item says it is clearly the owner's, that
+no money, people decision or outsider is involved, and carries the exact words
+and a source. Anything missing means it waits. New pickups appear once under
+"Picked up without asking" in `/pending`; doing nothing keeps them. Say "ask
+before tracking" to approve every task again.
+
+**Closing.** `done` and `handled` both close an item. `handled` is for work
+settled where TARS cannot see it, such as a call, and says nothing about
+whether the item was worth raising. `dismiss` takes a reason (not mine, not
+worth it, duplicate, wrong, too late, other), kept with the item so TARS can
+learn from it. A closed item returns only when a different message asks again,
+and says how it was closed. `reopen` undoes any of these.
+
+**Backups.** Each change to the queue keeps a copy in `_system/backups/state/`:
+the latest, and one a day for 14 days. A damaged or missing queue file is
+restored from the newest good copy, the unreadable file is kept, and `/pending`
+says so once.
 
 Questions and confirmations never go to the tasks provider. Each carries what
 prompted it, a source link, what TARS will do with the answer, options, a

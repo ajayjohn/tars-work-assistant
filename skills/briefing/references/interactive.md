@@ -21,8 +21,8 @@ batch and the understanding check.
    still-relevant batch and one belief at a time from the understanding check)
    as one numbered list (the owner queue from `proposals(action="pending")`,
    so questions and confirmations come first). Ask one question: which to
-   answer, promote, dismiss, defer, or mark discussed? Grammar: `1 yes`,
-   `2 the second option`, `promote 3,5`, `dismiss 4`, `defer 6`, `all`,
+   answer, track, dismiss, defer, or mark handled? Grammar: `1 yes`,
+   `2 the second option`, `track 3,5`, `dismiss 4`, `defer 6`, `7 handled`, `all`,
    `none`, or a correction in words; answers follow
    `skills/core/references/pending.md`.
 3. **The plan.** Show the plan that results. Ask one question: lock it in?

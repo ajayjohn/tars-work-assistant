@@ -57,6 +57,7 @@ Save? all / 1 / all except 2 / none / edit 1
 
 Apply the autonomy tiers in `knowledge-model.md` ("Write tiers"): silent-tier
 facts are written and logged, everything else waits for this gate. Tasks are
-staged with `proposals` and become tasks only after the user approves them.
+staged with `proposals`: clear own ones are tracked at once, the rest wait for
+a yes, and none reaches a tasks provider before one (`pending.md`).
 Harness changes are always proposals.
 

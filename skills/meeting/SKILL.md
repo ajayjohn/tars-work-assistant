@@ -47,7 +47,7 @@ because a transcript is missing.
 | Journal and transcript records | written after the review | written |
 | Silent-tier facts | written | written |
 | Confirm-tier memory, contradictions | numbered review | held and listed |
-| Tasks, discussion points | numbered review; approved ones created | staged with `proposals` |
+| Tasks, discussion points | clear own tasks tracked, numbered review for the rest | staged with `proposals` |
 | Ends with | the output summary | the summary plus status, per core → "Unattended runs" |
 
 A run is unattended only on the signals in core → "Unattended runs"; the sweep

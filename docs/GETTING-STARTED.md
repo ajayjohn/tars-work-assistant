@@ -159,7 +159,7 @@ Paste a transcript or point TARS to a transcript file. TARS will:
 /tasks
 ```
 
-Use this for extraction, review, reprioritization, and completion. TARS does not silently create tasks. It presents a numbered review list first.
+Use this for extraction, review, reprioritization, and completion. TARS tracks the tasks that are clearly yours and shows them in one numbered list, where you can drop any of them. It asks before tracking anything unclear, or anything that involves money, people decisions or people outside your organization. To approve every task yourself, say "ask before tracking".
 
 ### Fast lookup
 

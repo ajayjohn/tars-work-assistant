@@ -13,12 +13,12 @@ Anything you send to a swept source is picked up by the next `maintain sweep`
 | Where you put it | What the sweep does |
 |---|---|
 | A file in `inbox/pending/` (through any sync service that reaches the workspace folder) | Short notes are extracted for facts and proposals; long transcripts go whole to the meeting workflow |
-| A conversation listed in your messages provider's declared `scope` | Read once per run; commitments and asks become proposals |
+| A conversation listed in your messages provider's declared `scope` | Read once per run; clear commitments and asks are tracked, unclear ones wait for your yes |
 | Mail to yourself, from an address the sweep treats as relevant | Triaged on metadata, read within the read budget |
 | A recording in your meeting-recording provider | Handed to the meeting workflow, unattended variant |
 
-Facts you state are applied by tier; tasks and discussion points wait as
-proposals until you promote them. Nothing is sent or posted on your behalf.
+Facts you state are applied by tier; tasks that are clearly yours
+are tracked, and everything else waits for your yes. Nothing is sent or posted on your behalf.
 
 ## Read
 
