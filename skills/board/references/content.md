@@ -46,12 +46,22 @@ and its options are not shown again. Draft what they chose.
   list"). `sub`: why now, or what is ready.
 - `body`: the story in one to three short paragraphs. What was asked, what
   happened since, what is still open. State what you could not find out.
+  Never number points inside a sentence: two or more go in a list (see Format).
 - `facts`: what helps decide. Quote exact words where the wording matters.
 - `options` when there is a real choice: at most four, each something TARS can
   then do or draft; mark one `suggested` and say why in its `note`.
 - `links`: the original message or document (https only).
 - Meetings (`kind: "meeting"`, `time`): what it is for, what was agreed last
   time, what to raise.
+
+## Format
+
+`body`, `facts`, an area's `summary` and a suggested area's `why` take simple
+Markdown: a blank line between paragraphs, `- ` or `1. ` lists on their own lines, `**bold**`, `*italic*`,
+`` `code` `` and `[label](https://...)`. No tables or headings. Lead with one
+sentence, then the list, each point starting with the person or thing in bold.
+Number the points when an option refers to them ("only item 1"). Titles, `sub`,
+`line` and an item's `why` stay one plain line. Drafts are plain text: the owner copies them.
 
 ## Drafts
 

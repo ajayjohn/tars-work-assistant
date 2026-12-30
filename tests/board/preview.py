@@ -89,7 +89,7 @@ def fill(vault: Path, board, proposals) -> None:
         {"kind": "discussion", "title": "Who covers the workshop in January", "person": "Tomas Reyes"},
         {"kind": "question", "title": "Is Tomas now the owner of supplier contracts?", "context": "Two mails this week copy Tomas in your place.",
          "source": "email", "on_answer": "Update Tomas's note", "options": ["Yes", "Only batteries", "No"], "recommended": "Only batteries"},
-        {"kind": "question", "title": "Is the trade fair still in March?", "context": "The booth form says April.",
+        {"kind": "question", "title": "Is the trade fair still in March?", "context": "The booth form says **April**. Possible asks: (1) Ines to confirm the date with the organiser, (2) Tomas to move the `booth_plan` file, and (3) Mara to tell the dealers about the change.",
          "source": "email", "on_answer": "Fix the date in the catalogue plan", "options": ["March", "April"]},
     ])["staged"]
     board(action="prepare", day={
@@ -112,7 +112,7 @@ def fill(vault: Path, board, proposals) -> None:
              "options": [{"label": "Go to the demo, ask Tomas to lead the call", "note": "TARS drafts the note to Tomas", "suggested": True},
                          {"label": "Go to the supplier call", "note": "The demo moves to tomorrow"}], "people": ["Tomas Reyes"]},
             {"ref": ids[0], "kind": "reply", "title": "Ines needs the dealer price list", "section": "first", "sub": "Asked twice, the draft is ready",
-             "body": ["Dealers start ordering on Monday and the list is the last thing missing."],
+             "body": ["Dealers start ordering on Monday. Two things are missing:\n- **Prices**: the final list, see [the sheet](https://example.com/sheet)\n- **Dates**: when the old list ends"],
              "draft": "Hi Ines,\n\nHere is the dealer price list. The two changes since spring are marked.\n\nMara", "draft_kind": "email"},
             {"ref": ids[2], "kind": "document", "title": "Opening page of the catalogue", "draft": "A bicycle is the shortest way to a longer day.", "draft_kind": "document"},
             {"key": "one-ines", "kind": "meeting", "title": "1:1 with Ines", "time": "14:00", "sub": "Two things to raise", "who": "Ines Duarte",

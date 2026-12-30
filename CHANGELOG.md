@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.2.2 (2026-12-30)
+
+The board is easier to read.
+
+### Fixed
+
+- **Board text was one unbroken block.** Descriptions everywhere on the board now
+  show simple Markdown: bold, italic and code in every text, and paragraphs, lists
+  and links in the longer ones. Points written as "(1) ... (2) ..." inside a
+  sentence are shown as a list, also in items already on the board. Drafts stay
+  plain text, ready to copy.
+- The background of a question was cut at 600 characters, in the middle of a
+  sentence. It now holds 2,000, and longer text ends between words with "…". A
+  question that was cut is completed when a run asks it again.
+
 ## v4.2.1 (2026-12-24)
 
 What you tap on the board now sticks.
