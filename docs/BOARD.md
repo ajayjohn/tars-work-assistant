@@ -30,6 +30,7 @@ notes on the **TARS** page and refresh.
   tracking it. **Undo** appears for a few seconds. It stays gone after every
   refresh, and comes back only if someone asks you again.
 - **Open an item** for the story, the choices and the links to the original.
+  Lists, bold text and links that TARS writes are shown formatted.
 - **Copy a draft**, change it, and send it yourself. TARS never sends anything.
   Your changes are kept, also on your other devices.
 - **Ask me later** puts a question away until tomorrow.

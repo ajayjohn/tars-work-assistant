@@ -45,7 +45,7 @@ from typing import Any
 
 from .. import _common, knowledge, settings, state
 from ..telemetry import append_event
-from .proposals import ACTIVE, QUEUE_KINDS, REASONS, SETTLED, STORE_REL as QUEUE_REL, _run as _queue, _similar, _words
+from .proposals import ACTIVE, CONTEXT_LIMIT, QUEUE_KINDS, REASONS, SETTLED, STORE_REL as QUEUE_REL, _run as _queue, _similar, _words, clip
 
 STORE_REL = "_system/board.json"
 OUT_REL = "_system/board/out"
@@ -81,7 +81,7 @@ def _text(value: Any, limit: int = 300) -> str:
 
 
 def _prose(value: Any, limit: int = 6000) -> str:
-    return str(value or "").strip()[:limit]
+    return clip(value, limit)
 
 
 def _day(value: Any) -> date | None:
@@ -178,9 +178,9 @@ def _clean_item(raw: dict[str, Any]) -> dict[str, Any]:
             out[key] = _name(raw[key]) if key == "who" else _text(raw[key], limit)
     if raw.get("section") in SECTIONS:
         out["section"] = raw["section"]
-    out["body"] = [_prose(p, 900) for p in (raw.get("body") or []) if str(p).strip()][:6] \
-        if isinstance(raw.get("body"), list) else ([_prose(raw["body"], 900)] if raw.get("body") else [])
-    out["facts"] = [[_text(f[0], 60), _text(f[1], 400)] for f in (raw.get("facts") or [])
+    out["body"] = [_prose(p, CONTEXT_LIMIT) for p in (raw.get("body") or []) if str(p).strip()][:6] \
+        if isinstance(raw.get("body"), list) else ([_prose(raw["body"], CONTEXT_LIMIT)] if raw.get("body") else [])
+    out["facts"] = [[_text(f[0], 60), _prose(f[1], 600)] for f in (raw.get("facts") or [])
                     if isinstance(f, (list, tuple)) and len(f) == 2][:8]
     options = []
     for opt in raw.get("options") or []:
@@ -468,7 +468,7 @@ def _collect(vault: Path, data: dict[str, Any], gone: set[str] | None = None) ->
             item["kind"] = "question"
             item["ask"] = kind
             if entry.get("context"):
-                item["body"].append(_prose(entry["context"], 600))
+                item["body"].append(_prose(entry["context"], CONTEXT_LIMIT))
             if entry.get("on_answer"):
                 item["facts"].append(["With your answer", _text(entry["on_answer"], 300)])
             item["options"] = [{"label": o, "note": "", "suggested": o == entry.get("recommended")}

@@ -17,6 +17,31 @@
   await step('a draft survives new data', async () => { const it = Object.values(T.store.get('board/items').byId).find(i => i.kind === 'reply'); q(`main [data-open="${it.id}"]`).click(); const t = q('[data-draft]'); t.focus(); t.value = 'My words'; t.dispatchEvent(new Event('input', { bubbles: true })); T.put('board/day', { ...T.store.get('board/day'), title: 'New headline' }); ok(q('[data-draft]') === t && t.value === 'My words', 'replaced while typing'); t.blur(); await wait(260); ok(q('#ttl').textContent === 'New headline', 'never redrawn'); ok(q('[data-draft]').value === 'My words', 'lost'); if (q('.side.open')) q('.pane [data-back]').click(); });
   await step('an edited draft is kept, and can be taken back', async () => { const it = Object.values(T.store.get('board/items').byId).find(i => i.kind === 'reply'), k = 'drafts/' + it.id; ok(T.store.get(k)?.text === 'My words', 'not saved'); T.put(k, { text: 'From my phone', at: new Date().toISOString() }); q(`main [data-open="${it.id}"]`).click(); ok(q('[data-draft]').value === 'From my phone', 'other device'); icons('draft'); q('[data-resetdraft]').click(); await wait(20); ok(!T.store.has(k) && q('[data-draft]').value === it.draft && !q('[data-resetdraft]'), 'back to what TARS wrote'); if (q('.side.open')) q('.pane [data-back]').click(); });
   await step('quick answer', async () => { const h = q('.qa h3').textContent; q('.qa [data-tap=answer]').click(); await wait(20); ok(q('.qa h3').textContent !== h, 'next question'); await back(); });
+  await step('text is formatted, and nothing else gets in', async () => {
+    const lines = root => [...root.querySelectorAll('.md li')].map(l => l.textContent);
+    const items = T.store.get('board/items'), it = Object.values(items.byId).find(i => i.body?.join().includes('old list ends'));
+    T.put('board/items', { ...items, byId: { ...items.byId, [it.id]: { ...it, body: [...it.body, '<img src=x onerror=1> [bad](javascript:alert(1)) **<b>x</b>** and the snake_case_name stay as text.'] } } }); q(`main [data-open="${it.id}"]`).click();
+    const p = q('.pane'); ok(lines(p)[1] === '•Dates: when the old list ends' && p.querySelector('.md strong').textContent === 'Prices', lines(p).join('|'));
+    ok([...p.querySelectorAll('.md a')].map(a => a.href).join() === 'https://example.com/sheet', 'link'); ok(!p.querySelector('img,p b,p em,a[href^=java]') && p.textContent.includes('<img src=x') && p.textContent.includes('snake_case_name'), 'escaped');
+    if (q('.side.open')) q('.pane [data-back]').click();
+    const day = T.store.get('board/day'), quick = Object.values(T.store.get('board/items').byId).find(i => i.body?.join().includes('booth_plan')); T.put('board/day', { ...day, quick: [quick.id] });
+    ok(lines(q('.qa')).join('|').startsWith('1.Ines to confirm the date with the organiser|2.Tomas to move the booth_plan file|3.Mara') && q('.qa code').textContent === 'booth_plan', q('.qa').textContent); fits('quick list');
+    T.put('board/day', { ...day, quick: ['q-choose'] }); T.put('board/items', { ...T.store.get('board/items'), byId: { ...T.store.get('board/items').byId, 'q-choose': { ...quick, id: 'q-choose', body: ['Pick (1) or (2) today, 3 * 4 * 5 apart.'] } } });
+    ok(!q('.qa .md') && q('.qa .m').textContent === 'Pick (1) or (2) today, 3 * 4 * 5 apart.', 'plain text kept'); T.put('board/items', items); T.put('board/day', day); });
+  await step('every description is formatted', async () => {
+    const kept = ['day', 'items', 'people', 'work', 'tars'].map(k => ['board/' + k, T.store.get('board/' + k)]), text = new Set(['title', 'sub', 'line', 'why', 'note', 'summary', 'label', 'text', 'message']);
+    const mark = v => typeof v === 'string' && v ? '**Zq** ' + v : v, walk = (v, key) => key === 'events' ? v : Array.isArray(v) ? v.map(x => key === 'body' || key === 'seen' ? mark(x) : key === 'facts' ? [x[0], mark(x[1])] : walk(x))
+      : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'sees' ? x.map(mark) : text.has(k) ? mark(x) : walk(x, k)])) : v;
+    for (const [k, v] of kept) T.put(k, walk(v));
+    const raw = [], look = n => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const e = w.currentNode.parentElement; if (w.currentNode.data.includes('**') && !e.closest('script,style,textarea')) raw.push(n + ': ' + w.currentNode.data.slice(0, 60)); } for (const e of all('[aria-label*="**"]')) raw.push(n + ' label: ' + e.getAttribute('aria-label')); };
+    const shut = () => { if (q('.side.open')) q('.pane [data-back]').click(); };
+    ok(q('#ttl strong') && q('#sub strong'), 'headline');
+    for (const tab of ['day', 'people', 'work', 'tars']) { q(`[data-tab=${tab}]`).click(); look(tab); ok(q('main strong'), tab + ' has no bold');
+      for (const id of new Set(all('main [data-open]').map(x => x.dataset.open))) { q(`main [data-open="${id}"]`)?.click(); look(tab + ' ' + id); shut(); }
+      for (const p of all('.st [data-person]').map(b => b.dataset.person)) { q(`.st [data-person="${p}"]`).click(); look(p); }
+      for (const a of all('[data-area]').map(x => x.dataset.area)) { q(`[data-area="${a}"]`).click(); look(a); shut(); }
+      for (const b of ['held', 'left', 'log']) if (q(`main [data-${b}]`)) { q(`main [data-${b}]`).click(); look(b); q('#log [data-close]').click(); } }
+    for (const [k, v] of kept) T.put(k, v); q('[data-tab=day]').click(); ok(!raw.length, [...new Set(raw)].slice(0, 6).join(' / ')); });
   await step('held list', () => { q('[data-held]').click(); ok(all('#log .it').length >= 3, 'rows'); icons('held'); q('#log [data-close]').click(); });
   await step('text without a story is not a link', () => { for (const c of all('div.nw')) ok(getComputedStyle(c.lastElementChild).color === getComputedStyle(c).color, c.textContent); });
   await step('a refused write is not lost', async () => { window.boardOffline = 1; const n = all('main .ck').length; q('main .ck').click(); await wait(20); window.boardOffline = 0; ok(all('main .ck').length === n && q('#tm').textContent.startsWith('Not saved'), q('#tm').textContent); });
