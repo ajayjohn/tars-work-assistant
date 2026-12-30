@@ -113,6 +113,7 @@ GROUPS = (("question", "Questions"), ("confirm", "Confirmations"), ("task", "Tas
           ("discussion", "Discussion points"))
 DEFAULT_SKILL = {"question": "core", "confirm": "learn"}
 MAX_OPTIONS = 6
+CONTEXT_LIMIT = 2000
 STOP = {"a", "an", "the", "to", "for", "of", "and", "or", "on", "in", "with", "about", "re"}
 
 
@@ -350,6 +351,9 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
             match["seen_count"] = int(match.get("seen_count") or 1) + 1
             runs = [r for r in (match.get("runs") or []) if r != run_id] + ([run_id] if run_id else [])
             match["runs"] = runs[-10:]
+            told = clip(raw.get("context") or raw.get("evidence"), CONTEXT_LIMIT)
+            if told and len(str(match.get("context") or "")) == 600:  # an older version cut it here
+                match["context"] = told
             repeated.append({"id": match["id"], "title": match["title"], "seen_count": match["seen_count"]})
             continue
         previous = next((e for e in reversed(closed_rows) if _same_question(e, kind, key, title, anchor)), None)
@@ -376,7 +380,7 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
             options = ["yes", "no"]
         entry = {
             "id": _new_id(data, key), "key": key, "kind": kind, "title": title[:300],
-            "person": raw.get("person") or "", "context": str(raw.get("context") or raw.get("evidence") or "")[:600],
+            "person": raw.get("person") or "", "context": clip(raw.get("context") or raw.get("evidence"), CONTEXT_LIMIT),
             "source": raw.get("source") or "", "source_link": raw.get("source_link") or "",
             "target": raw.get("target") or "", "on_answer": str(raw.get("on_answer") or "")[:300],
             "options": options, "recommended": " ".join(str(raw.get("recommended") or "").split())[:200],
@@ -393,6 +397,16 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
         staged.append(entry["id"])
         from_run += 1
     return staged, repeated, rejected
+
+
+def clip(value: Any, limit: int) -> str:
+    """At most ``limit`` characters, cut between words and marked, so nobody takes a part for the whole."""
+    text = str(value or "").strip()
+    if len(text) <= limit:
+        return text
+    head = text[:limit - 1]
+    cut = re.search(r"\s+\S*$", head)
+    return (head[:cut.start()] if cut and cut.start() > limit // 2 else head).rstrip() + "…"
 
 
 def _words(title: str) -> set[str]:
@@ -620,7 +634,7 @@ def _markdown(groups: list[dict[str, Any]], total: int, day: str, picked: list[d
             for label, key in (("Why", "context"), ("Evidence", "evidence"), ("Due", "due"), ("When", "window"),
                                ("With your answer", "on_answer")):
                 if row.get(key):
-                    lines.append(f"   - {label}: {row[key]}")
+                    lines.append(f"   - {label}: " + str(row[key]).replace("\n", "\n     "))
             if row.get("options"):
                 rec = f" (recommended: {row['recommended']})" if row.get("recommended") else ""
                 lines.append(f"   - Options: {' / '.join(row['options'])}{rec}")

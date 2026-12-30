@@ -58,7 +58,10 @@ mcp__tars_vault__proposals(action="stage", run_id=<sweep run id or a run label>,
 ```
 
 - `title` is the question itself, one line. `context` says what prompted it,
-  so the owner can answer without opening the source.
+  so the owner can answer without opening the source. Keep it to what decides
+  the answer, not how the run went. Two or more points go in a Markdown list,
+  one per line (`"Possible asks:\n1. **Robin**: ...\n2. **Sam**: ..."`), numbered
+  when an option refers to them; never "(1) ... (2) ..." inside a sentence.
 - `on_answer` says what TARS will do with the answer; `skill` is the skill
   that will do it (`learn` for memory, `meeting`, `tasks`, `maintain`, ...).
 - `recommended` is the default. `default_tier` is `silent` only when applying

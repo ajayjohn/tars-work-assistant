@@ -71,7 +71,7 @@ class Browser(unittest.TestCase):
         # The page changes with the hour, so the test sets the clock instead of using the machine's.
         for width, hour in ((1280, "10:00"), (1000, "10:00"), (760, "10:00"), (390, "10:00"), (1280, "18:30"), (390, "23:50")):
             with self.subTest(width=width, hour=hour):
-                self.assertEqual(self.title(at_hour(html, hour), width), "OK 18 []")
+                self.assertEqual(self.title(at_hour(html, hour), width), "OK 20 []")
 
     def test_a_saved_draft_is_there_after_a_reload(self) -> None:
         docs = preview.build()

@@ -73,6 +73,9 @@ textarea{display:block;width:100%;min-height:190px;border:0;border-radius:16px;b
 .sg{display:inline-flex;padding:3px;border-radius:12px;background:var(--fill)}.sg button{height:36px;padding:0 14px;border-radius:9px;font-size:14px;font-weight:500}.sg [aria-pressed=true]{background:light-dark(#fff,#4c5a67);box-shadow:0 1px 4px #17212b26}
 .vw{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;padding:9px 0}.vw+.vw{border-top:1px solid var(--line)}
 .kn li{padding:12px 0;border-top:1px solid var(--line)}.kn li:first-child{border:0;padding-top:2px}.kn b{display:block;font-weight:600;font-size:14px;color:var(--mute)}
+/* text TARS wrote */
+.md{margin:8px 0}.md li,.kn .md li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;padding:0;border:0}.md li+li,.kn .md li+li{margin-top:7px}.md .in{margin-left:22px}.md i{font-style:normal;opacity:.7;min-width:.9em;font-variant-numeric:tabular-nums}
+.md:last-child{margin-bottom:0}.md+p,.kn p+p,.qa p+p{margin-top:9px}.pane p,.qa p,.md span{overflow-wrap:anywhere}strong{font-weight:600}.pane :is(p,.md) a,.qa .m a{color:var(--they);text-decoration:underline;text-underline-offset:2px}.qa .m a{color:#fff}.qa .m strong{color:#fff}p code,.md code,h2 code,h3 code{font-size:.92em;background:var(--fill);border-radius:5px;padding:1px 5px}.qa code{background:#ffffff26}
 .kn .d{display:grid;grid-template-columns:62px 1fr}
 /* quick answers */
 .qa{padding:22px 22px 24px;color:#fff;background:linear-gradient(150deg,#4f7f9f,#315873 80%)}.qa h3{font:600 20px/1.25 var(--hd);letter-spacing:-.015em;margin:10px 0 4px}.qa .m,.qa .t{color:#d5e3ec}.qa .b{background:#ffffff26}.qa .b:hover{background:#ffffff40}.qa .t{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:500}.dots{display:flex;gap:6px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffffff47}.dots i.f{background:#fff}
@@ -163,6 +166,53 @@ a{color:inherit;text-decoration:none}.lk a{display:inline-flex;gap:6px;align-ite
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') ? u : '';
+/* Text from data may use simple Markdown. Every piece still goes through esc().
+   inl(): one line, bold, italic and code. md(): paragraphs and lists, with links. */
+const MARKS = /\\([\\`*_[\]()#+.!>~-])|`([^`\n]+)`|\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]|\[([^\]\n]+)\]\((https:\/\/[^\s"'<>)]+)\)|\*\*(?=\S)([^\n]*?\S)\*\*|(?<![\p{L}\p{N}_])__(?=\S)([^\n]*?\S)__(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\p{L}\p{N}*])|(?<![\p{L}\p{N}_])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\p{L}\p{N}_])/gu;
+function inl(text, links) {
+  const s = String(text ?? '');
+  let out = '', at = 0;
+  for (const m of s.matchAll(MARKS)) {
+    const [all, raw, code, note, alias, label, url, b1, b2, i1, i2] = m, bold = b1 ?? b2, it = i1 ?? i2;
+    out += esc(s.slice(at, m.index)) + (raw ? esc(raw) : code ? `<code>${esc(code)}</code>` : note ? esc(alias || note.split('/').pop())
+      : label ? (links ? `<a href="${esc(url)}" target="_blank" rel="noopener">${inl(label)}</a>` : inl(label))
+        : bold ? `<strong>${inl(bold, links)}</strong>` : `<em>${inl(it, links)}</em>`);
+    at = m.index + all.length;
+  }
+  return out + esc(s.slice(at));
+}
+/* The same text without marks, for places that hold no HTML: labels and messages. */
+function plain(text) { const box = document.createElement('i'); box.innerHTML = inl(text); return box.textContent; }
+function inlineList(line) {     // "Asks: (1) one thing (2) another" was meant as a list
+  const marks = [...line.matchAll(/(?:^|\s)\((\d{1,2})\)\s+/g)], end = i => marks[i + 1]?.index ?? line.length;
+  if (marks.length < 2 || marks.some((m, i) => +m[1] !== i + 1 || end(i) - m.index - m[0].length < 12)) return [line];
+  return [line.slice(0, marks[0].index), ...marks.map((m, i) => `${m[1]}. ${line.slice(m.index + m[0].length, end(i)).replace(marks[i + 1] ? /[,;]?(\s+(and|or))?\s*$/ : /$/, '')}`)].filter(x => x.trim());
+}
+function md(text) {
+  const out = [];
+  let para = [], rows = [];
+  const flush = () => {
+    if (para.length) out.push(`<p>${para.map(l => inl(l, true)).join('<br>')}</p>`);
+    if (rows.length) out.push(`<ul class="md">${rows.map(r => `<li${r.deep ? ' class="in"' : ''}><i>${r.mark}</i><span>${r.lines.map(l => inl(l, true)).join('<br>')}</span></li>`).join('')}</ul>`);
+    para = []; rows = [];
+  };
+  let gap = false;
+  for (const line of String(text ?? '').split(/\r?\n/).flatMap(inlineList)) {
+    const li = /^(\s*)(?:[-*+•]|(\d{1,3})[.)]|\((\d{1,3})\))\s+(\S.*)$/.exec(line), head = /^\s*#{1,6}\s+(.+?)\s*#*$/.exec(line);
+    if (!line.trim()) { gap = true; continue; }
+    if (li) {
+      if (para.length) flush();
+      rows.push({ deep: li[1].length > 1 && rows.length > 0, mark: li[2] || li[3] ? `${li[2] || li[3]}.` : '•', lines: [li[4]] });
+    } else if (head || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      flush();
+      if (head) out.push(`<p><strong>${inl(head[1], true)}</strong></p>`);
+    } else if (rows.length && (!gap || /^\s{2,}/.test(line))) rows.at(-1).lines.push(line.trim());
+    else { if (gap || rows.length) flush(); para.push(line.trim().replace(/^>\s?/, '')); }
+    gap = false;
+  }
+  flush();
+  return out.join('');
+}
 const still = matchMedia('(prefers-reduced-motion:reduce)');
 const narrow = () => innerWidth <= 900;
 
@@ -256,7 +306,7 @@ const kind = it => KIND[it.kind] || KIND.task;
 const lead = it => { const k = kind(it); return it.who && it.kind !== 'document' ? face(it.who, k[0]) : tile(k[0], k[1]); };
 const btn = (label, attrs, icon, cls = '') => `<button type="button" class="b ${cls}" ${attrs}>${icon ? I[icon] : ''}<span>${label}</span></button>`;
 const tick = it => it.kind === 'meeting' ? `<span class="chev">${I.chev}</span>`
-  : `<button type="button" class="ck" data-tap="handled" data-id="${esc(it.id)}" title="Handled" aria-label="Mark handled: ${esc(it.title)}">${I.check}</button>`;
+  : `<button type="button" class="ck" data-tap="handled" data-id="${esc(it.id)}" title="Handled" aria-label="Mark handled: ${esc(plain(it.title))}">${I.check}</button>`;
 const section = (title, note, body) => `<div class="sec"><div class="sh"><span><h2>${title}</h2>${note ? `<p class="m">${note}</p>` : ''}</span></div>${body}</div>`;
 const words = say => `<div class="words"><code>${esc(say)}</code>${btn('Copy', `data-words="${esc(say)}"`, 'copy', 's')}</div>`;
 const askBox = label => `<form class="ask" data-ask><input aria-label="${label}" placeholder="${label}" autocomplete="off"><button class="rd" aria-label="Send">${I.up}</button></form>`;
@@ -266,7 +316,7 @@ const whoDue = it => it.who && dueLine(it) ? `${it.who.name}, ${dueLine(it).repl
 function row(id) {
   const it = items()[id], sub = it.sub || whoDue(it) || (it.since ? `Since ${shortDay(it.since)}` : '');
   const left = it.kind === 'meeting' && /^\d/.test(it.time || '') ? `<span class="tm">${esc(clockOf(it.time))}</span>` : lead(it);
-  return `<li class="it ${id === cur ? 'on' : ''}"><button type="button" class="hit" data-open="${esc(id)}">${left}<span><h3>${esc(it.title)}</h3><p class="m ${!it.sub && daysTo(it.due) < 0 ? 'late' : ''}">${esc(sub)}</p></span></button>${tick(it)}</li>`;
+  return `<li class="it ${id === cur ? 'on' : ''}"><button type="button" class="hit" data-open="${esc(id)}">${left}<span><h3>${inl(it.title)}</h3><p class="m ${!it.sub && daysTo(it.due) < 0 ? 'late' : ''}">${inl(sub)}</p></span></button>${tick(it)}</li>`;
 }
 const list = ids => `<ul class="card list">${ids.map(row).join('')}</ul>`;
 
@@ -276,24 +326,24 @@ function pane() {
   if (!it || closed(cur)) return '';
   const k = kind(it), id = esc(cur), question = it.kind === 'question', answer = question ? 'answer' : 'choose';
   const link = safeUrl(it.links?.[0]?.url), doc = it.draft_kind === 'document';
-  const options = (it.options || []).map(o => `<button type="button" data-tap="${answer}" data-id="${id}" data-value="${esc(o.label)}"><span>${o.suggested ? '<em>TARS suggests</em>' : ''}<b>${esc(o.label)}</b>${o.note ? `<span class="m">${esc(o.note)}</span>` : ''}</span>${I.chev}</button>`).join('');
+  const options = (it.options || []).map(o => `<button type="button" data-tap="${answer}" data-id="${id}" data-value="${esc(o.label)}"><span>${o.suggested ? '<em>TARS suggests</em>' : ''}<b>${inl(o.label)}</b>${o.note ? `<span class="m">${inl(o.note)}</span>` : ''}</span>${I.chev}</button>`).join('');
   const draft = it.draft ? `<section><h4>${doc ? 'A starting point' : 'Draft, for you to send'}</h4>
     <textarea data-draft="${id}" aria-label="Draft">${esc(drafts[cur] ?? it.draft)}</textarea>
     <div class="bt">${link && !doc ? `<a class="b p" href="${esc(link)}" target="_blank" rel="noopener" data-copydraft>${I.out}<span>Copy and open the original</span></a>` : ''}${btn('Copy', 'data-copydraft', 'copy', link && !doc ? '' : 'p')}${doc ? btn('Save as a document', `data-savedoc="${id}"`, 'doc') : ''}${(drafts[cur] ?? it.draft) !== it.draft ? btn('Use what TARS wrote', `data-resetdraft="${id}"`, 'sync', 'q') : ''}</div></section>` : '';
   const main = it.proposed ? btn('Track it', `data-tap="track" data-id="${id}"`, 'plus', 'p') : '';
   const foot = it.kind === 'meeting' ? '' : question ? btn('Ask me later', `data-tap="next" data-id="${id}"`, 'clock')
     : btn('Handled', `data-tap="handled" data-id="${id}"`, 'check');
-  return `<div class="pane card"><header>${lead(it)}<span><b>${k[2]}</b><p class="m ${daysTo(it.due) < 0 ? 'late' : ''}">${esc(it.why || dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p></span>
+  return `<div class="pane card"><header>${lead(it)}<span><b>${k[2]}</b><p class="m ${daysTo(it.due) < 0 ? 'late' : ''}">${inl(it.why || dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p></span>
     <button type="button" class="ic x" data-back aria-label="Close">${I.x}</button></header>
-    <h2>${esc(it.title)}</h2>${(it.body || []).map(p => `<p>${esc(p)}</p>`).join('')}
-    ${it.facts?.length ? `<ul class="kn">${it.facts.map(f => `<li><b>${esc(f[0])}</b>${esc(f[1])}</li>`).join('')}</ul>` : ''}
+    <h2>${inl(it.title)}</h2>${md((it.body || []).join('\n\n'))}
+    ${it.facts?.length ? `<ul class="kn">${it.facts.map(f => `<li><b>${esc(f[0])}</b>${md(f[1])}</li>`).join('')}</ul>` : ''}
     ${options ? `<div class="ops">${options}</div>` : ''}${draft}
     <section class="foot">${links(it)}<div class="bt">${main}${foot}${it.kind === 'meeting' ? '' : btn('Not worth tracking', `data-why="${id}"`, 'mute', 'q')}</div>
     ${askBox(question ? 'Answer in your own words' : 'Ask or tell TARS about this')}</section></div>`;
 }
 function links(it) {
   const people = (docs.people?.people || []).filter(p => p.name === it.who?.name || (it.people || []).includes(p.name));
-  const out = (it.links || []).slice(it.draft && it.draft_kind !== 'document' ? 1 : 0).filter(l => safeUrl(l.url)).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${I.out}${esc(l.label)}</a>`)
+  const out = (it.links || []).slice(it.draft && it.draft_kind !== 'document' ? 1 : 0).filter(l => safeUrl(l.url)).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${I.out}${inl(l.label)}</a>`)
     .concat(people.map(p => `<button type="button" data-person="${esc(p.name)}">${I.person}${esc(p.name.split(' ')[0])}’s list</button>`));
   return out.length ? `<div class="lk">${out.join('')}</div>` : '';
 }
@@ -315,7 +365,7 @@ function banners() {
   for (const n of m.notices || []) card('warn', 'Worth knowing', esc(n), '', 'bad');
   for (const r of (m.results || []).slice(-3)) if (Date.now() - new Date(r.at) < 864e5) {
     const it = items()[r.item];
-    card('warn', it ? esc(it.title) : 'One tap was not used', esc(r.message), '', 'bad');
+    card('warn', it ? inl(it.title) : 'One tap was not used', inl(r.message), '', 'bad');
   }
   const step = setupStep();
   if (step) card(...step.map((x, i) => i ? esc(x) : x));
@@ -328,12 +378,12 @@ const V = {
     const d = docs.day, first = open(d.first), later = open(d.later), meetings = open(d.meetings), quick = open(d.quick), held = open(d.held), ready = open(d.ready);
     const visible = first.concat(later, meetings, ready);
     if (!items()[cur] || closed(cur)) cur = first[0] || meetings[0] || later[0] || '';
-    const seen = (d.sources || []).map(s => `<span class="${s.state === 'ok' ? '' : 'no'}">${I[s.state === 'ok' ? 'check' : 'warn']}${esc(s.name)}${s.note ? ', ' + esc(s.note) : ''}</span>`).join('');
+    const seen = (d.sources || []).map(s => `<span class="${s.state === 'ok' ? '' : 'no'}">${I[s.state === 'ok' ? 'check' : 'warn']}${esc(s.name)}${s.note ? ', ' + inl(s.note) : ''}</span>`).join('');
     const left = (first.length || !visible.length ? section('Needs you first', '', first.length ? list(first) : `<div class="card clear"><h2>All clear.</h2><p class="m">Nothing here is waiting for you.</p></div>`) : '')
       + quickCard(quick) + (meetings.length ? section('Walk in prepared', '', list(meetings)) : '')
       + (later.length ? section('If you have time', '', list(later)) : '') + (ready.length ? section('Ready for later', '', list(ready)) : '');
-    const moved = (d.moved || []).map(m => `<${m.item && items()[m.item] ? `button type="button" data-open="${esc(m.item)}"` : 'div'} class="card nw"><h3>${esc(m.title)}</h3><span>${esc(m.line)}</span>${m.item && items()[m.item] ? `<span class="go">See the story ${I.chev}</span>` : ''}</${m.item && items()[m.item] ? 'button' : 'div'}>`).join('');
-    const ahead = (d.ahead || []).map(a => { const x = parseDay(a.date); return `<li class="card"><span class="cal"><small>${fmt(x, { month: 'short' })}</small>${x.getDate()}<i>${fmt(x, { weekday: 'short' })}</i></span><span><h3>${esc(a.title)}</h3><p class="m">${esc(a.line)}</p>${a.item && items()[a.item] ? `<span class="lk"><button type="button" data-open="${esc(a.item)}">See what’s ready</button></span>` : ''}</span></li>`; }).join('');
+    const moved = (d.moved || []).map(m => `<${m.item && items()[m.item] ? `button type="button" data-open="${esc(m.item)}"` : 'div'} class="card nw"><h3>${inl(m.title)}</h3><span>${inl(m.line)}</span>${m.item && items()[m.item] ? `<span class="go">See the story ${I.chev}</span>` : ''}</${m.item && items()[m.item] ? 'button' : 'div'}>`).join('');
+    const ahead = (d.ahead || []).map(a => { const x = parseDay(a.date); return `<li class="card"><span class="cal"><small>${fmt(x, { month: 'short' })}</small>${x.getDate()}<i>${fmt(x, { weekday: 'short' })}</i></span><span><h3>${inl(a.title)}</h3><p class="m">${inl(a.line)}</p>${a.item && items()[a.item] ? `<span class="lk"><button type="button" data-open="${esc(a.item)}">See what’s ready</button></span>` : ''}</span></li>`; }).join('');
     const detail = pane();
     return `<div class="w">${banners()}<div class="seen">${seen}</div><div class="${detail ? 'split' : ''}"><div>${left}</div>${detail ? side(detail) : ''}</div>
       ${moved ? section('What moved', '', `<div class="three">${moved}</div>`) : ''}${ahead ? section('Further out', '', `<ul class="ah">${ahead}</ul>`) : ''}
@@ -347,16 +397,16 @@ const V = {
     const col = (k, title, color) => {
       const rows = live(p, k);
       return `<div class="card col" style="--c:var(--${color})"><h3>${title}<span>${rows.length || ''}</span></h3><ul>${rows.map(e => {
-        if (e.text) return `<li class="it"><div class="bd"><h3 class="t">${esc(e.text)}</h3></div></li>`;
+        if (e.text) return `<li class="it"><div class="bd"><h3 class="t">${inl(e.text)}</h3></div></li>`;
         const it = items()[e.id], id = esc(e.id);
-        return `<li class="it"><div class="bd"><button type="button" ${room ? 'disabled' : ''} data-open="${id}"><h3 class="t">${esc(it.title)}</h3></button><p class="m">${esc(dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p>${room ? `<div class="bt">${btn(k === 'raise' ? 'Discussed' : 'Handled', `data-tap="${k === 'raise' ? 'discussed' : 'handled'}" data-id="${id}"`, 'check')}</div>` : ''}</div>${room ? '' : k === 'raise' ? `<button type="button" class="ck" data-tap="discussed" data-id="${id}" title="Discussed" aria-label="Mark discussed: ${esc(it.title)}">${I.check}</button>` : tick(it)}</li>`;
+        return `<li class="it"><div class="bd"><button type="button" ${room ? 'disabled' : ''} data-open="${id}"><h3 class="t">${inl(it.title)}</h3></button><p class="m">${esc(dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p>${room ? `<div class="bt">${btn(k === 'raise' ? 'Discussed' : 'Handled', `data-tap="${k === 'raise' ? 'discussed' : 'handled'}" data-id="${id}"`, 'check')}</div>` : ''}</div>${room ? '' : k === 'raise' ? `<button type="button" class="ck" data-tap="discussed" data-id="${id}" title="Discussed" aria-label="Mark discussed: ${esc(plain(it.title))}">${I.check}</button>` : tick(it)}</li>`;
       }).join('') || '<li class="m none">Nothing open.</li>'}</ul></div>`;
     };
     const cols = `<div class="three">${col('raise', 'Raise', 'ink')}${col('owe', `You owe ${f}`, 'owe')}${col('owed', `${f} owes you`, 'they')}</div>`;
     if (room) return `<div class="w room"><div class="ph">${face(p)}<span><h2>${esc(p.name)}</h2><p class="m">Only this person’s list is on screen</p></span>${btn('End', 'data-room', 'x')}</div>${cols}</div>`;
     return `<div class="w">${all.length ? '' : banners()}<div class="sh"><span><h2>Who is waiting on whom</h2></span><span class="key m"><span><i style="--c:var(--owe)"></i>You owe</span><span><i style="--c:var(--they)"></i>They owe</span></span></div>
-      <div class="card st">${all.map(x => `<button type="button" data-person="${esc(x.name)}" aria-pressed="${x === p}"><span class="ring">${ring(live(x, 'owe').length, live(x, 'owed').length)}${face(x)}</span><b>${esc(x.name.split(' ')[0])}</b><span class="m">${esc(x.line)}</span></button>`).join('')}</div>
-      <div class="ph">${face(p)}<span><h2>${esc(p.name)}</h2><p class="m">${esc(p.line)}</p></span>${btn('Start the 1:1', 'data-room title="Shows only this person’s list, so you can share your screen"', 'people', 'p')}</div>${cols}</div>`;
+      <div class="card st">${all.map(x => `<button type="button" data-person="${esc(x.name)}" aria-pressed="${x === p}"><span class="ring">${ring(live(x, 'owe').length, live(x, 'owed').length)}${face(x)}</span><b>${esc(x.name.split(' ')[0])}</b><span class="m">${inl(x.line)}</span></button>`).join('')}</div>
+      <div class="ph">${face(p)}<span><h2>${esc(p.name)}</h2><p class="m">${inl(p.line)}</p></span>${btn('Start the 1:1', 'data-room title="Shows only this person’s list, so you can share your screen"', 'people', 'p')}</div>${cols}</div>`;
   },
   work() {
     const w = docs.work, areas = (w.areas || []).filter(a => !closed(a.id)), sugg = (w.suggested || []).filter(s => !closed(s.key));
@@ -367,16 +417,16 @@ const V = {
       + fresh.map(t => `<li class="it"><div class="hit">${tile('flag', 6)}<span><h3>${esc(parse(t.value).name)}</h3><p class="m">TARS sets it up at its next run</p></span></div></li>`).join('');
     return `<div class="w">${gantt(w.promised || [])}<div class="${detail ? 'split' : ''} lower"><div><div class="sh"><h2>Focus areas</h2>${btn('Add', 'data-add', 'plus', 's')}</div>
       ${rows ? `<ul class="card list">${rows}</ul>` : `<div class="card clear"><h3>Name two or three things you are responsible for.</h3><p class="m">TARS files work under them and shows you where each one stands.</p></div>`}
-      ${sugg.length ? section('TARS suggests', 'Nothing is added until you say so.', `<ul class="card list">${sugg.map(s => `<li class="it ${s.key === area ? 'on' : ''}"><button type="button" class="hit" data-area="${esc(s.key)}">${tile('spark', 3)}<span><h3>${esc(s.name)}</h3><p class="m">${esc(s.line)}</p></span></button><span class="chev">${I.chev}</span></li>`).join('')}</ul>`) : ''}
+      ${sugg.length ? section('TARS suggests', 'Nothing is added until you say so.', `<ul class="card list">${sugg.map(s => `<li class="it ${s.key === area ? 'on' : ''}"><button type="button" class="hit" data-area="${esc(s.key)}">${tile('spark', 3)}<span><h3>${esc(s.name)}</h3><p class="m">${inl(s.line)}</p></span></button><span class="chev">${I.chev}</span></li>`).join('')}</ul>`) : ''}
       ${w.left_out?.length ? `<div class="lk"><button type="button" data-left>What TARS left out, and why</button></div>` : ''}</div>${detail ? side(detail) : ''}</div></div>`;
   },
   tars() {
     const t = docs.tars || {}, picked = open(t.picked).filter(id => !lastTapOf(id, 'keep')), log = t.log || [], s = t.score;
     return `<div class="w">${banners()}<div class="split even"><div>
-      ${section('Picked up without asking', 'Do nothing and TARS keeps them.', `<ul class="card list">${picked.map(id => `<li class="rl"><button type="button" data-open="${esc(id)}"><h3>${esc(items()[id].title)}</h3><p class="m">${esc(items()[id].who?.name || '')}</p></button><span class="bt">${btn('Keep', `data-tap="keep" data-id="${esc(id)}"`, '', 's')}${btn('Drop', `data-why="${esc(id)}"`, '', 's q')}</span></li>`).join('') || '<li class="m none">Nothing new.</li>'}</ul>`)}
+      ${section('Picked up without asking', 'Do nothing and TARS keeps them.', `<ul class="card list">${picked.map(id => `<li class="rl"><button type="button" data-open="${esc(id)}"><h3>${inl(items()[id].title)}</h3><p class="m">${esc(items()[id].who?.name || '')}</p></button><span class="bt">${btn('Keep', `data-tap="keep" data-id="${esc(id)}"`, '', 's')}${btn('Drop', `data-why="${esc(id)}"`, '', 's q')}</span></li>`).join('') || '<li class="m none">Nothing new.</li>'}</ul>`)}
       ${s ? `<div class="card big"><p class="m">In the last 30 days</p><b>${s.picked - s.dropped} of ${s.picked}</b><p>items TARS picked up by itself were right. You dropped ${s.dropped}.</p></div>` : ''}</div>
       <div>${section('Give TARS something to read', 'A transcript, an email thread or rough notes.', `<form class="card paste" data-paste><textarea aria-label="Paste notes or a transcript" placeholder="Paste it here"></textarea><div class="bt"><button class="b p">${I.tray}<span>Add to TARS’s inbox</span></button></div></form>`)}
-      ${section('What TARS did', '', `<ul class="card kn pad">${log.slice(0, 8).map(l => `<li><b>${esc(l.source)}, ${esc(when(l.at))}</b>${esc(l.line)}</li>`).join('') || '<li class="m">Nothing yet.</li>'}</ul>${log.length > 8 ? `<div class="lk"><button type="button" data-log>Show everything</button></div>` : ''}`)}
+      ${section('What TARS did', '', `<ul class="card kn pad">${log.slice(0, 8).map(l => `<li><b>${esc(l.source)}, ${esc(when(l.at))}</b>${inl(l.line)}</li>`).join('') || '<li class="m">Nothing yet.</li>'}</ul>${log.length > 8 ? `<div class="lk"><button type="button" data-log>Show everything</button></div>` : ''}`)}
       <div class="lk"><button type="button" data-tour>${I.spark}Show me around again</button></div></div></div></div>`;
   }
 };
@@ -386,8 +436,8 @@ const parse = s => { try { return JSON.parse(s); } catch { return { name: s }; }
 function quickCard(ids) {
   if (!ids.length) return '';
   const it = items()[ids[0]], id = esc(ids[0]), few = (it.options || []).slice(0, 4);
-  return `<div class="sec"><div class="card qa"><div class="t"><span>Quick answers</span><span>${ids.length > 1 ? `${ids.length} left` : 'Last one'}</span></div><h3>${esc(it.title)}</h3><p class="m">${esc((it.body || [])[0] || '')}</p>
-    <div class="bt">${few.map(o => btn(esc(o.label), `data-tap="answer" data-id="${id}" data-value="${esc(o.label)}"`)).join('')}${btn(few.length ? 'More' : 'Answer', `data-open="${id}"`)}${btn('Later', `data-tap="next" data-id="${id}"`)}</div></div></div>`;
+  return `<div class="sec"><div class="card qa"><div class="t"><span>Quick answers</span><span>${ids.length > 1 ? `${ids.length} left` : 'Last one'}</span></div><h3>${inl(it.title)}</h3><div class="m">${md((it.body || []).join('\n\n'))}</div>
+    <div class="bt">${few.map(o => btn(inl(o.label), `data-tap="answer" data-id="${id}" data-value="${esc(o.label)}"`)).join('')}${btn(few.length ? 'More' : 'Answer', `data-open="${id}"`)}${btn('Later', `data-tap="next" data-id="${id}"`)}</div></div></div>`;
 }
 function ring(owe, owed) {
   const n = owe + owed, r = 35, at = a => `${(38 + r * Math.cos(a)).toFixed(1)} ${(38 + r * Math.sin(a)).toFixed(1)}`;
@@ -403,16 +453,16 @@ const tag = s => { const [t, shape, color] = STATES[s] || STATES['']; return `<s
 const areaItems = a => Object.keys(items()).filter(id => !closed(id) && (lastValue(id, 'move') ?? (a.items.includes(id) ? a.id : '')) === a.id);
 function areaPane(a, s) {
   const head = (icon, top, sub) => `<header>${tile(icon, a ? a.name.length : 3)}<span>${top}<p class="m">${sub}</p></span><button type="button" class="ic x" data-back aria-label="Close">${I.x}</button></header>`;
-  if (s) return `<div class="pane card">${head('spark', '<b>TARS suggests</b>', 'Not a focus area yet')}<h2>${esc(s.name)}</h2><p>${esc(s.why)}</p>
-    ${s.items?.length ? `<section><h4>What it would hold</h4><ul class="kn">${s.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>` : ''}
+  if (s) return `<div class="pane card">${head('spark', '<b>TARS suggests</b>', 'Not a focus area yet')}<h2>${esc(s.name)}</h2>${md(s.why)}
+    ${s.items?.length ? `<section><h4>What it would hold</h4><ul class="kn">${s.items.map(i => `<li>${inl(i)}</li>`).join('')}</ul></section>` : ''}
     <div class="bt">${btn('Make it a focus area', `data-tap="area_take" data-id="${esc(s.key)}"`, 'plus', 'p')}${btn('Part of another', `data-merge="${esc(s.key)}"`, 'move')}${btn('Not one', `data-skip="${esc(s.key)}"`, '', 'q')}</div></div>`;
   if (!a) return '';
   const now = status(a), rows = areaItems(a), id = esc(a.id), set = lastValue(a.id, 'area_status') !== undefined ? 'today' : a.status_at ? shortDay(a.status_at) : '';
   return `<div class="pane card">${head('target', tag(now), a.delegated ? `Owned by ${esc(a.owner || 'someone else')}` : 'Owned by you')}<h2>${esc(a.name)}</h2>
-    ${a.summary ? `<p>${esc(a.summary)}</p>` : ''}${a.due ? `<p class="m">Finish line ${shortDay(a.due)}</p>` : ''}
+    ${md(a.summary)}${a.due ? `<p class="m">Finish line ${shortDay(a.due)}</p>` : ''}
     <section><h4>${now ? `You set this ${set}` : 'Where does it stand?'}</h4><div class="sg">${['on-track', 'at-risk', 'off-track'].map(k => `<button type="button" data-tap="area_status" data-id="${id}" data-value="${k}" aria-pressed="${now === k}">${STATES[k][0]}</button>`).join('')}</div>
-    ${a.sees.length ? `<h4 class="gap">What TARS sees</h4><ul class="kn">${a.sees.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</section>
-    <section><h4>Open items</h4>${rows.length ? `<ul>${rows.map(i => { const it = items()[i]; return `<li class="it"><button type="button" class="hit flat" data-open="${esc(i)}"><span><h3>${esc(it.title)}</h3><p class="m">${esc(whoDue(it))}</p></span></button><span class="two"><button type="button" class="ck mv" data-move="${esc(i)}" aria-label="Move: ${esc(it.title)}" title="Move">${I.move}</button>${tick(it)}</span></li>`; }).join('')}</ul>` : '<p class="m">Nothing linked. Tell TARS below if something is missing.</p>'}</section>
+    ${a.sees.length ? `<h4 class="gap">What TARS sees</h4><ul class="kn">${a.sees.map(x => `<li>${md(x)}</li>`).join('')}</ul>` : ''}</section>
+    <section><h4>Open items</h4>${rows.length ? `<ul>${rows.map(i => { const it = items()[i]; return `<li class="it"><button type="button" class="hit flat" data-open="${esc(i)}"><span><h3>${inl(it.title)}</h3><p class="m">${esc(whoDue(it))}</p></span></button><span class="two"><button type="button" class="ck mv" data-move="${esc(i)}" aria-label="Move: ${esc(plain(it.title))}" title="Move">${I.move}</button>${tick(it)}</span></li>`; }).join('')}</ul>` : '<p class="m">Nothing linked. Tell TARS below if something is missing.</p>'}</section>
     <section class="foot"><div class="bt">${btn(now === 'paused' ? 'Resume' : 'Pause', `data-tap="area_status" data-id="${id}" data-value="${now === 'paused' ? 'clear' : 'paused'}"`, 'pause')}${btn('Drop', `data-tap="area_drop" data-id="${id}"`, '', 'q')}</div>${askBox('Ask or tell TARS about this')}</section></div>`;
 }
 function gantt(promised) {
@@ -423,7 +473,7 @@ function gantt(promised) {
   for (let n = Math.ceil(from / step) * step; n <= to - 2; n += step) if (n) { const d = day0(new Date()); d.setDate(d.getDate() + n); if (Math.abs(n) > (to - from) / 9) ticks.push(`<span class="o" style="left:${at(n)}">${fmt(d, { day: 'numeric', month: 'short' })}</span>`); }
   return section('What you’ve promised to produce', 'Each bar starts when TARS first noticed the ask.', `<div class="card gt" style="--now:${at(0)}"><div class="g axr"><span></span><span class="tr ax">${ticks.join('')}<span class="n" style="left:${at(0)}">Today</span></span></div>${rows.map(r => {
     const it = items()[r.id], s = Math.min(daysTo(r.start) ?? 0, 0), e = daysTo(r.due), late = e < 0, bar = (c, a, b) => `<i class="${c}" style="left:${at(a)};width:calc(${at(b)} - ${at(a)})"></i>`;
-    return `<button type="button" class="g" data-open="${esc(r.id)}" style="--c:var(--${late ? 'bad' : 'owe'})"><span>${tile(kind(it)[0], kind(it)[1])}<span><h3>${esc(it.title)}</h3><p class="m ${late ? 'late' : ''}">${esc(dueLine(it))}</p></span></span><span class="tr">${late ? bar('f', Math.min(s, e), e) + bar('late', e, 0) : bar('l', s, e) + bar('f', s, 0)}<i class="e" style="left:${at(e)}"></i></span></button>`;
+    return `<button type="button" class="g" data-open="${esc(r.id)}" style="--c:var(--${late ? 'bad' : 'owe'})"><span>${tile(kind(it)[0], kind(it)[1])}<span><h3>${inl(it.title)}</h3><p class="m ${late ? 'late' : ''}">${esc(dueLine(it))}</p></span></span><span class="tr">${late ? bar('f', Math.min(s, e), e) + bar('late', e, 0) : bar('l', s, e) + bar('f', s, 0)}<i class="e" style="left:${at(e)}"></i></span></button>`;
   }).join('')}</div>`);
 }
 
@@ -491,7 +541,7 @@ const typing = () => { const a = document.activeElement; return a && $('v').cont
 function draw(anim) {
   const h = hero();
   $('when').textContent = fmt(new Date(), { weekday: 'short', day: 'numeric', month: 'long' });
-  $('ttl').textContent = h[0]; $('sub').textContent = h[1];
+  $('ttl').innerHTML = inl(h[0]); $('sub').innerHTML = inl(h[1]);
   $('sky').classList.toggle('amb', tab !== 'day');
   $('tabs').innerHTML = TABS.map(t => `<button type="button" role="tab" data-tab="${t[0]}" aria-selected="${t[0] === tab}">${I[t[2]]}${t[1]}</button>`).join('');
   const top = $('side')?.querySelector('.pane')?.scrollTop;
@@ -546,7 +596,7 @@ function refreshDialog() {
   const r = refreshState(), next = docs.meta?.next_run && new Date(docs.meta.next_run) > new Date() ? `The next scheduled run is ${fmt(new Date(docs.meta.next_run), { weekday: 'long' })} at ${clock(docs.meta.next_run)}.` : '';
   if (r.s === 'run') return dialog(`<h2>Refreshing your board</h2><p class="m">You can keep working or close this page. The board updates when it’s done.</p><div id="rlist">${stepList(r.steps, r.n)}</div>${r.quiet >= 10 ? `<p class="late">No news for ${r.quiet} minutes. It may have stopped.</p><div class="bt">${btn('Start again', 'data-start', 'sync', 'p')}${btn('Keep waiting', 'data-close')}</div>` : closeBtn()}`);
   if (r.s === 'wait') return dialog(`<h2>Waiting for TARS to start</h2><p>${triggered === 'yes' ? 'The jobs were asked to start.' : 'Your request is saved.'} Your computer needs to be awake with Claude open. ${next}</p><p class="m">To start it now, say in Claude:</p>${words('refresh my board')}<div class="bt">${btn('Ask again', 'data-start', 'sync')}${btn('Close', 'data-close')}</div>`);
-  const early = r.s === 'stopped' ? `<p class="late">The last refresh stopped early${r.note ? ': ' + esc(r.note) : ''}.</p>` : r.s === 'part' ? `<p class="late">Last time, not everything could be read: ${esc(r.note)}</p>` : '';
+  const early = r.s === 'stopped' ? `<p class="late">The last refresh stopped early${r.note ? ': ' + inl(r.note) : ''}.</p>` : r.s === 'part' ? `<p class="late">Last time, not everything could be read: ${inl(r.note)}</p>` : '';
   dialog(`<h2>Refresh the board now?</h2>${early}<p>This starts the scheduled jobs that feed the board, all at once. <b>It can take several minutes.</b></p>
     <ul class="rs pl">${r.steps.map(x => `<li><i></i>${esc(x)}</li>`).join('')}</ul><p class="m">You can keep working while it runs. It counts toward today’s mail reading limit and your Claude usage. Your computer needs to be awake with Claude open.</p>
     <div class="bt">${btn('Refresh now', 'data-start', 'sync', 'p')}${btn('Cancel', 'data-close')}</div>`);
@@ -588,7 +638,7 @@ async function undo() {
   } else toast('TARS already applied it. Tell TARS below to bring it back.');
 }
 function toast(text, canUndo) {
-  $('tm').textContent = text; $('un').hidden = !canUndo;
+  $('tm').textContent = plain(text); $('un').hidden = !canUndo;
   $('toast').hidden = true; void $('toast').offsetWidth; $('toast').hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
 }
@@ -644,8 +694,8 @@ const go = {
     const ids = open(docs.day.held), group = (t, a) => a.length ? `<section><h4>${t}</h4><ul class="list">${a.map(row).join('')}</ul></section>` : '';
     dialog(`<h2>Held quietly</h2><p class="m">Nothing here is deleted. When one gets urgent it moves to your day.</p>${group('Waiting on other people', ids.filter(i => items()[i].owed_by === 'them'))}${group('Yours, with no date soon', ids.filter(i => items()[i].owed_by !== 'them'))}${closeBtn()}`);
   },
-  left() { dialog(`<h2>Considered and left out</h2><p class="m">These stay as tasks unless they grow.</p><ul class="kn">${docs.work.left_out.map(x => `<li><h3>${esc(x.title)}</h3><p class="m">${esc(x.why)}</p></li>`).join('')}</ul>${closeBtn()}`); },
-  log() { dialog(`<h2>What TARS did</h2><ul class="kn">${docs.tars.log.map(l => `<li><b>${esc(l.source)}, ${esc(when(l.at))}</b>${esc(l.line)}</li>`).join('')}</ul>${closeBtn()}`); },
+  left() { dialog(`<h2>Considered and left out</h2><p class="m">These stay as tasks unless they grow.</p><ul class="kn">${docs.work.left_out.map(x => `<li><h3>${inl(x.title)}</h3><p class="m">${inl(x.why)}</p></li>`).join('')}</ul>${closeBtn()}`); },
+  log() { dialog(`<h2>What TARS did</h2><ul class="kn">${docs.tars.log.map(l => `<li><b>${esc(l.source)}, ${esc(when(l.at))}</b>${inl(l.line)}</li>`).join('')}</ul>${closeBtn()}`); },
   refresh() { refreshDialog(); }, start() { startRefresh(); }, close() { $('log').close(); }, undo() { undo(); },
   words(d) { copy(d.words); },
   copydraft() { const t = document.querySelector('[data-draft]'); if (t) copy(t.value); },

@@ -96,6 +96,20 @@ class StageQueue(Base):
         self.assertEqual(rows[0]["seen_count"], 4)
         self.assertEqual(rows[0]["runs"], ["sweep-0", "sweep-1", "sweep-2", "sweep-3"])
 
+    def test_long_context_is_kept_and_ends_between_words(self) -> None:
+        asks = "Asks:\n1. **Robin**: send the plan\n2. **Sam**: " + "check the numbers " * 45
+        self.stage([_question("Who sends the plan?", context=asks), _question("What is the budget?", context="word " * 900)])
+        kept, cut = [i["context"] for i in json.loads((self.vault / STORE).read_text())["items"]]
+        self.assertEqual(kept, asks.strip())
+        self.assertTrue(cut.endswith("word…") and len(cut) <= 2000, cut[-20:])
+        self.assertIn("\n     1. **Robin**", self.ok("proposals", action="pending")["markdown"])
+
+    def test_context_cut_by_an_older_version_is_replaced_when_asked_again(self) -> None:
+        self.stage([_question("Who sends the plan?", context="x" * 600)])
+        self.stage([_question("Who sends the plan?", context="The whole story")])
+        self.stage([_question("Who sends the plan?", context="Other words")])
+        self.assertEqual([i["context"] for i in json.loads((self.vault / STORE).read_text())["items"]], ["The whole story"])
+
     def test_different_questions_stay_apart(self) -> None:
         self.stage([_question("Who owns the pricing review now?"),
                     _question("Is the vendor workshop still on for March?", source_link="mail://fictional-2")])
