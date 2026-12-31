@@ -3,8 +3,7 @@
   "name": "tars-marketplace",
   "description": "Persistent work assistant for Claude with meeting processing, durable memory, task accountability, briefings, strategic analysis, and stakeholder communications",
   "owner": {
-    "name": "Ajay John",
-    "email": "1575879+ajayjohn@users.noreply.github.com"
+    "name": "Ajay John"
   },
   "plugins": [
     {

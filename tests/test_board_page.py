@@ -15,7 +15,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tests" / "board"))
 import preview  # noqa: E402
 
-from tars_vault.tools.board import ACTS, DOCS, STEPS  # noqa: E402
+from tars_vault.tools.board import ACTS, DOCS  # noqa: E402
+from tars_vault.tools.board_runs import FULL_STEPS as STEPS  # noqa: E402
 
 PAGE = (REPO / "templates" / "board" / "index.html").read_text(encoding="utf-8")
 CHROME = next((c for c in (os.environ.get("CHROME_BIN"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",

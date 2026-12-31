@@ -3,8 +3,7 @@
   "version": "4.2.2",
   "description": "Persistent work assistant for Claude with a private day board (your day, people and promised work on one page), meeting processing, durable memory, task accountability, briefings, strategic analysis, and stakeholder communications. Uses a local Markdown workspace with schema-validated frontmatter, optional Obsidian views, and scheduled maintenance.",
   "author": {
-    "name": "Ajay John",
-    "email": "1575879+ajayjohn@users.noreply.github.com"
+    "name": "Ajay John"
   },
   "license": "PolyForm-Noncommercial-1.0.0",
   "mcpServers": {

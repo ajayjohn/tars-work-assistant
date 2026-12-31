@@ -10,6 +10,10 @@ Fails on:
   * any term in an optional, untracked local denylist, in files, and in the
     messages and author or committer addresses of commits not yet on origin/main.
 
+A term in the current branch name is a warning, because GitHub keeps the name of
+a pull request's branch for good. With `--branch` it is a failure: check the name
+you are about to publish.
+
 The denylist is one term per line (case-insensitive, `#` comments allowed) in
 `.tars-private-denylist` at the repository root (gitignored) or at the path in
 `TARS_PRIVATE_DENYLIST`. Each contributor keeps their own; never commit it.
@@ -18,6 +22,8 @@ Usage:
   python3 tests/validate-no-private-data.py              # scan tracked + new files
   python3 tests/validate-no-private-data.py --root DIR   # scan every file under DIR
   python3 tests/validate-no-private-data.py --commits RANGE  # check this commit range instead
+  python3 tests/validate-no-private-data.py --branch NAME    # also check a branch name to publish
+  python3 tests/validate-no-private-data.py --pr-text FILE   # also check pull request or release text
 """
 from __future__ import annotations
 
@@ -195,6 +201,30 @@ def scan(root: Path, use_git: bool = True) -> list[str]:
     return findings
 
 
+def scan_text(label: str, text: str) -> list[str]:
+    """Denylist terms and real email addresses in text that becomes public outside the files."""
+    names, _ = author_identity()
+    author_tokens = {tok.lower() for name in names for tok in name.split()} | {n.lower() for n in names}
+    findings = [
+        f"{label}: local denylist term {term!r}" for term in load_denylist()
+        if term.lower() not in author_tokens
+        and re.search(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", text, re.IGNORECASE)
+    ]
+    for match in EMAIL_RE.finditer(text):
+        if not RESERVED_DOMAINS.search(match.group(1)) and match.group(0) not in ALLOWED_EMAILS \
+                and not match.group(1).endswith("noreply.github.com"):
+            findings.append(f"{label}: email address {match.group(0)!r}")
+    return findings
+
+
+def current_branch() -> str:
+    try:
+        return subprocess.run(["git", "branch", "--show-current"], cwd=ROOT, capture_output=True,
+                              check=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
 def scan_commits(commit_range: str) -> list[str]:
     """Denylist terms in commit messages and in author or committer addresses."""
     names, _ = author_identity()
@@ -229,6 +259,14 @@ def main(argv: list[str]) -> int:
     findings = scan(root, use_git)
     if use_git:
         findings += scan_commits(commit_range)
+    if "--branch" in argv:
+        findings += scan_text("branch name", argv[argv.index("--branch") + 1])
+    elif use_git:
+        for warning in scan_text("current branch name", current_branch()):
+            print(f"WARN {warning}: publish under another name")
+    if "--pr-text" in argv:
+        path = Path(argv[argv.index("--pr-text") + 1])
+        findings += scan_text(path.name, path.read_text(encoding="utf-8"))
     for finding in findings:
         print(f"FAIL {finding}")
     if findings:

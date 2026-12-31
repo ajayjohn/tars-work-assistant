@@ -15,7 +15,7 @@ You need:
 Markdown files are plain text files you can open in any text editor. If you do
 not know what Obsidian is, leave it disabled during setup. You can turn it on later.
 
-If you are starting fresh, create an empty folder. This branch supports fresh v3.7 workspaces; legacy v3.0-v3.3 migration tooling is no longer part of the active framework.
+If you are starting fresh, create an empty folder.
 
 ## Installation
 
@@ -215,7 +215,8 @@ Before it writes:
 Before it persists tasks or memory:
 - tasks must pass the accountability test
 - memory must pass the durability test
-- you review proposed changes before they are written
+- tasks that are clearly yours are tracked without asking; anything unclear waits for your yes
+- plain facts are saved, logged and reversible; anything that replaces a fact indirectly, records a decision, or judges a person waits for your confirmation
 
 This is intentional. TARS is meant to accumulate reliable context over months and years, not just capture whatever was said most recently.
 
@@ -246,7 +247,7 @@ When transcripts are processed, the raw text should remain available through arc
 
 ## Upgrading an existing workspace
 
-`3.7.3` does not require a manual migration script.
+Upgrading does not require a manual migration script.
 
 After installing the updated build:
 - run `/briefing` or `/lint` once so TARS rebuilds `_system/activity-ledger.yaml`
@@ -271,8 +272,8 @@ The framework becomes more useful as it compounds context. The highest-leverage 
 ## Where to go next
 
 If you want to understand the system in more depth:
-- read [README.md](README.md) for the product overview
+- read [README.md](../README.md) for the product overview
 - read [ARCHITECTURE.md](ARCHITECTURE.md) for the full framework model
-- read [CLAUDE.md](CLAUDE.md) for the live agent operating rules
+- read [CLAUDE.md](../CLAUDE.md) for the live agent operating rules
 - read [BOARD.md](BOARD.md) for everything the day board does
-- read [docs/MOBILE-USAGE.md](docs/MOBILE-USAGE.md) to capture from your phone and read prepared briefings
+- read [MOBILE-USAGE.md](MOBILE-USAGE.md) to capture from your phone and read prepared briefings

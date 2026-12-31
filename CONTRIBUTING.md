@@ -18,6 +18,11 @@ Use this checklist whenever you change the framework. TARS is opinionated and th
   your own extra terms in an untracked `.tars-private-denylist` (one term per
   line) at the repository root. The check also covers the messages and author
   addresses of commits not yet on `origin/main`, so list your work domain too.
+- A pull request keeps its branch name and text for good, even after the branch
+  is deleted. Before you publish, check both:
+  `python3 tests/validate-no-private-data.py --branch NAME --pr-text FILE`.
+  Use neutral branch names such as `release-4.3.0`, and sign in with your
+  personal account: a work account shows its name on everything it opens.
 
 ## If you change a skill
 

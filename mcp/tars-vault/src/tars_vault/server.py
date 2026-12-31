@@ -263,12 +263,12 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "board": {
-        "description": "The owner's day board (a private page). status (connected page, whether a newer page ships, open routes), connect, prepare (save the headline, meetings, briefs, drafts and suggestions a run wrote; what the owner closed stays closed and comes back in skipped), build (compose the page's documents from the owner queue, task notes, focus areas and what was prepared; returns only changed files, each with ifVersion), published (record the versions written), apply (the owner's taps, each once; returns routes for skills), settle (routes finished, or failed with a note) and refresh (progress shown on the page). Makes no network calls: the board skill moves the files.",
+        "description": "The owner's day board (a private page). status (connected page, whether a newer page ships, open routes), connect, begin (open a run: its mode, steps and everything it needs from the workspace, or started false when it must stop), decide (compare source listings with the last finished run: the ids that are new, or nothing_new), prepare (save the headline, meetings, briefs, drafts and suggestions a run wrote; what the owner closed stays closed and comes back in skipped), build (compose the page's documents from the owner queue, task notes, focus areas and what was prepared; returns only changed files, each with ifVersion), published (record the versions written), apply (the owner's taps, each once; returns routes for skills), settle (routes finished, or failed with a note) and refresh (progress shown on the page). Makes no network calls: the board skill moves the files.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
-                "action": {"type": "string", "enum": ["status", "connect", "disconnect", "prepare", "build", "published",
+                "action": {"type": "string", "enum": ["status", "connect", "disconnect", "begin", "decide", "prepare", "build", "published",
                                                       "apply", "settle", "refresh"]},
                 "slug": {"type": "string"},
                 "url": {"type": "string"},
@@ -283,7 +283,15 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                                           "meeting|personal|task|person, title, sub, why, who, body: [paragraph], facts: [[label, text]], "
                                           "options: [{label, note, suggested}], draft, draft_kind: email|document, links: [{label, url}], "
                                           "people, time, due, area, section: first|later|ahead|meeting, until, asked_again (true only "
-                                          "when someone newly asked for something the owner closed)}].")},
+                                          "when someone newly asked for something the owner closed), evidence (what the text rests on: message ids and dates; unchanged evidence keeps the text)}].")},
+                "mode": {"type": "string", "enum": ["morning", "light", "taps", "check", "rebuild"],
+                         "description": "begin: leave out to let the helper choose (first run of the day: morning, later: light)."},
+                "auto": {"type": "boolean", "description": "begin: true when a schedule or the page started this run, not the owner. Counts against board.auto_runs_per_day."},
+                "again": {"type": "boolean", "description": "begin: the owner asked to start over while a run still looks open."},
+                "sources": {"type": "array", "items": {"type": "string"}, "description": "begin: the source names this run will list."},
+                "listings": {"type": "object", "description": "decide: {source: {items: [{id, at?, state?}], complete: true only when nothing was cut off, whole: true when the listing holds every entry (a calendar)}}. Never message text."},
+                "carried": {"type": "object", "description": "refresh done or partial: {source: [ids]} listed but not dealt with; they stay new for the next run."},
+                "away": {"type": "array", "items": {"type": "object"}, "description": "prepare: [{start, end}] days the owner is away; automatic runs stop on them."},
                 "remove": {"type": "array", "items": {"type": "string"},
                            "description": "prepare: keys, refs or item ids of prepared items to take back."},
                 "people": {"type": "array", "items": {"type": "object"}, "description": "prepare: [{name, line, raise: [text]}]."},
@@ -640,7 +648,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "validate_extension": {
-        "description": "Validate a workspace extension manifest and path boundaries.",
+        "description": "Validate a workspace extension. test_result records how its small test read went (time and outcome, no content); enable turns it on and needs a passed test and the owner's yes.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -648,6 +656,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "extension_id": {"type": "string"},
                 "id": {"type": "string", "description": "Compatibility alias for extension_id."},
                 "path": {"type": "string", "description": "Workspace-relative path under extensions/."},
+                "test_result": {"type": "string", "enum": ["passed", "failed"]},
+                "enable": {"type": "boolean"},
             },
         },
     },
@@ -680,7 +690,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "scaffold_extension": {
-        "description": "Create a disabled workspace extension skeleton and registry entry.",
+        "description": "Create a disabled workspace extension and registry entry. With capability and tools it writes a read-only connection with an instruction outline to complete.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -692,6 +702,10 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "capability": {"type": "string"},
                 "skills": {"type": "array", "items": {"type": "string"}},
                 "modes": {"type": "array", "items": {"type": "string"}},
+                "tools": {"type": "array", "items": {"type": "string"},
+                          "description": "Tool names or patterns that serve the capability."},
+                "scope": {"type": "array", "items": {"type": "string"},
+                          "description": "Conversations TARS may read; required for messages."},
                 "enable": {"type": "boolean"},
                 "overwrite": {"type": "boolean"},
             },
@@ -986,6 +1000,7 @@ WRITE_TOOLS = {
     "scaffold_extension",
     "scaffold_workspace",
     "update_frontmatter",
+    "validate_extension",
     "write_note_from_content",
 }
 

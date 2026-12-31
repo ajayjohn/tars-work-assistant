@@ -24,7 +24,7 @@ TARS is intentionally opinionated about how a long-lived assistant should work:
 - `.base` files are optional Obsidian views over the same workspace
 - transcript archives are first-class retrieval assets
 - `inbox/pending/` is the bulk intake surface for transcripts, PDFs, decks, docs, screenshots, exports, and rough notes
-- tasks and memory go through explicit review before persistence
+- clear tasks and plain facts are saved without asking and stay reversible; unclear tasks, decisions and judgements about people wait for a yes
 - extensions are installed into the user's workspace, so provider-specific
   adapters and reusable playbooks stay outside the core plugin runtime
 - schemas, guardrails, aliasing, and maintenance state live in `_system/`

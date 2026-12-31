@@ -580,6 +580,23 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(valid["status"], "ok")
         self.assertTrue(valid["valid"])
 
+    def test_connection_is_built_tested_and_only_then_turned_on(self) -> None:
+        v = str(self.vault)
+        refused = scaffold_extension(vault=v, extension_id="acme-chat", capability="messages", tools=["acme_list"])
+        self.assertIn("scope", refused["reason"])
+        self.assertFalse((self.vault / "extensions" / "acme-chat").exists())
+        r = scaffold_extension(vault=v, extension_id="acme-cal", name="Acme Calendar", capability="calendar", tools=["*__acme_events"])
+        self.assertEqual((r["status"], r["enabled"]), ("ok", False))
+        self.assertIsNone(resolve_extension(vault=v, skill="board", capability="calendar").get("selected"))
+        self.assertIn("not turned on", validate_extension(vault=v, extension_id="acme-cal", enable=True)["reason"])
+        self.assertIn("not turned on", validate_extension(vault=v, extension_id="acme-cal", test_result="failed", enable=True)["reason"])
+        on = validate_extension(vault=v, extension_id="acme-cal", test_result="passed", enable=True)
+        self.assertTrue(on["enabled"])
+        self.assertEqual(resolve_extension(vault=v, skill="board", capability="calendar")["selected"]["id"], "acme-cal")
+        broke = validate_extension(vault=v, extension_id="acme-cal", test_result="failed")
+        self.assertTrue(broke["enabled"], "a failed re-test never switches a working connection off")
+        self.assertEqual(list_extensions(vault=v)["extensions"][0]["last_test"], "failed")
+
     def test_validate_extension_rejects_plugin_root_path(self) -> None:
         (self.vault / "_system" / "extensions.yaml").write_text(
             "version: \"1\"\n"

@@ -571,6 +571,50 @@ def check_changelog_completeness(errors, warnings):
 
 
 # ============================================================
+# Check 6: Relative links resolve
+# ============================================================
+
+def check_relative_links(errors, warnings):
+    """Every relative link in README and docs/ must point at a real file."""
+    docs = sorted(
+        "docs/" + name
+        for name in os.listdir(os.path.join(PLUGIN_ROOT, "docs"))
+        if name.endswith(".md")
+    )
+    for relpath in ["README.md"] + docs:
+        content = read_file(relpath)
+        if content is None:
+            continue
+        for match in re.finditer(r"\]\(([^)\s]+)\)", content):
+            target = match.group(1).split("#", 1)[0]
+            if not target or re.match(r"[a-z][a-z0-9+.-]*:", target, re.I):
+                continue
+            full = os.path.join(PLUGIN_ROOT, os.path.dirname(relpath), target)
+            if not os.path.exists(full):
+                lineno = content[:match.start()].count("\n") + 1
+                errors.append(f"{relpath}:{lineno}: Broken link '{target}'")
+
+
+# ============================================================
+# Check 7: Architecture version matches the plugin
+# ============================================================
+
+def check_architecture_version(errors, warnings):
+    manifest = load_plugin_json() or {}
+    version = manifest.get("version", "")
+    content = read_file("docs/ARCHITECTURE.md")
+    if not version or content is None:
+        return
+    for pattern in (r"^# TARS (\S+) Architecture", r"^\*\*Version\*\*: (\S+)"):
+        match = re.search(pattern, content, re.M)
+        if match is None or match.group(1) != version:
+            found = match.group(1) if match else "none"
+            errors.append(
+                f"docs/ARCHITECTURE.md: States version {found}, plugin is {version}"
+            )
+
+
+# ============================================================
 # Main
 # ============================================================
 
@@ -609,6 +653,8 @@ def main():
     check_count_consistency(errors, warnings)
     check_tier_terminology(errors, warnings)
     check_changelog_completeness(errors, warnings)
+    check_relative_links(errors, warnings)
+    check_architecture_version(errors, warnings)
 
     print_results(errors, warnings)
     return 1 if errors else 0

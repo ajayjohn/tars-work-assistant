@@ -1,11 +1,11 @@
 <!-- Copyright 2026 Ajay John. Licensed under PolyForm Noncommercial 1.0.0. See LICENSE. -->
 
-# TARS 3.7.3 Architecture
+# TARS 4.2.2 Architecture
 
-This document describes the current framework architecture as of v3.7.3, which makes the local Markdown workspace authoritative, keeps Obsidian optional, and treats the AI harness as first-class product code.
+This document describes the current framework architecture, which makes the local Markdown workspace authoritative, keeps Obsidian optional, and treats the AI harness as first-class product code.
 
-**Version**: 3.7.3
-**Release**: 2026-06-16 — see `CHANGELOG.md`
+**Version**: 4.2.2
+**Release**: 2026-12-30 — see `CHANGELOG.md`
 
 **Model**: Framework repository plus deployed Markdown workspace runtime, with optional Obsidian views
 
@@ -296,12 +296,12 @@ These bases replaced `_index.md` as the primary query surface. They reduce drift
 The TARS v3 rebuild introduced the most important architectural changes in the framework:
 - live bases replace `_index.md` files when Obsidian mode is enabled
 - raw transcript text is preserved as part of the searchable system
-- tasks and durable memory are reviewed before persistence
+- tasks and durable memory are reviewed before persistence (since 4.x, clear tasks and plain facts are saved without asking and stay reversible)
 - name resolution uses aliases, workspace search, and user confirmation instead of flat replacements only
 - maintenance state, schemas, and guardrails live in `_system/`
 - the active runtime structure is centered on the workspace and `_system/` seeds
 
-## What's new in v3.7.3
+## What was new in v3.7.3
 
 - **Plugin mount compatibility.** Extension load acknowledgements recognize
   plugin-namespaced and hyphenated TARS vault `read_extension` tool names, so
@@ -423,6 +423,6 @@ The hybrid retrieval layer means TARS can answer paraphrased questions against j
 
 ## Release and packaging model
 
-The supported release packaging path is the repository-root [build-plugin.sh](build-plugin.sh). It packages the v3 framework, helper skills, templates, system files, and scripts into `tars-cowork-plugin/`.
+The supported release packaging path is the repository-root [build-plugin.sh](../build-plugin.sh). It packages the v3 framework, helper skills, templates, system files, and scripts into `tars-cowork-plugin/`.
 
 The packaged plugin is intentionally slimmer than the repository, but it should describe the same architecture and behaviors. Release documentation must stay aligned with the repository source, the packaged README, and `.claude-plugin/plugin.json`.

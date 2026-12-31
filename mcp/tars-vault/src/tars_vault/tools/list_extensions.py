@@ -51,6 +51,8 @@ def list_extensions(**kwargs: Any) -> dict:
                 "errors": errors,
                 "warnings": warnings,
                 "registered": True,
+                "last_test": entry.get("last_test"),
+                "last_test_at": entry.get("last_test_at"),
             }
         )
 

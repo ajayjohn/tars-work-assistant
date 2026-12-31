@@ -521,6 +521,82 @@ class Refresh(BoardCase):
         self.assertEqual(r["refresh"]["note"], "Mail could not be read")
         self.assertIn("finished_at", r["refresh"])
 
+    MAIL = {"mail": {"items": [{"id": "m1", "at": _in(0)}, {"id": "m2", "at": _in(0)}], "complete": True}}
+
+    def finish(self, state: str = "done", **extra) -> dict:
+        return self.board("refresh", state=state, **extra)
+
+    def test_first_run_is_morning_then_light_and_a_quiet_one_stops_at_decide(self) -> None:
+        run = self.board("begin", auto=True)
+        self.assertEqual((run["started"], run["mode"], len(run["steps"])), (True, "morning", 5))
+        self.assertTrue(run["sweep"]["started"])
+        self.assertEqual(self.board("begin")["reason"], "running")
+        first = self.board("decide", listings=self.MAIL)
+        self.assertEqual((first["nothing_new"], first["new"]), (False, {"mail": ["m1", "m2"]}))
+        self.ok("sweep_state", action="finish", run_id=run["sweep"]["run_id"])
+        self.finish()
+        run = self.board("begin")
+        self.assertEqual((run["mode"], len(run["steps"])), ("light", 3))
+        second = self.board("decide", listings=self.MAIL)
+        self.assertTrue(second["nothing_new"])
+        self.assertEqual((second["new"], second["changed"], second["partial"]), ({}, {}, []))
+        self.finish()
+        runs = json.loads((self.vault / board_mod.STORE_REL).read_text())["runs"]
+        self.assertEqual([(r["mode"], r["auto"], r["state"]) for r in runs], [("morning", True, "done"), ("light", False, "done")])
+        self.assertIsInstance(runs[0]["seconds"], int)
+
+    def test_unread_failed_and_cut_off_listings_stay_new(self) -> None:
+        self.board("begin", mode="light")
+        self.board("decide", listings=self.MAIL)
+        self.finish("failed", note="Stopped")
+        self.board("begin", mode="light")
+        cut = {"mail": {**self.MAIL["mail"], "complete": False}}
+        r = self.board("decide", listings=cut)
+        self.assertEqual((r["new"], r["partial"]), ({"mail": ["m1", "m2"]}, ["mail"]))
+        self.finish("partial", carried={"mail": ["m2"]})
+        self.board("begin", mode="light")
+        self.assertEqual(self.board("decide", listings=self.MAIL)["new"], {"mail": ["m2"]})
+        self.finish("partial")  # does not say what it left, so nothing counts as handled
+        self.board("begin", mode="light")
+        self.assertEqual(self.board("decide", listings=self.MAIL)["new"], {"mail": ["m2"]})
+
+    def test_a_moved_or_cancelled_meeting_is_seen_and_a_past_one_is_not(self) -> None:
+        rows = [{"id": "past", "at": _in(-1)}, {"id": "moved", "at": _in(2)}, {"id": "off", "at": _in(3)}]
+        self.board("begin", mode="light")
+        self.board("decide", listings={"calendar": {"items": rows, "complete": True, "whole": True}})
+        self.finish()
+        self.board("begin", mode="light")
+        r = self.board("decide", listings={"calendar": {"items": [{"id": "moved", "at": _in(4)}], "complete": True, "whole": True}})
+        self.assertEqual((r["new"], r["changed"], r["gone"]), ({}, {"calendar": ["moved"]}, {"calendar": ["off"]}))
+
+    def test_automatic_runs_stop_at_the_limit_and_when_away_but_refresh_does_not(self) -> None:
+        self.ok("write_setting", key="board.auto_runs_per_day", value=1)
+        self.board("begin", auto=True, mode="taps")
+        self.finish()
+        stopped = self.board("begin", auto=True)
+        self.assertEqual((stopped["started"], stopped["reason"]), (False, "daily_limit"))
+        self.assertTrue(self.board("begin", mode="taps")["started"])
+        self.finish()
+        self.ok("write_setting", key="board.auto_runs_per_day", value=6)
+        self.board("prepare", away=[{"start": _in(-1), "end": _in(1)}])
+        self.assertEqual(self.board("begin", auto=True)["reason"], "away")
+        self.assertTrue(self.board("begin")["started"])
+
+    def test_same_evidence_keeps_the_text_except_in_a_rebuild(self) -> None:
+        item = {"key": "reply-1", "kind": "reply", "title": "Answer Ilse", "body": ["First words"], "evidence": ["m1"]}
+        self.board("prepare", items=[item, {"key": "other", "title": "Other", "evidence": ["m9"]}])
+        before = self.docs()
+        r = self.board("prepare", items=[{**item, "title": "Reply to Ilse", "body": ["New words"]}])
+        self.assertEqual(r["unchanged"], ["reply-1"])
+        after = self.docs()
+        for name in ("day", "people", "work", "items"):
+            self.assertEqual(before[name], after[name])
+        self.board("prepare", items=[{**item, "body": ["Later words"], "evidence": ["m1", "m2"]}])
+        self.assertIn("Later words", json.dumps(self.docs()["items"]))
+        self.board("begin", mode="rebuild")
+        self.board("prepare", items=[{**item, "body": ["Rebuilt"], "evidence": ["m1", "m2"]}])
+        self.assertIn("Rebuilt", json.dumps(self.docs()["items"]))
+
     def test_connect_status_and_next_run(self) -> None:
         self.assertFalse(self.board("status")["connected"])
         self.board("connect", slug="fictional-slug", url="https://claude.ai/artifact/fictional", page_published=True)

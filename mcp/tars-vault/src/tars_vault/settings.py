@@ -42,6 +42,8 @@ SCHEMA: dict[str, tuple[str, Any, str]] = {
     "staleness.fresh_days": ("int", 30, "Items active within this many days are fresh"),
     "staleness.aging_days": ("int", 60, "Items idle beyond fresh and up to this many days are aging"),
     "staleness.stale_days": ("int", 90, "Items idle up to this many days are stale; beyond is expired"),
+    "sweep.light_reads": ("int", 5, "Maximum message bodies read in one light board run, within the sweep budget"),
+    "board.auto_runs_per_day": ("int", 6, "Runs a schedule or the page may start in a day; Refresh by the owner is never limited"),
     "schedule": ("map", {}, "Scheduled jobs and times; empty means no schedules"),
     "thinking.default_stance": ("enum:facilitator|partner|do-it-for-me", "partner", "Default stance for think and ideate"),
     "thinking.favorite_methods": ("list", [], "Critique or ideation methods to offer first"),

@@ -28,9 +28,9 @@ class PrivateDataValidatorTests(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.root, ignore_errors=True)
 
-    def run_validator(self) -> subprocess.CompletedProcess:
+    def run_validator(self, *extra: str) -> subprocess.CompletedProcess:
         env = dict(os.environ, TARS_PRIVATE_DENYLIST=str(self.denylist))
-        return subprocess.run([sys.executable, str(VALIDATOR), "--root", str(self.root)],
+        return subprocess.run([sys.executable, str(VALIDATOR), "--root", str(self.root), *extra],
                               capture_output=True, text=True, env=env)
 
     def plant(self, text: str, rel: str = "skills/demo/SKILL.md") -> None:
@@ -62,6 +62,20 @@ class PrivateDataValidatorTests(unittest.TestCase):
     def test_provider_names_allowed_outside_behaviour_files(self) -> None:
         self.plant("Example extension for a fictional Outlook-like provider.", rel="docs/CATALOG.md")
         self.assertEqual(self.run_validator().returncode, 0)
+
+    def test_branch_name_and_pull_request_text_are_checked(self) -> None:
+        self.assertEqual(self.run_validator("--branch", "release-9.9.9").returncode, 0)
+        r = self.run_validator("--branch", "pat-quasarbank-board-text")  # tars:allow-private-data (planted fixture)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("branch name", r.stdout)
+        text = self.root.parent / f"{self.root.name}-pr.txt"
+        self.addCleanup(text.unlink)
+        text.write_text("Board text is formatted. Co-authored-by: Pat <pat@example.com>\n")
+        self.assertEqual(self.run_validator("--pr-text", str(text)).returncode, 0)
+        text.write_text("Built for quasarbank, ask someone@realcorp.co\n")  # tars:allow-private-data (planted fixture)
+        r = self.run_validator("--pr-text", str(text))
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.count("FAIL"), 2, r.stdout)
 
     def test_commit_addresses_and_messages_are_checked(self) -> None:
         repo = self.root / "repo"

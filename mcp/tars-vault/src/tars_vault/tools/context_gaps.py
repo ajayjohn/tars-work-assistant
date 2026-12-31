@@ -7,6 +7,7 @@ meetings from before TARS existed.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from .. import _common, settings
@@ -22,7 +23,11 @@ def capture_start(vault) -> str:
     if path.is_file():
         data = _common.parse_simple_yaml(path.read_text(encoding="utf-8")) or {}
         if isinstance(data, dict) and data.get("created"):
-            return str(data["created"])[:10]
+            # Stored in UTC; an evening set-up must not count as the next day.
+            try:
+                return datetime.fromisoformat(str(data["created"])).astimezone().date().isoformat()
+            except ValueError:
+                return str(data["created"])[:10]
     return ""
 
 

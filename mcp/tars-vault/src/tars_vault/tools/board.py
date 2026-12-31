@@ -16,11 +16,18 @@ Actions:
   connect    {url | slug, trigger?, page_hash?} -> remember the page. ``trigger``
              ({server, tool, args: [input, ...]}) lets the page start the
              refresh job itself. ``disconnect`` forgets it.
+  begin      {mode?, request?, auto?, again?, sources?} -> open a run and return all it
+             needs from the workspace. ``started: false`` means stop here (another
+             run, a day away, the daily limit). Modes: morning, light, taps, check,
+             rebuild; without one, the first run of the day is morning, later light.
+  decide     {listings} -> what is new since the last finished run, or ``nothing_new``.
   prepare    {day?, items?, people?, work?, log?, remove?} -> save what a run
              wrote: headline, meetings, briefs, drafts, people lines, suggestions.
              What the owner closed stays closed whatever a run writes about it;
              it comes back in ``skipped``. ``asked_again: true`` on an item is the
              only thing that reopens it. ``remove`` takes keys, refs or item ids.
+             ``evidence`` on an item says what it rests on: while that stays the
+             same the text stays too (``unchanged``), except in a rebuild.
   build      {} -> compose the documents and return only the changed ones as
              ``files`` for the page database, each with ``ifVersion``.
   published  {versions: {"board/day": 3}} -> record what was written, so the
@@ -31,7 +38,7 @@ Actions:
              ``settle``.
   settle     {ids?: [...], failed?: {id: note}} -> the skill finished these
              routes. A failed one stays open, and the owner sees why.
-  refresh    {state: start|step|done|partial|failed, step?, note?} -> progress
+  refresh    {state: start|step|done|partial|failed, step?, note?, carried?} -> progress
              for the page. Times come from this computer's clock.
 """
 from __future__ import annotations
@@ -45,14 +52,13 @@ from typing import Any
 
 from .. import _common, knowledge, settings, state
 from ..telemetry import append_event
+from . import board_runs as runs
 from .proposals import ACTIVE, CONTEXT_LIMIT, QUEUE_KINDS, REASONS, SETTLED, STORE_REL as QUEUE_REL, _run as _queue, _similar, _words, clip
 
 STORE_REL = "_system/board.json"
 OUT_REL = "_system/board/out"
 DOCS = ("day", "people", "work", "tars", "items", "meta")
 PAGE = Path(__file__).resolve().parents[5] / "templates" / "board" / "index.html"
-STEPS = ["Applying your taps", "Checking your calendar", "Reading mail and messages",
-         "Closing what is finished", "Writing briefs and drafts"]
 KINDS = {"clash", "reply", "decision", "question", "document", "meeting", "personal", "task", "person"}
 SECTIONS = {"first", "later", "ahead", "meeting"}
 AREA_STATES = {"on-track", "at-risk", "off-track", "paused", "clear"}
@@ -121,7 +127,8 @@ def _load(vault: Path) -> dict[str, Any]:
         data = {}
     for key, empty in (("prepared", {}), ("versions", {}), ("published", {}), ("built", {}), ("taps", {}), ("closed", {}),
                        ("areas", {}), ("links", {}), ("skipped", {}), ("routes", []), ("kept", []),
-                       ("chosen", {}), ("later", {}), ("dropped", {}), ("alias", {})):
+                       ("chosen", {}), ("later", {}), ("dropped", {}), ("alias", {}),
+                       ("runs", []), ("listed", {}), ("listing", {}), ("away", [])):
         if not isinstance(data.get(key), type(empty)):
             data[key] = empty
     return data
@@ -193,6 +200,8 @@ def _clean_item(raw: dict[str, Any]) -> dict[str, Any]:
         out["draft"] = _prose(raw["draft"])
     out["links"] = _links(raw.get("links"))
     out["people"] = [_name(p) for p in (raw.get("people") or [])][:6]
+    if runs.fingerprint(raw.get("evidence")):
+        out["print"] = runs.fingerprint(raw["evidence"])
     return out
 
 
@@ -223,7 +232,8 @@ def _same_thing(data: dict[str, Any], key: str, item: dict[str, Any], taken: set
 def _prepare_items(vault: Path, data: dict[str, Any], raws: list[Any], rejected: list[dict[str, Any]]) -> dict[str, Any]:
     items = data["prepared"].setdefault("items", {})
     taken = {_text(r.get("key") or r.get("ref"), KEY_LIMIT) for r in raws if isinstance(r, dict)}
-    known, reused, skipped = _known(vault), {}, []
+    known, reused, skipped, unchanged = _known(vault), {}, [], []
+    rebuild = (data.get("refresh") or {}).get("mode") == "rebuild" and runs.is_running(data)
     for raw in raws:
         key = _text(raw.get("key") or raw.get("ref"), KEY_LIMIT) if isinstance(raw, dict) else ""
         if not key or not str(raw.get("title") or "").strip():
@@ -236,10 +246,17 @@ def _prepare_items(vault: Path, data: dict[str, Any], raws: list[Any], rejected:
             reused[key] = same
             also = [a for a in also if a != key][-9:] + [key]
             key = same
-        data["order"] = int(data.get("order") or 0) + 1
-        again = state.now_iso() if raw.get("asked_again") is True else (items.get(key) or {}).get("again")
-        items[key] = {**item, "at": state.now_iso(), "n": data["order"],
-                      **({"also": also} if also else {}), **({"again": again} if again else {})}
+        old = items.get(key) or {}
+        if item.get("print") and item["print"] == old.get("print") and not rebuild and raw.get("asked_again") is not True:
+            # Same evidence: the words stay, only the place on the day may move.
+            items[key] = {**old, **{k: item[k] for k in ("section", "time", "due", "until") if item.get(k)},
+                          "seen_at": state.now_iso(), **({"also": also} if also else {})}
+            unchanged.append(key)
+        else:
+            data["order"] = int(data.get("order") or 0) + 1
+            again = state.now_iso() if raw.get("asked_again") is True else old.get("again")
+            items[key] = {**item, "at": state.now_iso(), "n": data["order"],
+                          **({"also": also} if also else {}), **({"again": again} if again else {})}
         place, ident = _place(key, items[key], known)
         if raw.get("asked_again") is True:
             for old in _closed_as(data, key, items[key], ident):
@@ -256,10 +273,10 @@ def _prepare_items(vault: Path, data: dict[str, Any], raws: list[Any], rejected:
     # Free-standing items end with their day unless a run says how long they matter.
     today = date.today()
     for key, item in list(items.items()):
-        last = _day(item.get("until")) or (_day(item.get("at")) or today) + timedelta(days=1 if item.get("time") else 14)
+        last = _day(item.get("until")) or (_day(item.get("seen_at") or item.get("at")) or today) + timedelta(days=1 if item.get("time") else 14)
         if last < today:
             del items[key]
-    return {"reused": reused, "skipped": skipped}
+    return {"reused": reused, "skipped": skipped, "unchanged": unchanged}
 
 
 def _remove(data: dict[str, Any], names: list[Any]) -> list[str]:
@@ -351,8 +368,12 @@ def _prepare(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[
                for x in kwargs["log"] if isinstance(x, dict) and x.get("line")]
         prepared["log"] = (log + (prepared.get("log") or []))[:40]
         saved.append("log")
+    if isinstance(kwargs.get("away"), list):
+        data["away"] = [{"start": str(_day(p.get("start"))), "end": str(_day(p.get("end")))} for p in kwargs["away"]
+                        if isinstance(p, dict) and _day(p.get("start")) and _day(p.get("end"))][:20]
+        saved.append("away")
     if not saved:
-        return _common.error("prepare needs at least one of day, items, people, work, log or remove")
+        return _common.error("prepare needs at least one of day, items, people, work, log, away or remove")
     _save(vault, data)
     if extra["skipped"]:
         extra["next"] = ("skipped: the owner closed these, so they stay off the board. Only if someone newly asked since, "
@@ -501,7 +522,7 @@ def _collect(vault: Path, data: dict[str, Any], gone: set[str] | None = None) ->
         if place == "gone" or (place == "free" and _closed_as(data, key, extra, ident)):
             gone |= names | {ident}
             continue
-        fields = {k: v for k, v in extra.items() if k not in ("ref", "at", "until", "n", "again", "also") and v not in ("", [], None)}
+        fields = {k: v for k, v in extra.items() if k not in ("ref", "at", "until", "n", "again", "also", "print", "seen_at") and v not in ("", [], None)}
         if ident in items:
             base = items[ident]
             asks = base["options"] if base["kind"] == "question" and base["src"] == "queue" else None
@@ -743,7 +764,7 @@ def _meta(vault: Path, data: dict[str, Any], stage: dict[str, bool] | None = Non
         data["stage"] = stage
     page = data.get("page") or {}
     return {"v": 1, "updated_at": data.get("built_at") or "", "owner": _text(settings.get(vault, "user.name").get("value"), 60),
-            "refresh": _refresh_view(data), "steps": STEPS, "next_run": _next_run(vault), "notices": _notices(vault, data),
+            "refresh": _refresh_view(data), "steps": runs.steps(data), "auto": runs.auto_view(vault, data), "next_run": _next_run(vault), "notices": _notices(vault, data),
             "stage": data.get("stage") or {}, "trigger": page.get("trigger"), "results": (data.get("results") or [])[-20:]}
 
 
@@ -976,19 +997,21 @@ def _refresh(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[
         return _common.error("state must be start, step, done, partial or failed")
     now, current = state.now_iso(), dict(data.get("refresh") or {})
     if want == "start":
-        current = {"state": "running", "step": 1, "started_at": now, "request": _text(kwargs.get("request"), 64)}
+        current = {"state": "running", "step": 1, "started_at": now, "request": _text(kwargs.get("request"), 64),
+                   **({"mode": kwargs["mode"], "auto": kwargs.get("auto") is True} if kwargs.get("mode") in runs.MODES else {})}
     elif current.get("state") != "running":
         return _common.error("no refresh is running: call board(action=refresh, state=start) first")
     if want == "step":
-        current["step"] = max(1, min(len(STEPS), int(kwargs.get("step") or int(current.get("step") or 1) + 1)))
+        current["step"] = max(1, min(len(runs.steps({"refresh": current})), int(kwargs.get("step") or int(current.get("step") or 1) + 1)))
     elif want != "start":
         current.update(state=want, finished_at=now)
+        runs.finish(data, current, kwargs)
     current["note"] = _text(kwargs.get("note"), 200)
     current["updated_at"] = now
     data["refresh"] = current
     out = _emit(vault, data, {"meta": _meta(vault, data)})
     _save(vault, data)
-    return _common.ok(refresh=current, steps=STEPS, **out)
+    return _common.ok(refresh=current, steps=runs.steps(data), **out)
 
 
 def _connect(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -1051,6 +1074,10 @@ def board(**kwargs: Any) -> dict:
                 data.pop(key, None)
             _save(vault_p, data)
             return _common.ok(disconnected=True, note="the page itself is not deleted; the owner deletes it")
+        if action == "begin":
+            return runs.begin(vault_p, data, kwargs)
+        if action == "decide":
+            return runs.decide(vault_p, data, kwargs)
         if action == "prepare":
             return _prepare(vault_p, data, kwargs)
         if action == "build":
@@ -1084,4 +1111,4 @@ def board(**kwargs: Any) -> dict:
             return _common.ok(settled=before - len(data["routes"]), open_routes=len(data["routes"]))
         if action == "refresh":
             return _refresh(vault_p, data, kwargs)
-    return _common.error("action must be status, connect, disconnect, prepare, build, published, apply, settle or refresh")
+    return _common.error("action must be status, connect, disconnect, begin, decide, prepare, build, published, apply, settle or refresh")

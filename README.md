@@ -19,7 +19,7 @@ TARS is built around a few core ideas:
 - Integrations are provider-agnostic: skills resolve a capability (calendar, tasks, meeting-recording, data-warehouse, analytics, design, documentation, project-tracker, etc.) and the registry picks the active server.
 - Extensions are workspace-installed modules for provider adapters, workflow playbooks, template packs, retrieval packs, and validators; even curated catalog extensions are copied into the user's workspace before use.
 - Office output (`.pptx`, `.docx`, `.xlsx`, `.pdf`, HTML) delegates to Anthropic's first-party rendering skills; TARS owns content structuring, brand application, companion notes, and workspace filing.
-- Tasks and durable memory always go through review before persistence.
+- Tasks that are clearly yours are tracked without asking, and plain facts are saved, logged and reversible. Unclear tasks, decisions and judgements about people wait for your yes.
 - Cold-start friction is addressed by progressive `/welcome`, seven onboarding personas, and graceful degradation when integrations are missing.
 - Wikilink hygiene is centralized: every `[[…]]` flows through `format_wikilink`; smart-quote and Obsidian-illegal links are rejected at the write side; legacy broken links can be repaired in bulk.
 - Startup context is time-aware instead of scan-heavy: a tiny `_system/activity-ledger.yaml` capsule tracks last use, intake gaps, overdue tasks, and active-set pressure.
@@ -101,7 +101,7 @@ Put raw files in `inbox/pending/` and say "process inbox" or run `/maintain inbo
 
 The plugin/workspace boundary is strict: plugin-shipped skills are read-only from a user's perspective, and any auto-created or user-tunable behavior lives in the workspace (`_system/install.yaml`, `_system/extensions.yaml`, `_system/user-model.md`, `_system/workflows.yaml`, `extensions/`).
 
-Existing workspaces do not need a manual migration for `3.7.3`. The first `/briefing` or `/lint` rebuilds the derived activity ledger; legacy `memory/tasks/` notes remain readable while new task workflows continue to use `tasks/`. Workspace extensions are installed under `extensions/` when first used, enabled matching extensions are loaded automatically before skill workflows run, and fail-closed extension ownership prevents local fallback writes for externalized capabilities.
+Existing workspaces do not need a manual migration. The first `/briefing` or `/lint` rebuilds the derived activity ledger; legacy `memory/tasks/` notes remain readable while new task workflows continue to use `tasks/`. Workspace extensions are installed under `extensions/` when first used, enabled matching extensions are loaded automatically before skill workflows run, and fail-closed extension ownership prevents local fallback writes for externalized capabilities.
 
 ## Quick start
 
@@ -144,6 +144,10 @@ TARS is designed to preserve signal and avoid silent drift:
 
 Start here depending on what you need:
 - [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for setup and first workflows
+- [docs/BOARD.md](docs/BOARD.md) for everything the day board does
+- [docs/COMMANDS.md](docs/COMMANDS.md) for every command, with an example of what to say
+- [docs/SETTINGS.md](docs/SETTINGS.md) for what you can change and how
+- [docs/EXTENSIONS.md](docs/EXTENSIONS.md) for connecting TARS to another task system or tool
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the current system model
 - [docs/KNOWLEDGE-MODEL.md](docs/KNOWLEDGE-MODEL.md) for living notes, records and which source wins
 - [docs/CAPTURE.md](docs/CAPTURE.md) for autonomy tiers, the sweep, proposals, focus areas and briefings
