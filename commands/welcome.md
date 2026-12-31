@@ -15,7 +15,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/welcome/SKILL.md` with the Read tool and foll
 it. The reference files it names are in the same folder: read the one for the current
 step before you say anything about that step.
 
-Do **not** look for the skill in the user's workspace: it holds no plugin files.
+Do **not** try to read the skill from the user's workspace: it holds no plugin files.
 
 ### Only when that file cannot be read
 
