@@ -1,63 +1,114 @@
 # Your day board
 
-The board is one private page with your day, the people waiting on you, the
-work you promised and what TARS did. You can use TARS from it most days: read,
-tap, copy a draft, done. It works on a computer and on a phone.
+One private page with your day, the people waiting on you, the work you promised and
+what TARS did. Most days it is all you need: read, tap, copy a draft, done. It works
+on a computer and on a phone.
 
 ## Get it
 
-1. Set up TARS with `/welcome` ([GETTING-STARTED.md](GETTING-STARTED.md)).
-2. Say: **set up my board**. TARS tells you what goes on the page and asks once.
+1. Set up TARS ([GETTING-STARTED.md](GETTING-STARTED.md)).
+2. Say **set up my board**. TARS tells you what goes on the page and asks once.
 3. Open the link. On a phone, add the page to your home screen.
 
-A new board is nearly empty and names one next step at a time: connect a
-calendar, connect your mail, let TARS run on a schedule, name what you are
-responsible for. Each comes with the words to say. You can also paste meeting
-notes on the **TARS** page and refresh.
+A new board is nearly empty and names one next step at a time, with the words to say.
+
+![A new board: nothing needs you yet, and one card offers to connect a calendar](images/board-first-day.png)
 
 ## The four pages
 
 | Page | Look here for |
 |---|---|
-| **Day** | What needs you first, quick questions, prepared meetings, what changed. The landscape rises where your calendar is full |
+| **Day** | What needs you, prepared meetings, what changed. The landscape rises where your calendar is full |
 | **People** | Who waits on whom. **Start the 1:1** shows only that person's list, so you can share your screen |
-| **Work** | What you promised, on a timeline, and your focus areas with the status you give them |
-| **TARS** | What it picked up without asking, what it did, and a place to paste notes |
+| **Work** | What you promised, on a timeline, and your focus areas |
+| **TARS** | Past answers and results, what TARS watches, preferences, and a place to paste notes |
 
-## What you can do
+An item opens on top of the page you are on. Closing it takes you back.
 
-- **Tap the circle** when something is done, wherever you did it. TARS stops
-  tracking it. **Undo** appears for a few seconds. It stays gone after every
-  refresh, and comes back only if someone asks you again.
-- **Open an item** for the story, the choices and the links to the original.
-  Lists, bold text and links that TARS writes are shown formatted.
-- **Copy a draft**, change it, and send it yourself. TARS never sends anything.
-  Your changes are kept, also on your other devices.
-- **Ask me later** puts a question away until tomorrow.
-- **Not worth tracking** asks for a reason, so you see less like it.
-- **Tell TARS anything** in the box at the bottom. Long text goes to your inbox
-  as notes to process.
+## The review
 
-TARS applies your taps the next time it runs. If an item changed in the
-meantime, your choice is not used and the board tells you.
+**Needs you** holds up to seven items, each with why it is there. The rest waits under
+**If you have time**. When you reach the end, the board says so, and names any source
+it could not read in full.
 
-If you keep tasks in another tool that TARS is connected to, closing a linked
-task on the board also closes it there at the next run, and finishing it there
-closes it on the board. If TARS could not update the other tool, the board says
-so and TARS tries again. Tasks TARS only tracks for you have no copy in the other
-tool until you ask for one.
+- **One at a time** shows one item after another. **Skip** leaves it on the list.
+- **Select** closes or postpones several at once. Questions and choices are left out,
+  because each needs its own answer.
+- **New** and **Updated** mark what you have not seen. Only a changed date, person,
+  time or choice, or a real development, counts as an update; new wording does not.
+  Opening an item clears the mark on all your devices.
+- **Since you last looked** sums up what was added, changed and closed.
 
-## Refresh
+![The board at midday: items marked New and Updated, and a card with what changed since the last visit](images/board-midday.png)
 
-The board updates when a scheduled run finishes. The refresh button at the top
-starts all of that work now: your taps, calendar, mail and messages, closing
-what is finished, new briefs and drafts. **It can take several minutes**, and
-it counts toward your Claude usage and the day's mail reading limit. The button
-shows the step it is on and a check mark when it is done. You can keep using the
-board meanwhile; a draft you are editing is not replaced.
+## With one item
 
-Your computer has to be awake with Claude open. If the button says
-**Waiting for TARS**, say **refresh my board** in Claude to start it at once.
+| You want to | Do this |
+|---|---|
+| Close it | Tap the circle, or **Handled**. It does not matter where you dealt with it |
+| Put it away | **Later**: tomorrow, next week, or before you next meet that person |
+| Say it is not needed | **Not needed**, with a reason, so you see less like it |
+| Ask about it | Type a question in its box. The answer appears on the item |
+| Check for news | **More**, **Check for news**. TARS reads up on that item only |
+| Add a follow-up, change the date, file it under a focus area | **More** |
+| Correct it | **More**, **Something here is wrong**. TARS corrects its notes and shows what it changed |
+| Reply | Copy the draft, change it, send it yourself. TARS never sends anything. Your edits are kept on all your devices |
+
+When two sources disagree, both versions are shown side by side with their dates.
+
+**Undo** appears for a few seconds after a tap. What you close stays closed after every
+refresh, and comes back only if someone asks you again.
+
+**In progress** lists what you asked for: saved, being worked on, or failed with the
+reason and **Try again**. "Done" for a task in another tool appears only after that tool
+confirmed it.
+
+## Meetings and people
+
+A prepared meeting says what it is for, what you agreed last time, what to raise and
+who owes what. If it moved, it says so. Once it is over, the same page has a box for
+notes: decisions, promises, or where the transcript is. Follow-ups come back for your
+yes or no. **End** in the 1:1 view asks the same; stop sharing your screen first.
+
+![The 1:1 view: one person's list with what to raise and what you owe them](images/board-one-to-one.png)
+
+What someone owes you stays quiet until it is late or holds something up.
+
+## Focus areas
+
+You set the status; TARS never does. It shows the next milestone, what is in the way
+and the decisions, and says for each line whether it came from you, from your task
+list or from its own reading.
+
+![The Work page: a timeline of promises above the list of focus areas](images/board-work.png)
+
+## In the evening
+
+From late afternoon the board may ask about things TARS cannot see: a call with no
+notes, a promise past its date. At most three a day, never the same one twice.
+Answer with one tap or a sentence, or don't. Each question says what TARS assumes
+without an answer, and an assumption is never saved as a fact. **Don't ask about this
+kind** makes that kind rare.
+
+**Worth knowing** is a note that joins two or more things TARS read. At most two a day.
+
+![The board in the evening: the review is done and one card asks about a meeting without notes](images/board-evening.png)
+
+## Keeping it current
+
+You rarely need to refresh. The board updates by itself:
+
+- **On your schedule.** The first run of the day prepares it. Later ones look for
+  changes and stop when there are none.
+- **After you ask something.** About a minute later, if the page may start runs.
+- **When you open it** and the last run was missed or is hours old.
+
+There are at most six automatic runs a day (`board.auto_runs_per_day`), and none on
+days you are away. **Refresh** at the top always works. It can take several minutes and
+counts toward your Claude usage. Your computer has to be awake with Claude open.
+
+The page can start runs only if you allowed it during setup. Without that, your taps
+wait for the next scheduled run, or say **apply my board taps** in Claude.
 
 | The board says | What to do |
 |---|---|
@@ -67,11 +118,28 @@ Your computer has to be awake with Claude open. If the button says
 | Refreshing, but no news for 10 minutes | Tap it and choose **Start again** |
 | TARS missed its last run | Say "refresh my board"; if it happens again, "check my TARS install" |
 | This is Monday's board | It has not run since. Refresh it |
+| This changed after you opened it | Your choice was not used. Look again and choose |
+
+## The TARS page
+
+- **Find an answer or result**: search what TARS answered, made and closed with you.
+- **What TARS watches**: each source, when it was last read in full, and what TARS
+  cannot see.
+- **Preferences**: how long the review is, whether clear tasks are tracked without
+  asking, how many questions a day and when, and how many runs start by themselves.
+- **What TARS has learned about you**: correct a line, or make TARS forget it.
+
+## Tasks in another tool
+
+If TARS is connected to your task tool, closing a linked task or changing its date on
+the board does the same there, for that task only. Finishing it there closes it here.
+Tasks TARS only tracks for you have no copy in the other tool until you ask for one.
 
 ## When you still talk to TARS in Claude
 
-The board covers the daily loop. Use a session to think something through,
-prepare a document, process a long meeting together, or change how TARS works.
+To think something through, prepare a document, process a long meeting together, or
+change how TARS works. Results you make there are kept on the TARS page. **More**,
+**Copy it, to continue in Claude** takes an item with you.
 
 ## Privacy
 
@@ -84,11 +152,12 @@ page from your Claude account.
 
 ## For contributors
 
-- The page is `templates/board/index.html`: one file, no data, nothing loaded
-  from elsewhere. TARS writes `board/*` to its database; the page writes `taps/*`,
-  `drafts/*`, `refresh/request` and `prefs/tour`.
-- `mcp__tars_vault__board` composes the documents and applies the taps. It makes
-  no network calls. State is in `_system/board.json`.
-- `python3 tests/board/preview.py` builds a demo with a fictional person's data
-  in `.dev/board/demo.html`. `python3 tests/test_board_page.py` uses it at four
-  widths when Chrome is installed.
+- The page is `templates/board/index.html`: one file, no data, nothing loaded from
+  elsewhere. TARS writes `board/*` to its database; the page writes `taps/*`,
+  `drafts/*`, `prefs/*` and `refresh/request`.
+- `mcp__tars_vault__board` composes the documents and applies the taps. It makes no
+  network calls. State is in `_system/board.json`.
+- `python3 tests/board/preview.py` builds a demo with a fictional person's data in
+  `.dev/board/demo.html`. `python3 tests/test_board_page.py` uses it like a person
+  would, at four widths and three times of day, when Chrome is installed.
+- `python3 tests/board/screenshots.py` makes the pictures in `docs/images/` again.

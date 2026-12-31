@@ -1,15 +1,17 @@
 # Using TARS away from your desk
 
-**The easiest way is your board** ([BOARD.md](BOARD.md)): open it on your phone,
-tap off what is done, answer questions, copy drafts, and type or paste anything
-for TARS. Say "set up my board" in Claude on your computer, then add the page
-to your phone's home screen. The rest of this page is for capturing from other
-places.
+**Use your board** ([BOARD.md](BOARD.md)). Say "set up my board" in Claude on your
+computer, open the link on your phone and add the page to the home screen. There you
+can close items, answer questions, ask one, copy drafts, and keep notes from a call:
+type or dictate a few lines, and follow-ups come back for your yes or no.
 
-TARS keeps its state in a local Markdown workspace and does its work in
-scheduled runs and in sessions on the machine that holds that workspace. Away
-from your desk you do not drive TARS directly; you **capture** into a source the
-sweep reads, and you **read** what scheduled runs prepared.
+<img src="images/board-note-phone.png" alt="On a phone: a box to keep notes from a talk, with a few dictated lines in it" width="250">
+
+If you allowed the page to start runs, TARS works on your taps about a minute later.
+Otherwise they wait for the next scheduled run. Either way your computer has to be
+awake with Claude open, because TARS works there and not on the phone.
+
+The rest of this page is for capturing from other places.
 
 ## Capture
 
@@ -28,16 +30,15 @@ are tracked, and everything else waits for your yes. Nothing is sent or posted o
 
 ## Read
 
-Scheduled `briefing-prepare` and `weekly-prepare` runs write draft briefings to
-`journal/` before you start. Read them on any device that can see the
-workspace files. The conversation half ("brief me") happens in your next
-session, starting from that draft.
+The first `board-refresh` run of the day prepares the board and writes the briefing
+note to `journal/`. Without a board, `briefing-prepare` and `weekly-prepare` write the
+note. Read it on any device that can see the workspace files.
 
 ## Set it up
 
 1. Choose job times in the `schedule` setting and say "set up my schedules"
-   ([SETTINGS.md](SETTINGS.md)). A sweep two or three times a working day keeps
-   captures fresh.
+   ([SETTINGS.md](SETTINGS.md)). With a board, two or three `board-refresh`
+   runs a working day are enough: later runs are light and stop when nothing is new.
 2. Make the workspace folder reachable from your phone if you want to drop files
    into `inbox/pending/` or read drafts; any file-sync service works because
    TARS only needs the files.
@@ -46,9 +47,8 @@ session, starting from that draft.
 
 ## Limits
 
-- Captures are processed at the next scheduled sweep, not instantly.
+- Captures in other places are processed at the next scheduled run, not instantly.
 - Proposals need your yes, on the board or in a session, before they become tasks.
-- The board's refresh needs your computer awake with Claude open.
 - Do not put secrets in captures. TARS scans content against your guardrails
   before writing it and will not copy a blocked match into the workspace, but
   the source system still holds it.

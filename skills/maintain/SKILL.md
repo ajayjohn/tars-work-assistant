@@ -125,3 +125,5 @@ only write path.
 - Questions about what no source shows follow
   `skills/core/references/context.md`: few, each with a safe assumption.
 - Heavy scans belong here, not in SessionStart.
+- **With a connected board**, keep the finished result there: `board(action="result")`
+  as `skills/board/references/update.md` says.

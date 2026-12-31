@@ -80,6 +80,8 @@ fills a gap with invented detail.
 - **Missing calendar or recording provider**: one line per core →
   "Degradation messaging convention", then continue with the owner's date.
 - Report every error in the output summary, even when the run completed.
+- **With a connected board**, keep the finished result there: `board(action="result")`
+  as `skills/board/references/update.md` says.
 
 ## References
 

@@ -159,9 +159,8 @@ def check_create_delegation(errors: list[str]) -> None:
 
 
 def check_welcome_probe(errors: list[str]) -> None:
-    welcome = (ROOT / "skills" / "welcome" / "SKILL.md").read_text(encoding="utf-8")
-    if "templates/brand-guidelines.md" not in welcome:
-        fail("skills/welcome/SKILL.md does not reference the brand-guidelines template", errors)
+    if "templates/brand-guidelines.md" not in skill_text("welcome"):
+        fail("skills/welcome does not reference the brand-guidelines template", errors)
 
 
 def main() -> int:

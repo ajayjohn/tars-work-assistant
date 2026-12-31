@@ -57,6 +57,7 @@ template when it is missing, backs up the old file and logs the change.
 | `questions.ask_at` | string | `16:00` | Time of day, in your time zone, from which the end-of-day questions are shown |
 | `questions.outside` | string | empty | Where things happen that never get written down (calls, site visits), in your own words |
 | `sweep.light_reads` | int | 5 | Message bodies read in one light board run, within the sweep budget |
+| `board.review_limit` | int | 7 | Items in **Needs you** on the board; the rest waits below it |
 | `board.auto_runs_per_day` | int | 6 | Runs a schedule or the page may start in a day; your own Refresh is never limited |
 | `sessions.excluded_projects` | list | empty | Working directories whose sessions are never digested |
 | `staleness.fresh_days` | int | 30 | Items active within this many days are fresh |

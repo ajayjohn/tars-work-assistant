@@ -46,6 +46,19 @@ Use this checklist whenever you change the framework. TARS is opinionated and th
   scores each against the rubric. A skill that stops beating the bare model is
   retired, not patched.
 
+## If you change the board
+
+- The page is `templates/board/index.html`: one file that loads nothing from elsewhere
+  and carries no company's look. The helper side is `tools/board*.py`; what a run
+  does is in `skills/board/`
+- Look at it: `python3 tests/board/preview.py`, then open `.dev/board/demo.html` at phone
+  and desktop width, light and dark
+- Run `python3 tests/test_board_page.py` (needs Chrome) and
+  `python3 mcp/tars-vault/tests/test_board.py`
+- When the page looks different, make the pictures again with
+  `python3 tests/board/screenshots.py` and look at each one
+- Keep the light run light: `test_board_review.py` limits how much a run has to load
+
 ## If you change templates, schemas, or system files
 
 - Keep `templates/`, `templates/system/schemas.yaml`, and the relevant skill instructions in sync (workspace system seeds live in `templates/system/`; the repository has no `_system/` folder)

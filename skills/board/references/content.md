@@ -16,6 +16,8 @@ that do not change what the owner does.
 - `sources`: each source with how far it was read. Say plainly what was missed.
 - `moved`: up to three things that changed since yesterday and matter.
 - `ahead`: up to six dated things in the next weeks.
+- `away` (beside `day`): days the owner is away, `[{start, end}]`. No automatic run
+  starts on them.
 
 ## Items
 
@@ -42,6 +44,9 @@ and its options are not shown again. Draft what they chose.
 - `section: "first"` for at most eight items: someone is blocked, it is due
   today, or it cannot wait until tomorrow. List them in the order you would do
   them. `later` for useful but not urgent; `ahead` for work prepared early.
+- `why`: why it needs the owner now, in a few words ("Ines asked twice"). The
+  helper picks at most `board.review_limit` (7) for the review and fills in a
+  reason when you give none; the rest waits under "If you have time".
 - `title`: what it is about, with the person's name ("Ines needs the price
   list"). `sub`: why now, or what is ready.
 - `body`: the story in one to three short paragraphs. What was asked, what
@@ -51,8 +56,23 @@ and its options are not shown again. Draft what they chose.
 - `options` when there is a real choice: at most four, each something TARS can
   then do or draft; mark one `suggested` and say why in its `note`.
 - `links`: the original message or document (https only).
-- Meetings (`kind: "meeting"`, `time`): what it is for, what was agreed last
-  time, what to raise.
+- Meetings (`kind: "meeting"`, `time`, `event`: the calendar id): `purpose` in one
+  line, `last_agreed` when a record shows it, `talk` (up to eight points to
+  raise), and `moved_from` when it moved since the last run. What people owe each
+  other is added by the page. Leave a field out rather than guess.
+- Something someone else owes: `blocks` when it holds something up (then it comes
+  into the review), and `next_check`, the day to look again. Until then the page
+  leaves the owner alone.
+- `run_link`: the https address of the chat that made this, only when you know it.
+
+## What is new
+
+The page marks an item "Updated" when its date, person, time or choices change; you
+do nothing for that. `evidence` is what the text rests on (message ids and dates);
+pass it with every item. While it is the same, the helper keeps the old text, so do
+not write it again. `change` is one line on what happened ("Oskar moved the test to
+March"): only with new evidence, and only when it changes what the owner would do.
+New wording is never a change.
 
 ## Format
 
@@ -73,7 +93,8 @@ draft is fine without asking; sending never is.
 
 ## People and work
 
-- `people`: a `line` such as "1:1 on Thursday". Things to raise belong in the
+- `people`: a `line` such as "1:1 on Thursday" and `next`, the date of the next
+  meeting with them (an item can wait for it). Things to raise belong in the
   queue as `discussion` points, so the owner can tick them off; use `raise`
   only for a remark that needs no tick.
 - What a person promised the owner is a queue task with `owed_by: "them"`.
@@ -84,4 +105,8 @@ draft is fine without asking; sending never is.
   lasted more than a week, and the owner is answerable for the outcome. Say
   which of these hold in `why`. `left_out`: what came close, and why not.
 - `work.sees`: facts per focus area. Never a verdict: the owner sets the status.
+- `work.plan`: per focus area `next` (one milestone), `blockers` and `decisions`,
+  each `{text, date?, from}`. `from` is `you` when the owner said it, `tasks` when a
+  task system holds it, `tars` when you concluded it. The page shows which.
+- A part of `work` you leave out stays as it was; pass an empty list to clear it.
 - `log`: one line per source or action.

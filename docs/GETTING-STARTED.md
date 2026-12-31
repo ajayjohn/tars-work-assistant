@@ -62,6 +62,8 @@ computer must be awake with Claude open.
 A new board names one next step at a time, with the words to say. These are the
 same steps as above. Everything the board does is in [BOARD.md](BOARD.md).
 
+![A new board: nothing needs you yet, and one card offers to connect a calendar](images/board-first-day.png)
+
 ## When a step fails
 
 Start with **check my TARS install** (`/doctor`). It repairs what it safely can,

@@ -105,6 +105,8 @@ Subagents are for independent read-heavy gathering only; their briefs are in
   day, and only when nothing more urgent (such as a missing calendar on a
   meeting-heavy day) needs the slot.
 - No generic setup nags, no command catalogs.
+- **With a connected board**, keep the finished result there: `board(action="result")`
+  as `skills/board/references/update.md` says.
 
 ## References
 

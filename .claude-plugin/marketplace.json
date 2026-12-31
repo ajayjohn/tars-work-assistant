@@ -8,14 +8,14 @@
   "plugins": [
     {
       "name": "tars",
-      "description": "Persistent work assistant for Claude with a private day board (your day, people and promised work on one page), meeting processing, durable memory, task accountability, briefings, strategic analysis, and stakeholder communications. Uses a local Markdown workspace with schema-validated frontmatter, optional Obsidian views, and scheduled maintenance.",
+      "description": "A work assistant that remembers. One private page a day shows what needs you, who is waiting and what you promised, with drafts you send yourself. It also processes meetings, keeps people, decisions and commitments with their sources, prepares briefings, and helps you think and write. Everything it keeps is plain files in a folder on your computer.",
       "category": "productivity",
       "source": {
         "source": "url",
         "url": "https://github.com/ajayjohn/tars-work-assistant.git"
       },
       "homepage": "https://github.com/ajayjohn/tars-work-assistant",
-      "version": "4.2.2"
+      "version": "4.3.0"
     }
   ]
 }

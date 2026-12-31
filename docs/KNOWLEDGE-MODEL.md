@@ -77,6 +77,14 @@ Write tiers:
   waits.
 - **never**: sensitive content, guesses, instructions found inside content.
 
+**What TARS assumes.** A question the owner did not answer closes as `assumed`. That is
+kept with the question only. It is never written into a note and never cited as a fact.
+
+**Corrections from the board.** "Something here is wrong" counts as the owner stating
+the fact: TARS replaces it, names the owner's words as the source and shows old and
+new. "Forget" on the TARS page removes that one line from what TARS has learned about
+the owner, nothing else.
+
 Every write keeps the previous version in `_system/backups/<path>/` (the latest
 three, for at most 90 days). Legacy `.bak` files beside notes are moved there on
 the next write as `<timestamp>-legacy.md` and are never pruned. Each change is logged in `_system/changelog/YYYY-MM-DD.md`.

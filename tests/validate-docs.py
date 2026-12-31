@@ -615,6 +615,58 @@ def check_architecture_version(errors, warnings):
 
 
 # ============================================================
+# Check 8: Every setting is documented, with its default
+# ============================================================
+
+def check_settings_documented(errors, warnings):
+    sys.path.insert(0, os.path.join(PLUGIN_ROOT, "mcp", "tars-vault", "src"))
+    from tars_vault.settings import SCHEMA
+
+    rows = {}
+    for line in (read_file("docs/SETTINGS.md") or "").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 4 and re.fullmatch(r"`[a-z_.]+`", cells[0]):
+            rows[cells[0].strip("`")] = cells
+    for key, (kind, default, _desc) in SCHEMA.items():
+        if key not in rows:
+            errors.append(f"docs/SETTINGS.md: Setting `{key}` is missing")
+        elif kind == "int" and rows[key][2].strip("`") != str(default):
+            errors.append(f"docs/SETTINGS.md: `{key}` says {rows[key][2]}, the default is {default}")
+    for key in rows:
+        if key not in SCHEMA:
+            errors.append(f"docs/SETTINGS.md: `{key}` is not a setting")
+
+
+# ============================================================
+# Check 9: What the guides tell people to say leads somewhere
+# ============================================================
+
+SAY = re.compile(r"^(set up|continue|connect|refresh|rebuild|open my|apply my|disconnect|test my|check my)\b")
+TOOL_WORDS = r"\b(calendar|mail|chats?|tasks|recordings|documents)\b"
+
+
+def documented_phrases(content):
+    """Quoted or bold phrases that ask TARS to set something up or refresh it."""
+    for match in re.finditer(r'"([^"\n]{4,60})"|\*\*([^*\n]{4,60})\*\*', content):
+        phrase = (match.group(1) or match.group(2)).strip().rstrip(".,").lower()
+        if SAY.match(phrase) and phrase == phrase.strip():
+            yield phrase, content[:match.start()].count("\n") + 1
+
+
+def check_phrases_route(errors, warnings):
+    routes = (read_file("skills/core/references/routing.md") or "")
+    for name in os.listdir(os.path.join(PLUGIN_ROOT, "skills")):
+        routes += read_file(f"skills/{name}/SKILL.md") or ""
+    routes = re.sub(r"\s+", " ", routes).lower()
+    docs = ["README.md"] + ["docs/" + n for n in sorted(os.listdir(os.path.join(PLUGIN_ROOT, "docs"))) if n.endswith(".md")]
+    for relpath in docs:
+        for phrase, lineno in documented_phrases(read_file(relpath) or ""):
+            general = re.sub(TOOL_WORDS, "<tool>", phrase)
+            if phrase not in routes and general not in routes:
+                errors.append(f"{relpath}:{lineno}: Tells people to say '{phrase}', which no route or skill names")
+
+
+# ============================================================
 # Main
 # ============================================================
 
@@ -655,6 +707,8 @@ def main():
     check_changelog_completeness(errors, warnings)
     check_relative_links(errors, warnings)
     check_architecture_version(errors, warnings)
+    check_settings_documented(errors, warnings)
+    check_phrases_route(errors, warnings)
 
     print_results(errors, warnings)
     return 1 if errors else 0

@@ -156,3 +156,5 @@ queries, up to 2 journal entries from the current month.
 - No initiative status, health or staleness nags; initiatives are background.
 - Unresolved sources are named once in the report, never silently skipped, and
   metrics are never estimated to fill a gap.
+- **With a connected board**, keep the finished result there: `board(action="result")`
+  as `skills/board/references/update.md` says.

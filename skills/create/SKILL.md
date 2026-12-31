@@ -185,3 +185,5 @@ partial, error).
 - Never fill a requirements gap with an invented target, owner or date: tag
   it `[assumption]` or give it a disposition (blocker, fast-follow, accepted
   trade-off).
+- **With a connected board**, keep the finished result there: `board(action="result")`
+  as `skills/board/references/update.md` says.

@@ -1,5 +1,61 @@
 # Changelog
 
+## v4.3.0 (2026-12-30)
+
+The board becomes the main way to use TARS, updates cost far less, and setup guides you
+one step at a time.
+
+### Added
+
+- **A review with an end.** "Needs you" holds seven items at most, each with why it is
+  there. Go one at a time or select several; the rest waits below. The board says when
+  you are through, and names any source it could not read in full.
+- **New, Updated and "Since you last looked".** Only a changed date, person, time or
+  choice, or a development with evidence, counts as news. New wording does not.
+- **Ask, check, correct, add a follow-up** on any item. Answers appear on the item and
+  stay in the history on the TARS page.
+- **Receipts.** "In progress" shows what you asked for. A failure gives its reason and
+  "Try again". A task in another tool counts as done only after that tool confirms it.
+- **Meetings and 1:1s.** Purpose, last agreements, what to raise and who owes what. After
+  a meeting, a box for notes; follow-ups come back for your yes.
+- **What TARS cannot see.** At most three questions a day, each with what TARS assumes
+  without an answer. An assumption is never saved as a fact. "Worth knowing" notes join
+  at least two sources, two a day at most.
+- **The TARS page** has past answers and results, what TARS watches, preferences, and what
+  it has learned about you, which you can correct or make it forget.
+- **Guided setup** that looks at what already works, continues at the first open step and
+  proves each connection with one small read. For a tool without a connection, TARS
+  helps to build one: new guide `docs/CONNECT-YOUR-TOOLS.md`.
+- **Pictures** in the README and guides, made from invented data by
+  `tests/board/screenshots.py`.
+
+### Changed
+
+- **Runs are sized by what is new.** The first run of a day prepares it. Later ones list
+  the sources, compare, and stop when nothing changed. Unchanged items keep their text.
+- **Two scheduled jobs are enough** with a board: `board-refresh` and
+  `weekly-maintenance`. Your own schedule changes only after your yes.
+- The page may start a run after a tap or when it is out of date, if you allow it. Six
+  automatic runs a day at most (`board.auto_runs_per_day`); Refresh always works.
+- Results made in Claude, such as a document or a processed meeting, are kept on the board.
+- New settings: `board.review_limit`, `board.auto_runs_per_day`, `sweep.light_reads`,
+  `questions.per_day`, `questions.ask_at`, `questions.outside`, `insights.per_day`.
+- The README and guides are rewritten to be shorter and to start from what you can do.
+- The plugin files no longer carry an email address; contact is through GitHub issues.
+
+### Fixed
+
+- Setting TARS up in the evening could count as the next day in the check for days
+  without notes.
+- A later run could wipe suggestions and people the first run had prepared.
+- Undoing several taps at once could leave one of them closed for a moment.
+
+### Updating
+
+Update the plugin, restart Claude, then say "refresh my board". TARS publishes the new
+page to the same address. Closed items, drafts, settings and extensions stay as they are.
+Say "set up my schedules" to see the lighter schedule.
+
 ## v4.2.2 (2026-12-30)
 
 The board is easier to read.

@@ -18,7 +18,8 @@ process a meeting, remember this, draft a message, create an artifact, and
 clean up my workspace. Include one "Recommended next step": call `mcp__tars_vault__setup_status`, and when
 it returns a `next`, recommend that step with its exact phrase (`say`) and what it
 gives. When setup is finished, recommend one workflow from what the workspace
-already holds. For "connect", "setup" or "what can TARS see", show each connection
+already holds. When a board is connected, say that it
+also takes questions, corrections and notes from calls ("open my board"). For "connect", "setup" or "what can TARS see", show each connection
 as Working, Needs you or Not used.
 
 End with: "Tip: slash commands are shortcuts. You can also type natural-language requests like 'process everything in my inbox' or 'what should I focus on today.'"

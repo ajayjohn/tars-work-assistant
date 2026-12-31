@@ -96,7 +96,7 @@ prompt, or the run says it is unattended). Follow that contract.
 - **Unattended manage**: read and report only; complete, archive, promote or
   reprioritize nothing. One exception: a task the owner closed or reopened on
   their board. That tap is their approval for that one task
-  (`skills/board/references/refresh.md`, "Taps on linked tasks").
+  (`skills/board/references/routes.md`, "Taps on linked tasks").
 
 ## Proposals
 

@@ -42,5 +42,5 @@ it is; the next briefing starts from it.
 ## The board
 
 When `board(action="status")` says a page is connected, finish with the short
-update in `skills/board/references/refresh.md`, so the owner sees the result
+update in `skills/board/references/update.md`, so the owner sees the result
 there too. Inside a full board refresh skip this: that run updates it.

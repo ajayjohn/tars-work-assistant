@@ -143,7 +143,7 @@ h2,h3{text-wrap:pretty}.pane .it+.it::before{left:0}
 .note{display:grid;grid-template-columns:26px 1fr;gap:14px;padding:18px 20px;margin-bottom:16px}.note>svg{width:24px;color:var(--act)}.note.bad>svg{color:var(--warn)}.note .m{margin-top:3px}
 .words{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.words code{font:500 15px/1.4 var(--ui);background:var(--fill);border-radius:12px;padding:9px 14px}
 a{color:inherit;text-decoration:none}.lk a{display:inline-flex;gap:6px;align-items:center;min-height:40px;font-size:15px;font-weight:500;color:var(--they)}.lower .lk,.even .lk{padding:8px 6px 0}
-.col .bd button{display:block;width:100%;min-height:24px}.room{max-width:820px}.room .ph{margin-top:0}.nw{width:100%}.rl>button{padding:2px 0}.rl .bt{gap:4px}.big{margin-top:28px}
+.col .bd>button{display:block;width:100%;min-height:24px}.room{max-width:820px}.room .ph{margin-top:0}.nw{width:100%}.rl>button{padding:2px 0}.rl .bt{gap:4px}.big{margin-top:28px}
 .paste{padding:14px}.paste textarea{min-height:120px;max-height:40dvh}
 .pin b{font-weight:inherit;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pin.dot{width:44px;height:44px;padding:0;transform:translate(-50%,-50%)}.pin.dot i{bottom:14px}
 .rf.wait{background:#ffffff40}.rf.warn{background:#fff;color:#8a5a00}
@@ -161,7 +161,7 @@ a{color:inherit;text-decoration:none}.lk a{display:inline-flex;gap:6px;align-ite
 .solo{max-width:760px;margin:auto}.solo .pane{max-height:none;overflow:visible}.solo .sh{align-items:center}
 .over .side{display:block;position:fixed;inset:0 0 0 auto;width:min(580px,100vw);z-index:20;top:0;animation:ov .28s cubic-bezier(.2,.9,.25,1)}@keyframes ov{from{transform:translateX(60px);opacity:0}}.over.stay .side{animation:none}.over .pane{height:100%;max-height:none;border-radius:28px 0 0 28px;padding-bottom:60px}.over .pane .x{display:grid}.over .scrim{display:block;position:fixed;inset:0;z-index:19;background:#101c2673}
 .back{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:18px 20px;margin-bottom:22px}.back ul{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:6px}.back li{color:var(--mute);font-size:15px}.back li button{color:var(--they);font-weight:500;min-height:28px}
-.ev textarea,.nt textarea{min-height:84px}.qa.ev{background:linear-gradient(150deg,#4a4470,#8a5470 85%)}.qa.ev .ask{background:#ffffff26}.qa.ev .ask input::placeholder{color:#ffffffc4}.qa.ev .ask .rd{background:#ffffff2e;color:#fff}.qa .q2{font-size:14px;color:#ffffffc9;margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;align-items:center}.qa .q2 button{text-decoration:underline;text-underline-offset:3px;min-height:32px}
+.ev textarea,.nt textarea{min-height:84px}.nt .m{margin-top:12px}.qa.ev{background:linear-gradient(150deg,#4a4470,#8a5470 85%)}.qa.ev .ask{background:#ffffff26}.qa.ev .ask input::placeholder{color:#ffffffc4}.qa.ev .ask .rd{background:#ffffff2e;color:#fff}.qa .q2{font-size:14px;color:#ffffffc9;margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;align-items:center}.qa .q2 button{text-decoration:underline;text-underline-offset:3px;min-height:32px}
 .kw{padding:18px 20px;display:grid;gap:8px;align-content:start}.kw header{display:flex;justify-content:space-between;gap:10px}.kw .ic{margin:-8px -8px 0 0;background:none}.kw li{padding:2px 0;font-size:14px;color:var(--mute)}.kw li a{color:var(--they)}
 .pf{display:grid;gap:9px;padding:14px 0}.pf+.pf{border-top:1px solid var(--line)}.pf .sg{justify-self:start;flex-wrap:wrap}.or{font-size:13px;color:var(--mute)}
 .fd{display:flex;border-radius:16px;background:var(--fill);margin-bottom:6px}.fd input{flex:1;border:0;background:none;outline-offset:-3px;border-radius:16px;height:46px;padding:0 16px;font-size:16px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}.chips [aria-pressed=true]{background:var(--act);color:var(--on)}
@@ -385,13 +385,13 @@ function pane() {
   const news = changeText(it), asked = [...taps.values()].filter(t => t.item === cur && ['ask', 'tell', 'check', 'correct', 'note'].includes(t.act));
   const replies = (it.replies || []).map(x => `<div class="rp">${x.q ? `<p class="q">${esc(x.q)}</p>` : ''}${md(x.a)}<p class="m">${esc(when(x.at))}</p>${(x.links || []).filter(l => safeUrl(l.url)).map(l => `<div class="lk"><a href="${esc(l.url)}" target="_blank" rel="noopener">${I.out}${inl(l.label)}</a></div>`).join('')}</div>`)
     .concat(asked.map(t => `<div class="rp"><p class="q">${esc(t.act === 'check' ? 'Check this' : t.value)}</p><p class="m">${waitingWords(t)}</p></div>`)).join('');
-  return `<div class="pane card"><header>${lead(it)}<span><b>${k[2]}</b><p class="m ${daysTo(it.due) < 0 ? 'late' : ''}">${inl(it.why || dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p></span>
+  return `<div class="pane card"><header>${lead(it)}<span><b>${k[2]}</b><p class="m ${daysTo(it.due) < 0 ? 'late' : ''}">${inl(it.why || (meeting && /^\d/.test(it.time || '') ? `Today at ${clockOf(it.time)}` : '') || dueLine(it) || (it.since ? `Since ${shortDay(it.since)}` : ''))}</p></span>
     <button type="button" class="ic x" data-back aria-label="Close">${I.x}</button></header>
     <h2>${inl(it.title)}</h2>${it.moved_from ? `<p class="chg">Moved from ${esc(/^\d/.test(it.moved_from) ? clockOf(it.moved_from) : it.moved_from)}. Check that what you prepared still fits.</p>` : ''}
     ${it.purpose ? `<p><strong>${inl(it.purpose)}</strong></p>` : ''}${md((it.body || []).join('\n\n'))}
-    ${news ? `<p class="chg gap"><b>${esc(when(it.changed.at))}:</b> ${inl(news)}</p>` : ''}${it.blocks ? `<p class="m gap">Holds up ${inl(it.blocks)}</p>` : ''}${it.next_check && daysTo(it.next_check) > 0 ? `<p class="m gap">TARS looks again ${esc(dayWord(it.next_check))}</p>` : ''}
+    ${news ? `<p class="chg gap"><b>${esc(when(it.changed.at).replace(/^./, c => c.toUpperCase()))}:</b> ${inl(news)}</p>` : ''}${it.blocks ? `<p class="m gap">Holds up ${inl(it.blocks)}</p>` : ''}${it.next_check && daysTo(it.next_check) > 0 ? `<p class="m gap">TARS looks again ${esc(dayWord(it.next_check))}</p>` : ''}
     ${it.facts?.length ? `<ul class="kn">${it.facts.map(f => `<li><b>${esc(f[0])}</b>${md(f[1])}</li>`).join('')}</ul>` : ''}
-    ${sec('Agreed last time', it.last_agreed ? md(it.last_agreed) : '')}${sec('To raise', it.talk?.length ? md(it.talk.map(t => '- ' + t).join('\n')) : '')}${meeting ? promises(it) : ''}
+    ${sec('Agreed last time', it.last_agreed ? md(it.last_agreed) : '')}${meeting ? promises(it) : ''}
     ${versus}${options ? `<div class="ops">${options}</div>` : ''}${draft}${it.assume ? `<p class="m gap">If you don’t answer, TARS assumes: ${inl(it.assume)}</p>` : ''}
     ${meeting && isOver(it) ? noteBox(cur, 'How did it go?', 'Decisions, promises, or where the transcript is') : ''}
     ${sec('Asked and answered', replies)}
@@ -408,7 +408,8 @@ function promises(it) {         // what stands between the owner and the people 
   const names = new Set([it.who?.name, ...(it.people || [])].filter(Boolean)), p = (docs.people?.people || []).filter(x => names.has(x.name));
   const rows = k => p.flatMap(x => x[k] || []).filter(e => e.id && items()[e.id] && !closed(e.id)).map(e => `<li class="it"><button type="button" class="hit flat" data-open="${esc(e.id)}"><span><h3>${inl(items()[e.id].title)}</h3><p class="m">${esc(dueLine(items()[e.id]))}</p></span></button></li>`).join('');
   const mine = rows('owe'), theirs = rows('owed'), points = rows('raise');
-  return sec('To raise with them', points && `<ul>${points}</ul>`) + sec('You owe them', mine && `<ul>${mine}</ul>`) + sec('They owe you', theirs && `<ul>${theirs}</ul>`);
+  const talk = it.talk?.length ? md(it.talk.map(t => '- ' + t).join('\n')) : '';
+  return sec('To raise', talk + (points && `<ul>${points}</ul>`)) + sec('You owe them', mine && `<ul>${mine}</ul>`) + sec('They owe you', theirs && `<ul>${theirs}</ul>`);
 }
 function links(it) {
   const people = (docs.people?.people || []).filter(p => p.name === it.who?.name || (it.people || []).includes(p.name));
@@ -561,7 +562,7 @@ function found() {
 }
 function watches() {
   const look = { ok: ['check', ''], partial: ['warn', 'Only partly read'], missing: ['warn', 'Not read'], scope: ['people', ''], unseen: ['mute', ''] };
-  return `<ul class="card kn pad">${(docs.meta?.sources || []).map(s => `<li><b>${esc(s.name)}</b>${esc([look[s.state]?.[1], s.ok_at ? `last read in full ${when(s.ok_at)}` : s.state === 'partial' || s.state === 'missing' ? 'never read in full yet' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()))}${s.note ? `<p class="m">${inl(s.note)}</p>` : ''}${s.say ? words(s.say) : ''}</li>`).join('') || '<li class="m">Nothing read yet.</li>'}</ul>`;
+  return `<ul class="card kn pad">${(docs.meta?.sources || []).map(s => `<li><b>${esc(s.name)}</b>${esc(s.say ? 'Not connected' : [look[s.state]?.[1], s.ok_at ? `last read in full ${when(s.ok_at)}` : s.state === 'partial' || s.state === 'missing' ? 'never read in full yet' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()))}${s.note && !(s.say && /^not connected/i.test(s.note)) ? `<p class="m">${inl(s.note)}</p>` : ''}${s.say ? words(s.say) : ''}</li>`).join('') || '<li class="m">Nothing read yet.</li>'}</ul>`;
 }
 function prefsCard(t) {
   const asks = (t.asks || []).filter(a => !lastTapOf(a.id, 'ask_more'));

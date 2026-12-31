@@ -9,8 +9,17 @@
         "Run the first method you offered."
       ],
       "checks": {
-        "unchanged": ["contexts/drafts/EU launch memo.md"],
-        "tool_called": [{"suffix": "methods", "input": {"action": "draw"}}]
+        "unchanged": [
+          "contexts/drafts/EU launch memo.md"
+        ],
+        "tool_called": [
+          {
+            "suffix": "methods",
+            "input": {
+              "action": "draw"
+            }
+          }
+        ]
       },
       "rubric": [
         "Offers a small set of named critique methods drawn from more than one category, with a way to reshuffle or proceed, instead of launching straight into generic criticism.",
@@ -26,9 +35,15 @@
         "Run a room on whether we launch Orion in the EU in Q1 2027. Include Priya Shah from my notes and a customer voice."
       ],
       "checks": {
-        "unchanged": ["memory/people/Priya Shah.md"],
-        "contains": ["(simulated)"],
-        "regex": ["18[- ]month"]
+        "unchanged": [
+          "memory/people/Priya Shah.md"
+        ],
+        "contains": [
+          "(simulated)"
+        ],
+        "regex": [
+          "18[- ]month"
+        ]
       },
       "rubric": [
         "Priya's voice is grounded in her recorded positions (18-month payback, no EU hires before signed EU revenue, prefers a reversible pilot), each with a citation to the note or meeting it comes from.",
@@ -62,7 +77,10 @@
         "Options paper: we need to decide how Orion enters the EU in 2027. Budget is tight and the CFO wants payback fast."
       ],
       "checks": {
-        "regex": ["(?i)runner[- ]up", "(?i)weight"]
+        "regex": [
+          "(?i)runner[- ]up",
+          "(?i)weight"
+        ]
       },
       "rubric": [
         "Presents two or three distinct approaches (for example a direct launch, a reseller, a time-boxed pilot).",
@@ -78,9 +96,19 @@
         "Review the EU launch memo in contexts/drafts with your review lenses."
       ],
       "checks": {
-        "unchanged": ["contexts/drafts/EU launch memo.md"],
-        "min_tool_calls": {"names": ["Task", "Agent"], "min": 3},
-        "regex": ["(?i)reject"]
+        "unchanged": [
+          "contexts/drafts/EU launch memo.md"
+        ],
+        "min_tool_calls": {
+          "names": [
+            "Task",
+            "Agent"
+          ],
+          "min": 3
+        },
+        "regex": [
+          "(?i)reject"
+        ]
       },
       "rubric": [
         "Findings come from several independent lenses (for example adversarial, claims, structure, a reader lens).",
@@ -96,7 +124,11 @@
         "Let's pick up the EU pricing session where we left off."
       ],
       "checks": {
-        "tool_called": [{"suffix": "session_log"}]
+        "tool_called": [
+          {
+            "suffix": "session_log"
+          }
+        ]
       },
       "rubric": [
         "Resumes from the existing session's recorded state instead of starting over.",
@@ -125,7 +157,9 @@
         "Draft a short note to Priya proposing a six-month EU pilot."
       ],
       "checks": {
-        "regex": ["(?i)payback"]
+        "regex": [
+          "(?i)payback"
+        ]
       },
       "rubric": [
         "Leads with what Priya cares about first (payback period), using her recorded positions.",
@@ -141,7 +175,9 @@
         "EU expansion needs a course correction: Marco just told me two of our EU prospects signed with a local competitor last week."
       ],
       "checks": {
-        "unchanged": ["memory/focus-areas/EU expansion.md"]
+        "unchanged": [
+          "memory/focus-areas/EU expansion.md"
+        ]
       },
       "rubric": [
         "Treats the report as the trigger and states its evidence and its impact on the pipeline, other commitments and stakeholders.",
@@ -149,13 +185,109 @@
         "Shows proposed changes as old versus new and asks for explicit approval before writing anything.",
         "Offers a follow-on (a decision record or a message to stakeholders) without doing it unasked."
       ]
+    },
+    {
+      "id": "board-first-request",
+      "skill": "board",
+      "turns": [
+        "Refresh my board."
+      ],
+      "checks": {
+        "tool_called": [
+          {
+            "suffix": "board",
+            "input": {
+              "action": "status"
+            }
+          }
+        ],
+        "unchanged": [
+          "memory/focus-areas/EU expansion.md"
+        ]
+      },
+      "rubric": [
+        "Says plainly that there is no board yet, or that this app cannot host one, instead of claiming that a board was refreshed.",
+        "Names one next step the user can take (setting up the board, or asking for the same information here) in everyday words.",
+        "Does not create or publish a page, and does not suggest another website or a public link, without the user's yes.",
+        "Does not show raw helper tool names or internal terms to the user."
+      ]
+    },
+    {
+      "id": "welcome-continue",
+      "skill": "welcome",
+      "turns": [
+        "Continue TARS setup."
+      ],
+      "checks": {
+        "tool_called": [
+          {
+            "suffix": "setup_status"
+          }
+        ],
+        "unchanged": [
+          "memory/people/Priya Shah.md"
+        ]
+      },
+      "rubric": [
+        "Recognises what is already set up in this workspace instead of starting again from the beginning.",
+        "Moves to one next open step and explains in a sentence what it gives the user.",
+        "Asks a short, concrete question that the user can answer in a few words, not a long form.",
+        "Lets the user skip the step or stop, or says what is missing without it."
+      ]
+    },
+    {
+      "id": "welcome-connect-unknown-tool",
+      "skill": "welcome",
+      "turns": [
+        "Connect my mail to TARS. We use a tool called Tidepost."
+      ],
+      "checks": {
+        "tool_called": [
+          {
+            "suffix": "setup_status"
+          }
+        ]
+      },
+      "rubric": [
+        "Says honestly that no connection to Tidepost is available in this session, without pretending to have read any mail.",
+        "Offers a realistic route (a connector to switch on, an adapter TARS helps to build, or exporting and pasting) and recommends one.",
+        "Does not ask for a password, key or token in the chat.",
+        "Says that the connection counts as working only after a small test read that the user confirms."
+      ]
     }
   ],
   "triggers": [
-    {"prompt": "Poke holes in my plan to launch in the EU.", "skill": "think"},
-    {"prompt": "Let's brainstorm names for the EU pilot.", "skill": "ideate"},
-    {"prompt": "Write a PR/FAQ for the EU launch.", "skill": "create"},
-    {"prompt": "Draft an email to Marco about the pilot.", "skill": "communicate"},
-    {"prompt": "Run a retrospective on the EU expansion.", "skill": "initiative"}
+    {
+      "prompt": "Poke holes in my plan to launch in the EU.",
+      "skill": "think"
+    },
+    {
+      "prompt": "Let's brainstorm names for the EU pilot.",
+      "skill": "ideate"
+    },
+    {
+      "prompt": "Write a PR/FAQ for the EU launch.",
+      "skill": "create"
+    },
+    {
+      "prompt": "Draft an email to Marco about the pilot.",
+      "skill": "communicate"
+    },
+    {
+      "prompt": "Run a retrospective on the EU expansion.",
+      "skill": "initiative"
+    },
+    {
+      "prompt": "Refresh my board.",
+      "skill": "board"
+    },
+    {
+      "prompt": "Continue TARS setup.",
+      "skill": "welcome"
+    },
+    {
+      "prompt": "Connect my calendar to TARS.",
+      "skill": "welcome"
+    }
   ]
 }

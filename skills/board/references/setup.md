@@ -39,7 +39,10 @@ Then add the connection and that one tool to the page's declaration (keep the
 database rule), and call
 `board(action="connect", trigger={server, tool, args: [<the input that starts the board-refresh job>]})`.
 Tell the owner that the page asks for permission the first time they tap
-Refresh. If starting does not work, `connect` with `trigger=null`.
+Refresh. After that the page also starts a run by itself: a minute after the owner
+asks something, and when it is opened and the last run is hours old. At most
+`board.auto_runs_per_day` (6) a day, scheduled runs included, and none on days the
+owner is away. If starting does not work, `connect` with `trigger=null`.
 
 ## 4. Fill it
 
@@ -49,13 +52,12 @@ it look full.
 
 ## 5. Keep it filled
 
-Offer one schedule, in plain words: "I can have it ready before your day starts
-and refresh it at midday. It uses some of your Claude usage each time, and your
-computer has to be awake with Claude open." On a yes, add `board-refresh` to the
-`schedule` setting (for example `"45 7,12 * * 1-5"`) and follow
-`skills/welcome/references/schedules.md`. The job covers the sweep, the
-briefing draft and the board, so leave out or remove separate `sweep` and
-`briefing-prepare` jobs at the same times, after saying so.
+Offer one schedule, in plain words: "I can have it ready before your day starts and
+look twice more during the day. Those later runs stop at once when nothing is new.
+It uses some of your Claude usage, and your computer has to be awake with Claude
+open." On a yes follow `skills/welcome/references/schedules.md`: its suggested pair
+(`board-refresh` and `weekly-maintenance`) replaces separate sweep, briefing and lint
+jobs, which it names to the owner first.
 
 ## 6. Hand it over
 

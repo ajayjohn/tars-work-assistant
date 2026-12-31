@@ -92,6 +92,9 @@ repeated), or "nothing added to your queue".
 
 ## Answering: "what's pending on me", `/pending`
 
+0. With a connected board (`board(action="status")`), apply the taps waiting on it
+   first (`skills/board/references/update.md`, "Short update"), so nothing the owner
+   already answered there is asked again here.
 1. **Catch up on runs that never staged.** `session_digest(action="unstaged")`
    returns scheduled runs from the last 30 days whose questions were never
    checked, including runs from before the queue existed and runs the sweep
@@ -158,5 +161,5 @@ name) when it is plain which one an item belongs to.
 ## The board
 
 When `board(action="status")` says a page is connected, finish with the short
-update in `skills/board/references/refresh.md`, so the owner sees the result
+update in `skills/board/references/update.md`, so the owner sees the result
 there too. Inside a full board refresh skip this: that run updates it.

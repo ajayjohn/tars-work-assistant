@@ -301,18 +301,18 @@ def validate_owner_queue_contract() -> None:
 def validate_board_contract() -> None:
     """4.2.0: the board asks before it exists, never sends, and hands its data through the helper."""
     checks = {
-        "skills/board/SKILL.md": ['board(action="status")', "never approves sending a message", 'board(action="settle"',
+        "skills/board/SKILL.md": ['board(action="status")', "never approves sending a message",
                                   "references/setup.md", "references/refresh.md", "references/content.md",
-                                  "Closed stays closed", "settle(failed="],
+                                  "references/routes.md", "Closed stays closed"],
+        "skills/board/references/routes.md": ['board(action="settle"', "settle(failed=", "only after the provider confirms"],
         "skills/board/references/setup.md": ["Continue only on a yes", '"read": "admin", "write": "admin"', "page_published=true"],
-        "skills/board/references/refresh.md": ['state="start"', 'board(action="apply"', 'board(action="published"', 'state="partial"',
-                                               "Deleting them before the new documents are written", 'action="reconcile"',
-                                               "only after the provider confirms"],
+        "skills/board/references/refresh.md": ['board(action="begin"', 'board(action="decide"', 'board(action="apply"', 'board(action="published"', 'state="partial"',
+                                               "Deleting them earlier would", 'action="reconcile"'],
         "skills/board/references/content.md": ["asked_again: true", "skipped"],
         "skills/tasks/SKILL.md": ["That tap is their approval for that one task"],
         "commands/board.md": ["skills/board/SKILL.md"], "skills/core/SKILL.md": ["skills/board/"],
-        "skills/maintain/references/sweep.md": ["skills/board/references/refresh.md"],
-        "skills/briefing/references/interactive.md": ["skills/board/references/refresh.md"],
+        "skills/maintain/references/sweep.md": ["skills/board/references/update.md"],
+        "skills/briefing/references/interactive.md": ["skills/board/references/update.md"],
         "README.md": ["set up my board", "docs/BOARD.md"], "docs/GETTING-STARTED.md": ["set up my board"],
         "docs/MOBILE-USAGE.md": ["BOARD.md"], "docs/BOARD.md": ["several minutes", "refresh my board"],
     }

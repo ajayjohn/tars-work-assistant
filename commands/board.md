@@ -13,4 +13,4 @@ argument-hint: "[setup | refresh | update | disconnect, optional]"
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/board/SKILL.md` with the Read tool and follow it.
 
-Slash commands are optional. The same flow can be invoked with: "open my board", "set up my board" or "refresh my board".
+Slash commands are optional. The same flow can be invoked with: "open my board", "set up my board", "refresh my board", "rebuild my board" or "apply my board taps".

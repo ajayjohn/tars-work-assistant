@@ -523,5 +523,66 @@ class AutomaticRuns(Case):
         self.assertEqual(self.board("begin", opened=opened)["offered"], [])
 
 
+class Prepared(Case):
+    """What a later run leaves out stays as the first one wrote it."""
+
+    DAY = {"date": str(TODAY), "title": "Two meetings and a deadline", "sub": "The afternoon is free.",
+           "events": [{"start": "09:00", "end": "09:30", "title": "Stand-up"}], "sources": [{"name": "Calendar", "state": "ok"}]}
+
+    def kept(self) -> dict:
+        return self.store()["prepared"]
+
+    def test_a_later_run_changes_only_what_it_names(self) -> None:
+        self.board("begin", mode="morning")
+        self.board("prepare", day=self.DAY, people=[{"name": "Robin Example", "line": "Waits for the plan"}, {"name": "Kim Example", "line": "Meets you at 14:00"}],
+                   work={"areas": [{"id": "fa-1", "name": "Onboarding"}], "suggested": [{"name": "Supplier review", "why": "Three meetings about it"}]})
+        self.board("refresh", state="done")
+        before = self.kept()
+        self.board("begin", mode="light")
+        self.board("prepare", day={"date": str(TODAY), "sub": "One meeting moved."}, people=[{"name": "Kim Example", "line": "Meets you at 15:00"}],
+                   work={"areas": [{"id": "fa-1", "name": "Onboarding", "summary": "The pilot started."}]})
+        after = self.kept()
+        self.assertEqual((after["day"]["title"], after["day"]["events"], after["day"]["sub"]),
+                         (self.DAY["title"], before["day"]["events"], "One meeting moved."))
+        self.assertEqual({p["name"]: p["line"] for p in after["people"]},
+                         {"Robin Example": "Waits for the plan", "Kim Example": "Meets you at 15:00"})
+        self.assertEqual([s["name"] for s in after["work"]["suggested"]], ["Supplier review"])
+
+    def test_a_new_day_and_a_morning_run_start_clean(self) -> None:
+        self.board("begin", mode="morning")
+        self.board("prepare", day={**self.DAY, "date": _in(-1)}, people=[{"name": "Robin Example", "line": "Old"}])
+        self.board("prepare", day={"date": str(TODAY), "title": "A quiet day"}, people=[{"name": "Kim Example", "line": "New"}])
+        after = self.kept()
+        self.assertEqual((after["day"]["events"], after["day"]["sub"]), ([], ""))
+        self.assertEqual([p["name"] for p in after["people"]], ["Kim Example"])
+
+    def test_the_briefing_note_is_written_from_the_prepared_day(self) -> None:
+        self.assertIn("no day is prepared", str(self.call("board", action="briefing")))
+        self.board("prepare", day=self.DAY)
+        note = self.board("briefing")
+        self.assertEqual(note["day"], str(TODAY))
+        self.assertIn("Stand-up", note["body"])
+
+
+class Instructions(unittest.TestCase):
+    """What a run has to load before it starts. A quiet run happens many times a day."""
+
+    SKILLS = Path(__file__).resolve().parents[3] / "skills"
+
+    def size(self, *names: str) -> int:
+        return sum(len((self.SKILLS / n).read_text(encoding="utf-8")) for n in names)
+
+    def test_each_mode_stays_small(self) -> None:
+        base = ("board/SKILL.md", "board/references/refresh.md")
+        self.assertLess(self.size(*base), 13_000, "a run that finds nothing new")
+        self.assertLess(self.size(*base, "board/references/routes.md"), 16_500, "taps")
+        light = self.size(*base, "board/references/routes.md", "board/references/content.md", "maintain/references/sweep-light.md")
+        self.assertLess(light, 26_000, "a light run with news")
+
+    def test_a_light_run_is_never_sent_to_the_full_sweep(self) -> None:
+        text = (self.SKILLS / "board/references/refresh.md").read_text(encoding="utf-8")
+        self.assertIn("Never load\n  the full sweep for it", text)
+
+
 if __name__ == "__main__":
     unittest.main()

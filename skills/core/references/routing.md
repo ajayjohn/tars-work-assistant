@@ -32,6 +32,7 @@ the primary one and offer the rest as a next step.
 | "let TARS read the <name> chat", "stop reading the <name> chat" | `welcome` `--connect`, the chat list (`messages.scope`) |
 | "stop using <tool> with TARS" | `welcome` `--connect`, remove |
 | "set up my people", "set up my focus areas", "tell TARS what it can't see" | `welcome`, that step |
+| "refresh my board", "rebuild my board", "apply my board taps" | `board` |
 | "set up my board" / "set up my schedules" | `board` setup / `welcome` `--setup-schedules` |
 | "test my connections", "check my TARS install" | `doctor` |
 

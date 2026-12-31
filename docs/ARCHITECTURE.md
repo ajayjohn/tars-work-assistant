@@ -1,10 +1,10 @@
 <!-- Copyright 2026 Ajay John. Licensed under PolyForm Noncommercial 1.0.0. See LICENSE. -->
 
-# TARS 4.2.2 Architecture
+# TARS 4.3.0 Architecture
 
 This document describes the current framework architecture, which makes the local Markdown workspace authoritative, keeps Obsidian optional, and treats the AI harness as first-class product code.
 
-**Version**: 4.2.2
+**Version**: 4.3.0
 **Release**: 2026-12-30 — see `CHANGELOG.md`
 
 **Model**: Framework repository plus deployed Markdown workspace runtime, with optional Obsidian views
@@ -42,11 +42,10 @@ tars/
 ├── .mcp.json                 Project defaults for MCP servers (incl. tars-vault)
 ├── mcp/tars-vault/           Local TARS helper (Python)
 ├── hooks/                    SessionStart / *ToolUse / PreCompact / SessionEnd scripts
-├── skills/                   TARS protocol skills (14)
+├── skills/                   TARS protocol skills (16)
 ├── commands/                 Slash-command wrappers + README mapping
-├── _system/                  Canonical v3.1 system files and defaults
 ├── _views/                   Obsidian `.base` query definitions
-├── templates/                Canonical note templates (+ office outlines)
+├── templates/                Note templates, office outlines, system file seeds (`system/`), the board page (`board/`)
 ├── scripts/                  Deterministic stdlib-only maintenance and validation utilities
 ├── tests/                    Validators and regression tests
 ├── docs/                     User and developer guides (architecture, build, capture, settings, hosts)
@@ -302,97 +301,14 @@ The TARS v3 rebuild introduced the most important architectural changes in the f
 - maintenance state, schemas, and guardrails live in `_system/`
 - the active runtime structure is centered on the workspace and `_system/` seeds
 
-## What was new in v3.7.3
+## Where the main parts came from
 
-- **Plugin mount compatibility.** Extension load acknowledgements recognize
-  plugin-namespaced and hyphenated TARS vault `read_extension` tool names, so
-  legitimate extension provider calls are not blocked on installs where Claude
-  mounts the helper under a different MCP name.
-
-## What was new in v3.7.2
-
-- **Extension enforcement layer.** Extensions can declare ownership of
-  capabilities, workspace paths, tags, and provider tools. `tars-vault` blocks
-  fail-closed local writes to owned state, while hooks block direct provider
-  MCP calls until the governing extension has been loaded.
-- **Direct command pre-flight.** Slash-command wrappers now name the extension
-  pre-flight before skill handoff so direct commands do not rely solely on core
-  routing to discover extensions.
-
-## What was new in v3.7.1
-
-- **Mandatory extension pre-flight.** Core routing resolves enabled extensions
-  for the selected skill/mode before the target workflow runs. Matched
-  extensions declare the capabilities that must be resolved before a workflow
-  decides no provider work is needed.
-
-## What was new in v3.7
-
-- **Workspace extension layer.** Provider adapters, workflow playbooks, template
-  packs, retrieval packs, and validation packs now have a workspace-only runtime
-  model. Installed extensions live under `extensions/` and are registered in
-  `_system/extensions.yaml`; plugin-root extension loading is intentionally not
-  supported.
-- **Extension resolver tools.** The local helper exposes `list_extensions`,
-  `validate_extension`, `resolve_extension`, `read_extension`,
-  `scaffold_extension`, and `install_extension` so core skills can load
-  extension instructions through a path-safe boundary.
-- **Extension path invariants.** Catalog extensions from the TARS repository are
-  copied into the workspace before use. Registry entries store
-  workspace-relative paths only, and tests reject absolute or plugin-root
-  extension paths.
-
-## What was new in v3.6
-
-- **Harness-first prompt architecture.** Core, briefing, meeting, maintain, learn, think, and ideate now use compact router cards plus mode-specific references instead of loading long workflow manuals by default. A harness-budget validator prevents those always-loaded cards from growing back into mega-prompts.
-- **Natural-language-first routing.** Slash commands remain compatibility shortcuts, but help and core routing now frame work as workflows: prepare my day, catch me up, process a meeting, remember this, draft a message, create an artifact, and clean up the workspace.
-- **Adaptive briefing by default.** `/briefing` infers daily, weekly, re-entry, context-gap, or drift-aware posture from workspace state. No new briefing flags are required.
-- **Dynamic activity ledger.** `_system/activity-ledger.yaml` gives SessionStart and briefing a tiny derived state capsule: last session, last briefing, last transcript, inbox pressure, stale initiatives, overdue tasks, active file count, and context gaps.
-- **Workspace navigation tools.** The local helper now exposes `workspace_map`, `context_gaps`, `entity_timeline`, `context_bundle`, and `archive_candidates` so Claude can build bounded context packs over a Markdown workspace without broad startup scans or a required database runtime.
-- **Lifecycle-aware archive guardrails.** Archival uses `tars-modified` / `tars-updated` dates, reads both `tasks/` and legacy `memory/tasks/`, protects durable and pinned notes, and moves reviewed items into typed destinations such as `archive/inbox/YYYY-MM/` and `archive/tasks/YYYY-MM/`.
-- **Self-improvement stays review-gated.** Weekly maintenance references now include a harness-review section for repeated failures, routing misses, bloated skill cards, unused aliases, and contradictions between instructions and implementation. TARS proposes changes; it does not auto-edit its own harness.
-
-## What was new in v3.5
-
-- **MCP helper safety moved into the server.** Unknown tool arguments are rejected, write tools fail when the install record points at another workspace, and auto-resolution no longer treats the current directory as a vault unless it is actually a TARS workspace.
-- **Runtime schema validation.** `create_note` and `write_note_from_content` validate managed notes against `_system/schemas.yaml` before writing. Intentional partial stubs must opt out with `validate=false`.
-- **Plain SessionStart notices.** SessionStart silently refreshes integration metadata, deduplicates housekeeping notices through `acknowledged_notices`, and surfaces empty-workspace, welcome-back, version-drift, inbox, overdue-task, stale-initiative, and frontmatter-pollution guidance as short action-oriented lines.
-- **Freeform note writes are safe.** `write_note_from_content` accepts either split `frontmatter` + `body` or a single full-Markdown `content` blob, and never reports success for unknown arguments or empty accidental writes.
-- **Managed paths are protected.** Direct writes to system files, generated views, archive destinations, and the root cheat sheet are blocked unless an internal maintenance flow opts in.
-- **System-file reads are explicit.** `read_system_file` reads `_system/*.yaml|*.yml|*.md`, parses YAML into structured data, and rejects traversal.
-- **Expanded secret scanning.** Guardrails now block common provider tokens including Slack, GitHub, Stripe, Twilio, SendGrid, Google, OpenAI, and Anthropic.
-- **Version-stamped generated views.** Obsidian `.base` views scaffold with a generated-by TARS version marker so stale generated views can be detected.
-
-## What was new in v3.2
-
-- **Persistent install record (`_system/install.yaml`)** — workspace-specific record carrying `workspace_type`, `workspace_path`, backward-compatible `vault_path`, `obsidian_enabled`, `obsidian_vault_path`, `installation_id`, `persona`, `plugin_version`, and timestamps. Hooks consult it on every session start; the local helper enforces install/workspace alignment for writes.
-- **Persona-driven cold start** — seven onboarding personas (`templates/personas/`) seed `_system/config.md` defaults, `_system/taxonomy.md` starter tags, and `_system/briefing-sections` so day-1 briefings are role-aware.
-- **Workspace modes (`headless` | `obsidian`)** — headless mode uses the Markdown workspace through Claude. Obsidian mode uses the same files plus `.base` views and helper skills. This is a view/storage adapter, not a separate data model.
-- **Wikilink discipline (forward + retroactive)** — new `mcp__tars_vault__format_wikilink(text, kind)` tool resolves raw text to an Obsidian-safe link via the alias registry + workspace file lookup. Write tools and the pre-tool-use hook reject content with smart quotes or Obsidian-illegal characters. `scripts/fix-wikilinks.py --repair-broken` classifies broken legacy links into `auto_safe` / `needs_review` / `unresolvable`, with apply-only-on-safe semantics.
-- **40 KB body cap + `tars-` prefix enforcement** at the hook layer for non-chunking write tools.
-- **SessionStart banner** — now a concise, state-aware context summary rather than a persistent wall of internal notices.
-- **Active `/lint --actions`** — materializes fixable findings as a numbered review queue. Two surfaces: inline for interactive users, the lint record `journal/YYYY-MM/YYYY-MM-DD-lint.md` for unattended runs, which weekly maintenance reads. Subsets: `wikilinks`, `patterns`, `curator`.
-- **Weekly maintenance job (`/maintain weekly`)** — scheduled from the `schedule` setting (default Sunday 18:00) once the owner says "set up my schedules", or run manually. Pipeline: telemetry rollup → `_system/changelog/`, backlog grouping, `/lint --actions`, `/learn patterns` proposals, curator + persona-drift proposals, write the weekly review to `journal/YYYY-MM/YYYY-MM-DD-weekly-review.md`, update housekeeping cooling-off timestamps.
-- **Telemetry rollup script (`scripts/telemetry-rollup.py`)** — stdlib aggregator over `_system/telemetry/*.jsonl`. Same source feeds the Monday daily briefing's rollup section and `/maintain weekly`, both through the `telemetry_rollup` helper tool, which runs the script inside the helper.
-- **Observed-preference user model (`_system/user-model.md`)** — single living note (~5 KB cap) capturing BLUF tolerance, decision speed, default skill, meeting cadence, recurring concerns, vendor sentiment, observed skill mix. Updated passively by `/learn` Mode C when patterns repeat ≥3× in 14 days.
-- **Workflows registry (`_system/workflows.yaml`)** — workspace-owned saved multi-step routing aliases. Created only on user approval. `core` consults the registry before default routing.
-- **Workspace-side staleness curator** — workflow-staleness (60 days unused) and memory-staleness (90 days, honoring `tars-pinned: true`) checks in `scripts/archive.py --check workflows`. Always archive, never delete.
-- **Persona-drift detection** — runs inside `/maintain weekly` only when ≥30 days of telemetry exist and the 14-day cooling-off has elapsed. Compares observed skill-mix against persona expectations.
-
-## What was new in v3.1
-
-- **Hook-based enforcement** replaces duplicated prompt-level reminders. SessionStart, PreCompact, SessionEnd, PreToolUse, PostToolUse all go through stdlib-only Python scripts under `hooks/`.
-- **Local TARS helper (`tars-vault`)** centralizes filesystem writes, validation, chunking, alias resolution, and secret scanning. Skills call internal `mcp__tars_vault__*` tools.
-- **Bundled stdlib MCP transport** lets marketplace installs expose `tars-vault` tools without requiring users to install the Python `mcp` package first. The official SDK remains an optional transport when available.
-- **Integration Registry 2.0** — capability-preference map (`_system/integrations.md` v2) plus auto-discovered `_system/tools-registry.yaml` with a 24h TTL. Skills resolve via `resolve_capability` and work interchangeably across providers.
-- **Hybrid retrieval** — FTS5 for structured memory + FastEmbed + sqlite-vec semantic search for prose. Directly fixes the retrieval-nuance pain point from v3.0 feedback.
-- **Meeting nuance pass** — a fast-model sub-step after summarization preserves contrarian views, notable phrases, specific quotes, unusual terms, missed numbers and dates. Lands in the journal as `## Notable phrases & perspectives`.
-- **`/lint` skill** — first-class daily workspace lint; `/maintain` slims down to inbox + sync + archive sweep.
-- **`/create` office-output orchestration** — delegates rendering to Anthropic's first-party `pptx` / `docx` / `xlsx` / `pdf` / `web-artifacts-builder` skills. Zero office-rendering code or dependencies in TARS.
-- **Cross-session continuity** — PreCompact and SessionEnd hooks routed session transcripts into `inbox/pending/` (replaced in 4.0 by session markers and the sweep's `sessions` source).
-- **Telemetry + reflection** — every skill invocation, workspace write, durability decision, accountability decision, and retrieval hit appends to `_system/telemetry/YYYY-MM-DD.jsonl`. `/lint` uses the log to surface memories saved but never re-read, tasks created but never transitioned, etc.
-- **Archival policy** — scale target is 3× current (600 journal, 360 people). Notes unreferenced for 90+ days archive unless durable.
-- **Self-state fixes** — `scripts/sync.py --hydration` computes live counts; `/briefing` stops inventing "Level N" artifacts; `/lint` reconciles `maturity.yaml` drift.
+`CHANGELOG.md` has the full history. In short: 3.1 brought hooks, the local helper,
+capability resolution and hybrid search; 3.2 the install record, safe wikilinks and
+weekly maintenance; 3.5 validation inside the helper; 3.6 compact skill cards with
+references loaded on demand; 3.7 workspace extensions and their enforcement; 4.0 the
+sweep, settings, living notes and records; 4.1 the owner queue; 4.2 the board; 4.3 run
+modes, typed questions and guided setup.
 
 ## Core workflows
 
@@ -421,6 +337,25 @@ The TARS v3 rebuild introduced the most important architectural changes in the f
 7. external search only when necessary
 
 The hybrid retrieval layer means TARS can answer paraphrased questions against journal and transcript prose without relying on exact keyword matches, while keyword search still dominates on structured entity notes where FTS wins.
+
+### The day board
+
+The board is a private page in the owner's Claude account, not a server. Three parts
+share the work:
+
+- **The helper** (`board`) composes documents from the workspace and what a run
+  prepared, applies taps, and keeps history. It makes no network calls.
+- **A run** (`skills/board/`) reads the sources, writes the helper's files into the
+  page's database and reads the taps back.
+- **The page** (`templates/board/index.html`) shows the documents and records taps.
+  It contains no personal data itself.
+
+A run has one of five modes: `morning`, `light`, `taps`, `check`, `rebuild`. It lists
+its sources without opening anything, and `board(action="decide")` compares that
+listing with the last one. When nothing is new, the run ends there. Each prepared item
+carries a fingerprint of its evidence, so an unchanged item keeps its text and only
+changed documents are written again. What the owner closed stays closed until a new
+request arrives. See [BOARD.md](BOARD.md).
 
 ## Release and packaging model
 

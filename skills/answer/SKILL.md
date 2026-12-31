@@ -142,6 +142,8 @@ Unresolved or ambiguous capabilities follow core →
   `assumed` queue entry is a guess, not a fact (`skills/core/references/context.md`).
 - **Web search is last.** Never answer an internal question from the web
   alone.
+- **With a connected board**, keep an answer the owner may look up again: `board(action="result")`
+  as `skills/board/references/update.md` says.
 
 ## References
 
