@@ -315,6 +315,19 @@ def provider_flags(manifest: dict[str, Any], capability: str) -> dict[str, Any]:
     return {}
 
 
+def message_scope(vault: Path) -> list[str]:
+    """The chats TARS may read: those the enabled extensions declare, then the
+    ``messages.scope`` setting. Empty means no chat is read."""
+    from .. import settings
+
+    chats: list[str] = []
+    for manifest in enabled_extension_manifests(vault):
+        provides = manifest.get("provides")
+        if isinstance(provides, dict) and isinstance(provides.get("messages"), dict):
+            chats += _list(provides["messages"].get("scope"))
+    return list(dict.fromkeys(chats + _list(settings.get(vault, "messages.scope").get("value"))))
+
+
 def provided_tool_patterns(manifest: dict[str, Any], capability: str | None = None) -> list[str]:
     provides = manifest.get("provides")
     if not isinstance(provides, dict):

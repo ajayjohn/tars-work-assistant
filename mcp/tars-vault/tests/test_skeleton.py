@@ -31,6 +31,7 @@ EXPECTED_TOOLS = {
     "understanding_check",
     "write_profile",
     "scheduled_jobs",
+    "setup_status",
     "supersede_note",
     "update_section",
     "archive_candidates",

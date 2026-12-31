@@ -74,6 +74,8 @@ fills a gap with invented detail.
 - **Close discussion points the meeting covered**:
   `proposals(action="list", kind="discussion", person=<each participant>)`,
   then resolve the covered ones with `decision="discussed"` and say which.
+- **A meeting with no notes** is a gap, not an empty meeting: ask at most once,
+  as `skills/core/references/context.md` says, and never invent its content.
 - **Dates are absolute** (`YYYY-MM-DD`) everywhere, including task due dates.
 - **Missing calendar or recording provider**: one line per core →
   "Degradation messaging convention", then continue with the owner's date.

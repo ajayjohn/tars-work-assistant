@@ -16,7 +16,7 @@ import json
 import os
 import sys
 import tempfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -28,10 +28,14 @@ def on(days: int) -> str:
     return (TODAY + timedelta(days=days)).isoformat()
 
 
-def note(vault: Path, rel: str, fm: dict) -> None:
+def ago(hours: float) -> str:
+    return (datetime.now().astimezone() - timedelta(hours=hours)).isoformat()
+
+
+def note(vault: Path, rel: str, fm: dict, body: str = "") -> None:
     path = vault / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("---\n" + "\n".join(f"{k}: {json.dumps(v)}" for k, v in fm.items()) + "\n---\n", encoding="utf-8")
+    path.write_text("---\n" + "\n".join(f"{k}: {json.dumps(v)}" for k, v in fm.items()) + "\n---\n" + body, encoding="utf-8")
 
 
 def build(empty: bool = False) -> dict:
@@ -57,7 +61,9 @@ def build(empty: bool = False) -> dict:
         docs = {f"board/{n}": json.loads((vault / OUT_REL / f"{n}.json").read_text()) for n in DOCS}
     if not empty:
         docs["board/meta"]["stage"] = {"calendar": True, "mail": True, "schedule": True, "areas": True}
+        docs["board/meta"]["setup"] = {"next": None, "tools": [{"label": "Notes", "status": "missing", "evidence": "", "say": ""}]}
         docs["prefs/tour"] = {"seen": True}
+        docs["prefs/seen"] = {"from": ago(30), "at": ago(26), "items": {}}
     return docs
 
 
@@ -125,6 +131,55 @@ def fill(vault: Path, board, proposals) -> None:
               "left_out": [{"title": "Cargo-bike trailer", "why": "One message, no date, nobody waiting."}],
               "sees": {"memory/focus-areas/Dealer portal.md": ["Eleven dealers have ordered in the test."]}},
         log=[{"source": "Mail", "line": "Read 31 messages, up to 7:10 am."}, {"source": "Chat", "line": "One channel could not be read."}])
+    later(vault, board, proposals, ids)
+
+
+def later(vault: Path, board, proposals, ids: list[str]) -> None:
+    """The second day: what moved since, what TARS could not see, and what it learned."""
+    from tars_vault.tools.board import STORE_REL
+
+    note(vault, "memory/people/ines-duarte.md", {
+        "title": "Ines Duarte", "tags": ["tars/person"], "tars-summary": "Runs the dealer portal; wants the short version first.",
+        "tars-created": on(-90), "tars-modified": on(-12)})
+    note(vault, "_system/working-agreement.md", {"title": "Working agreement", "tars-last-confirmed": on(-20)},
+         "\n## Drafts\n\n- Keep replies to dealers under five sentences.\n- No meetings before nine.\n")
+    board(action="build")
+    store = vault / STORE_REL
+    data = json.loads(store.read_text())
+    for row in data["shown"].values():  # as if the owner saw all this two days ago
+        row["new_at"] = ago(50)
+    store.write_text(json.dumps(data))
+    proposals(action="stage", items=[
+        {"kind": "question", "gap": "meeting_no_notes", "subject": "stand-up", "title": "Did the Tuesday stand-up change anything?",
+         "context": "It was on your calendar and left no notes.", "assume": "nothing came of it", "source": "calendar", "on_answer": "Save it to the journal"},
+        {"kind": "confirm", "title": "When does Priya deliver the photos?", "source": "email", "on_answer": "Update the plan",
+         "old": "The photos arrive on the 4th", "new": "The photos arrive on the 11th", "old_source": "Your notes", "new_source": "Priya's mail",
+         "old_at": on(-9), "new_at": on(-1)}])
+    proposals(action="insights", items=[
+        {"title": "Two dealers ask for the same thing", "next": "Raise trailer hitches with Ines today", "subject": "hitches",
+         "evidence": [{"text": "North Wheel asked for hitches", "source": "Mail", "at": on(-3), "link": "https://mail.example.com/20"},
+                      {"text": "Harbour Bikes asked too", "source": "Chat", "at": on(-1)}]}])
+    board(action="prepare", items=[
+        {"key": "one-ines", "kind": "meeting", "title": "1:1 with Ines", "time": "14:00", "sub": "Two things to raise", "who": "Ines Duarte",
+         "purpose": "Settle who answers dealers after launch", "last_agreed": "You decide on support by the end of the month.",
+         "talk": ["Trailer hitches", "Who writes the dealer letter"], "moved_from": "15:30", "body": ["Ines runs the dealer portal."]},
+        {"ref": ids[3], "title": "Share the portal test results", "due": on(2), "change": "Ines needs them for the dealer call", "evidence": ["m40"]},
+        {"ref": ids[5], "title": "Send the battery test report", "blocks": "the supplier contract", "next_check": on(2)},
+        {"key": "samples", "kind": "reply", "title": "Tell Oskar when the samples arrive", "who": "Oskar Blom", "due": on(3), "section": "first",
+         "why": "Oskar asked an hour ago", "body": ["Oskar plans the test bench around them."]}],
+        people=[{"name": "Ines Duarte", "line": "1:1 today", "next": on(7)}, {"name": "Tomas Reyes", "line": "1:1 Thursday"},
+                {"name": "Priya Raman", "line": "1:1 next week"}, {"name": "Oskar Blom", "line": ""}],
+        work={"plan": {"memory/focus-areas/Dealer portal.md": {
+            "next": [{"text": "Open to all dealers", "date": on(12), "from": "you"}],
+            "blockers": [{"text": "No owner for support calls", "from": "tars"}],
+            "decisions": [{"text": "Launch without phone orders", "date": on(-15), "from": "tasks"}]}}})
+    board(action="result", kind="meeting", title="Supplier call, first round", line="Two suppliers left. Samples arrive next week.", person="Tomas Reyes")
+    board(action="result", kind="answer", title="What did we promise dealers about returns?", line="Thirty days, in the spring letter.", person="Ines Duarte")
+    for name, state in (("Calendar", "ok"), ("Mail", "ok"), ("Chat", "partial")):
+        data = json.loads(store.read_text())
+        data["sources"][name] = {"state": state, "tried_at": ago(1), "ok_at": ago(1 if state == "ok" else 27),
+                                 "note": "" if state == "ok" else "one channel could not be read"}
+        store.write_text(json.dumps(data))
 
 
 FAKE = r"""<script>
@@ -136,7 +191,8 @@ window.claude = (() => {
   const put = (p, d) => { if (window.boardOffline) throw Error('offline'); d ? store.set(p, structuredClone(d)) : store.delete(p); fire(p); };
   const db = { doc: p => ({ get: async () => snap(p), set: async d => put(p, d), delete: async () => put(p), onSnapshot: f => { subs.push({ p, f }); setTimeout(() => f(snap(p))); } }),
     collection: c => ({ onSnapshot: f => { subs.push({ p: c, f }); setTimeout(() => f(many(c))); } }) };
-  return { use: async n => n === 'db' ? (window.boardNoDb ? null : db) : null, test: { store, put, calls } };
+  const mcp = { callTool: async (server, tool, input) => { calls.push({ server, tool, input }); if (window.boardNoTrigger) throw Error('refused'); return {}; } };
+  return { use: async n => n === 'db' ? (window.boardNoDb ? null : db) : n === 'mcp' ? mcp : null, test: { store, put, calls } };
 })();
 </script>"""
 

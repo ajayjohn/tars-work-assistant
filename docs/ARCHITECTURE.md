@@ -231,7 +231,8 @@ also blocks local workspace writes to owned paths/tags. This lets default
 commands use third-party tools without turning TARS itself into a
 vendor-specific framework or mixing plugin and workspace paths. See
 [EXTENSIONS.md](EXTENSIONS.md) for the path model, manifest contract, registry,
-resolver tools, and enforcement rules.
+resolver tools, and enforcement rules, and
+[CONNECT-YOUR-TOOLS.md](CONNECT-YOUR-TOOLS.md) for how a user connects a tool.
 
 ### Office output layer
 

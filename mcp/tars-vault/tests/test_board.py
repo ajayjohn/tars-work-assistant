@@ -89,7 +89,8 @@ class Build(BoardCase):
         self.assertEqual(len(people["Robin Example"]["owe"]), 2)
         self.assertEqual(len(people["Robin Example"]["raise"]), 1)
         self.assertEqual(titles(i["id"] for i in people["Sam Sample"]["owed"]), {"Share the numbers"})
-        self.assertEqual(d["day"]["title"], "Two things need you.")
+        self.assertEqual(d["day"]["title"], "Three things need you.")
+        self.assertEqual([(r["id"] in d["day"]["quick"], bool(r["why"])) for r in d["day"]["review"]], [(False, True), (False, True), (True, True)])
 
     def test_what_is_promised_to_the_owner_is_tracked(self) -> None:
         r = self.stage([_task("Share the numbers", yours=False, owed_by="them"),
@@ -125,7 +126,7 @@ class Build(BoardCase):
 
     def test_only_changed_documents_are_returned_with_versions(self) -> None:
         first = self.board("build")
-        self.assertEqual(len(first["files"]), 6)
+        self.assertEqual(len(first["files"]), 7)
         self.assertNotIn("ifVersion", first["files"][0])
         self.board("published", versions={f["path"]: 1 for f in first["files"]})
         self.stage([_question("Who owns pricing?")])
@@ -136,7 +137,7 @@ class Build(BoardCase):
 
     def test_a_failed_write_is_offered_again(self) -> None:
         self.board("build")
-        self.assertEqual(len(self.board("build")["files"]), 6)
+        self.assertEqual(len(self.board("build")["files"]), 7)
 
 
 class Taps(BoardCase):
@@ -429,8 +430,12 @@ class ChoicesAndLater(BoardCase):
         day = self.docs()["day"]
         self.assertEqual((day["quick"], day["first"], sorted(day["held"])), ([], [], sorted([ident, free])))
         path = self.vault / board_mod.STORE_REL
-        path.write_text(path.read_text().replace(f'"{ident}": "{_in(0)}"', f'"{ident}": "{_in(-1)}"'))
+        path.write_text(path.read_text().replace(f'"{ident}": "{_in(1)}"', f'"{ident}": "{_in(0)}"'))
         self.assertEqual(self.docs()["day"]["quick"], [ident])
+        data = json.loads(path.read_text())
+        data["until"], data["later"] = {}, {ident: _in(0)}  # as 4.2 wrote it: the day of the tap
+        path.write_text(json.dumps(data))
+        self.assertEqual(self.docs()["day"]["quick"], [])
 
 
 class FollowUps(BoardCase):
@@ -438,14 +443,17 @@ class FollowUps(BoardCase):
         ident = self.stage([_task(external_id="9")])["staged"][0]
         self.tap("handled", ident)
         route = self.sent["id"]
-        self.assertEqual(self.docs()["meta"]["notices"], [])
+        self.assertEqual([(p["id"], p["state"]) for p in self.docs()["day"]["progress"]], [(route, "working")])
         r = self.board("settle", ids=[route], failed={route: "the task list could not be reached."})
         self.assertEqual((r["settled"], r["open_routes"]), (0, 1))
-        notice = self.docs()["meta"]["notices"][0]
-        self.assertIn("the task list could not be reached.", notice)
-        self.assertIn("pricing summary", notice)
+        row = self.docs()["day"]["progress"][0]
+        self.assertEqual((row["state"], row["note"]), ("failed", "the task list could not be reached"))
+        self.assertIn("pricing summary", row["title"])
+        self.tap("retry", route)
+        self.assertEqual(self.docs()["day"]["progress"][0]["state"], "working")
+        self.assertEqual([r["id"] for r in self.board("status")["routes"]], [route], "a retry keeps the first tap's id")
         self.board("settle", ids=[route])
-        self.assertEqual(self.docs()["meta"]["notices"], [])
+        self.assertEqual(self.docs()["day"]["progress"], [])
 
     def test_a_follow_up_nobody_finished_is_named_after_a_day(self) -> None:
         self.tap("tell", value="Call the printer")

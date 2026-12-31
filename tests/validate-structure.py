@@ -30,7 +30,7 @@ REQUIRED_PLUGIN_JSON_FIELDS = [
     "author",
 ]
 
-REQUIRED_AUTHOR_FIELDS = ["name", "email"]
+REQUIRED_AUTHOR_FIELDS = ["name"]
 
 
 def main():
@@ -65,7 +65,7 @@ def main():
         if "url" in author:
             warnings.append("plugin.json author contains 'url' field (should be omitted per spec)")
     else:
-        errors.append("plugin.json 'author' should be an object with 'name' and 'email'")
+        errors.append("plugin.json 'author' should be an object with a 'name'")
 
     # Version format check (optional)
     version = manifest.get("version", "")

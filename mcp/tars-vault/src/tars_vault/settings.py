@@ -25,6 +25,8 @@ SCHEMA: dict[str, tuple[str, Any, str]] = {
     "org.internal_domains": ("list", [], "Email domains treated as internal (a priority signal, never a filter)"),
     "org.manager": ("str", "", "Name of the owner's manager (a people note title)"),
     "people.one_on_one": ("list", [], "People the owner meets one-to-one, or a pointer to where that list lives"),
+    "people.direct_reports": ("list", [], "People who report to the owner (people note titles)"),
+    "messages.scope": ("list", [], "Chats TARS may read, added to those an enabled extension declares; none in either place means no chats are read"),
     "mail.read_budget.per_run": ("int", 15, "Maximum message bodies read per sweep run"),
     "mail.read_budget.per_day": ("int", 40, "Maximum message bodies read per day"),
     "mail.read_budget.reserve": ("int", 0, "Reads per day kept for sweeps: a read that is not part of a sweep cannot take the last N"),
@@ -37,12 +39,17 @@ SCHEMA: dict[str, tuple[str, Any, str]] = {
     "queue.stale_days": ("int", 30, "Days an open question or confirmation waits before it is asked again once, then closed as no answer; 0 turns aging off"),
     "queue.caps.per_run": ("int", 10, "New questions and confirmations one run may add to the owner queue"),
     "queue.caps.open": ("int", 50, "Open questions and confirmations the owner queue holds; 0 means no limit"),
+    "questions.per_day": ("int", 3, "Questions a day about things TARS cannot see; 0 asks none"),
+    "insights.per_day": ("int", 2, "\"Worth knowing\" notes a day; 0 shows none"),
+    "questions.ask_at": ("str", "16:00", "Time of day (HH:MM, owner's zone) from which the end-of-day questions are shown"),
+    "questions.outside": ("str", "", "Where things happen that never get written down, in the owner's words"),
     "capture.start_date": ("str", "", "First day calendar-gap checks look at (ISO date); empty means the install date"),
     "sessions.excluded_projects": ("list", [], "Working directories whose sessions are never digested"),
     "staleness.fresh_days": ("int", 30, "Items active within this many days are fresh"),
     "staleness.aging_days": ("int", 60, "Items idle beyond fresh and up to this many days are aging"),
     "staleness.stale_days": ("int", 90, "Items idle up to this many days are stale; beyond is expired"),
     "sweep.light_reads": ("int", 5, "Maximum message bodies read in one light board run, within the sweep budget"),
+    "board.review_limit": ("int", 7, "Items in the board's review of what needs the owner; the rest waits below it"),
     "board.auto_runs_per_day": ("int", 6, "Runs a schedule or the page may start in a day; Refresh by the owner is never limited"),
     "schedule": ("map", {}, "Scheduled jobs and times; empty means no schedules"),
     "thinking.default_stance": ("enum:facilitator|partner|do-it-for-me", "partner", "Default stance for think and ideate"),
@@ -74,6 +81,17 @@ def system_timezone() -> str:
         pass
     offset = datetime.now().astimezone().strftime("%z")
     return f"UTC{offset[:3]}:{offset[3:]}" if offset else "UTC"
+
+
+def owner_now(vault: Path) -> datetime:
+    """The time where the owner is (the ``timezone`` setting), else this computer's."""
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now().astimezone()
+    try:
+        return now.astimezone(ZoneInfo(str(get(vault, "timezone").get("value") or "")))
+    except (KeyError, ValueError, OSError):
+        return now
 
 
 def _flatten(data: Any, prefix: str = "") -> dict[str, Any]:

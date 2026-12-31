@@ -35,6 +35,7 @@ __all__ = [
     "understanding_check",
     "write_profile",
     "scheduled_jobs",
+    "setup_status",
     "append_note",
     "archive_candidates",
     "archive_note",

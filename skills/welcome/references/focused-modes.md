@@ -4,35 +4,52 @@ Each mode changes one thing in an existing workspace and leaves identity,
 memory, journal, integrations and scheduled jobs alone. None reruns first
 setup or re-asks onboarding questions.
 
+## `--connect`
+
+Also for "connect my <tool> to TARS", "TARS can't see my <tool>", "add a
+connection". Takes one tool from where it is to Working, or to a named reason.
+
+1. `setup_status`: find the tool's row in the `tools` step. When it is `working`
+   and the owner did not say it is wrong, tell them when it was last read and stop.
+2. `missing` or `needs_you`: `references/connections.md`, "Find what is there",
+   then "Prove each one". No connector for it: `references/build-connection.md`.
+3. `broken`: "When a read fails" in the same file, starting with its `evidence`.
+4. For chats, ask which ones TARS may read before the first read.
+5. End with one line: what TARS can see now, and "say 'refresh my board'" when
+   there is a board.
+
+"Let TARS read the <name> chat" and "stop reading it": read `messages.scope`, show
+the list as it will be, and write it on a yes. A chat an extension lists stays in
+until its `scope` drops it too; say so.
+
+"Stop using <tool> with TARS": ask once, then
+`uninstall_extension(extension_id, approved=true)`, which archives the folder. For
+a ready-made connection there is nothing to remove here: mark it not used
+(`skip`) and say where Claude's own connector is turned off.
+
 ## `--continue-setup`
 
-Also for "continue TARS setup", "finish setup", "add integrations", "add
-people", "add initiatives". Read `_system/maturity.yaml` (`read_system_file`)
-and offer one menu of what is still open:
+Also for "continue TARS setup", "finish setup", "add people", "add initiatives",
+"set up my people", "set up my focus areas", "tell TARS what it can't see".
 
-```text
-Deferred setup still available:
-1. Set up your day board
-2. Connect calendar, mail and tasks
-3. Add key people
-4. Add focus areas and initiatives
-5. Configure briefings and maintenance
-6. Add brand context
-7. Enable Obsidian browsing
-8. Mark setup complete for now
-```
+Call `setup_status`. A phrase that names a step goes straight to it. Otherwise
+show what is done in one line and the open steps as a short menu, recommended
+one (`next`) first, each with what it gives. Add these only when asked for "more":
+brand context (starts from `templates/brand-guidelines.md`) and Obsidian browsing
+(`--enable-obsidian`).
 
-Run only the chosen module, then mark it done in `_system/maturity.yaml`
-(`deferred_setup.modules`). Item 1 is
-`skills/board/references/setup.md`; item 5 is `--setup-schedules`
-(`references/schedules.md`); item 6 starts from
-`templates/brand-guidelines.md`; item 7 is `--enable-obsidian`. People, focus
-areas and initiatives go through the normal review gates (core → "Review gates
-and autonomy tiers"); initiatives are background notes without status.
+- Run only the chosen step, then call `setup_status` again. Never mark a step
+  done yourself: it is done when its evidence is there.
+- "Not now": `skip`, with what they lose. "Stop asking": `dismiss`. A step that
+  was dismissed is not offered again; `reset` brings it back when they ask.
+- Notes for people, focus areas and initiatives go through the normal review
+  gates (core → "Review gates and autonomy tiers"); initiatives are background
+  notes without status.
 
 ## `--enable-obsidian`
 
-For a Claude-first user who wants Obsidian as an optional browser. Idempotent.
+For a user who wants Obsidian as an optional browser. Idempotent. First setup
+never asks about it: if they don't know what Obsidian is, leave it disabled.
 
 1. Read `_system/install.yaml`.
 2. Confirm the Obsidian folder; default to `workspace_path`. It must be the

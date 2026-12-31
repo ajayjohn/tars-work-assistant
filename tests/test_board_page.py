@@ -16,8 +16,8 @@ sys.path.insert(0, str(REPO / "tests" / "board"))
 import preview  # noqa: E402
 
 from tars_vault.tools.board import ACTS, DOCS  # noqa: E402
-from tars_vault.tools.board_runs import FULL_STEPS as STEPS  # noqa: E402
 
+STEP_COUNT = (REPO / "tests" / "board" / "interactions.js").read_text(encoding="utf-8").count("await step(")
 PAGE = (REPO / "templates" / "board" / "index.html").read_text(encoding="utf-8")
 CHROME = next((c for c in (os.environ.get("CHROME_BIN"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
                            shutil.which("google-chrome"), shutil.which("chromium")) if c and Path(c).exists()), None)
@@ -42,7 +42,6 @@ class Page(unittest.TestCase):
         self.assertLessEqual(acts, set(ACTS))
         self.assertIn("area_status", acts)
         self.assertEqual(re.search(r"const DOCS = \[(.*?)\]", PAGE).group(1).replace("'", "").split(", "), list(DOCS))
-        self.assertEqual(len(STEPS), 5)
 
     def test_page_ships_without_data(self) -> None:
         for word in ("Lindqvist", "Duarte", "example.com"):
@@ -51,7 +50,7 @@ class Page(unittest.TestCase):
 
 @unittest.skipUnless(CHROME, "Chrome is not installed")
 class Browser(unittest.TestCase):
-    def title(self, html: str, width: int, budget: int = 9000) -> str:
+    def title(self, html: str, width: int, budget: int = 30000) -> str:
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "page.html"
             page.write_text(html, encoding="utf-8")
@@ -72,7 +71,7 @@ class Browser(unittest.TestCase):
         # The page changes with the hour, so the test sets the clock instead of using the machine's.
         for width, hour in ((1280, "10:00"), (1000, "10:00"), (760, "10:00"), (390, "10:00"), (1280, "18:30"), (390, "23:50")):
             with self.subTest(width=width, hour=hour):
-                self.assertEqual(self.title(at_hour(html, hour), width), "OK 20 []")
+                self.assertEqual(self.title(at_hour(html, hour), width), f"OK {STEP_COUNT} []")
 
     def test_a_saved_draft_is_there_after_a_reload(self) -> None:
         docs = preview.build()

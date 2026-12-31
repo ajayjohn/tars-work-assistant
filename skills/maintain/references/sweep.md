@@ -2,7 +2,8 @@
 
 Collect what happened since the last run from every connected source, learn
 what is durable, and stage what needs the owner's decision. Safe to run
-unattended: it asks nothing and promotes nothing.
+unattended: it asks nothing and promotes nothing. In a light board run
+(`mode: "light"`) follow `sweep-light.md` instead of this file.
 
 ## Outcome
 
@@ -66,9 +67,8 @@ When the owner asks for a read past the budget, `spend` with
 restored. Name a raised setting in the status line until it is restored.
 
 A provider result too large to return is saved to a file; read it with
-`extract_text(path, max_chars)` (markup stripped, paged with `offset`) instead
-of a shell, keeping `max_chars` small (20,000 characters is about 5,000
-tokens).
+`extract_text(path, max_chars)` (markup stripped, paged with `offset`), keeping
+`max_chars` small (20,000 characters is about 5,000 tokens).
 
 ## Watermarks
 
@@ -111,8 +111,8 @@ declared scope) and never read or stored; the status line reports the count
 
 Search patterns that hold across message providers:
 
-- A search with no text query: pass `query "*"` together with the scoping
-  filters; an empty query is refused or returns nothing on some providers.
+- A search with no text query: pass `query "*"` with the scoping filters; some
+  providers refuse an empty query.
 - A sender filter returns every chat that sender shares with the owner, not
   one chat. Search once per in-scope sender, then keep only the in-scope chats
   client-side: `triage(kind="chat", allow=[chat ids in scope])` skips the rest

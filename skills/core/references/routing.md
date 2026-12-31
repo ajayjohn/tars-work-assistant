@@ -23,6 +23,22 @@ shortcuts for power users and tests.
 Match the most specific signal first. When several intents co-occur, handle
 the primary one and offer the rest as a next step.
 
+## Setup and connections
+
+| They say | Route |
+|---|---|
+| "set up TARS", "continue TARS setup" | `welcome`, at the open step `setup_status` names |
+| "connect my <tool> to TARS", "add a connection", "TARS can't see my <tool>" (calendar, mail, chats, tasks, ...) | `welcome` `--connect` |
+| "let TARS read the <name> chat", "stop reading the <name> chat" | `welcome` `--connect`, the chat list (`messages.scope`) |
+| "stop using <tool> with TARS" | `welcome` `--connect`, remove |
+| "set up my people", "set up my focus areas", "tell TARS what it can't see" | `welcome`, that step |
+| "set up my board" / "set up my schedules" | `board` setup / `welcome` `--setup-schedules` |
+| "test my connections", "check my TARS install" | `doctor` |
+
+"TARS can't see my mail" is about the connection, not a question for `answer`.
+`/help`, `/doctor`, `/welcome` and the board all take the next setup step from
+`setup_status`, so they give the same answer.
+
 ## Observed preferences
 
 Read `_system/user-model.md` (`read_system_file`) once per session and use its
@@ -51,4 +67,5 @@ Use these labels in `/help` and onboarding:
 | Answer what's pending on me (questions, confirmations, proposals) | core (`references/pending.md`, `/pending`) |
 | "Ask before tracking", "drop N", "N is handled" | core (`references/pending.md`) |
 | Clean up stale or broken workspace state | lint / maintain |
+| Connect a tool, or continue setup | welcome |
 | Set up or diagnose TARS | welcome / doctor |

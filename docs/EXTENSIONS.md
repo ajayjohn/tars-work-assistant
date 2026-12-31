@@ -1,196 +1,97 @@
 <!-- Copyright 2026 Ajay John. Licensed under PolyForm Noncommercial 1.0.0. See LICENSE. -->
 
-# TARS Extension Architecture
+# TARS Extensions
 
-Status: design proposal for review.
+An extension teaches TARS how one of your tools works, or adds a playbook to one
+of its workflows. It is a small folder in your own workspace: a manifest and
+plain instructions. TARS loads it by itself when the work calls for it.
 
-This document defines a general extension model for TARS. The goal is to let
-TARS use provider-specific tools, MCPs, templates, and workflow playbooks while
-keeping the core framework vendor-agnostic and preventing plugin/workspace path
-confusion.
+To connect a tool, you do not need this page: say "connect my <tool> to TARS",
+or read [CONNECT-YOUR-TOOLS.md](CONNECT-YOUR-TOOLS.md). This page is the
+reference for how extensions work and for writing one by hand.
 
-## Goals
+## Principles
 
-- Keep core TARS skills canonical and provider-agnostic.
-- Let default commands such as `/maintain`, `/meeting`, `/briefing`, `/answer`,
-  and `/create` discover relevant extensions without the user naming them.
-- Support installable extensions distributed from the TARS GitHub repository.
-- Support workspace extensions created or edited by the user.
-- Let Claude build a workspace extension from vendor docs or tool specs when the
-  user asks.
-- Prevent any command from assuming plugin skills live in the workspace or
-  extensions live in the plugin install path.
-- Keep all persistence and side effects under the existing review gates and
-  `tars-vault` write discipline.
+- Core skills stay in charge. An extension adds instructions to a workflow; it
+  never replaces a skill, adds a command, or changes routing.
+- Core skills name no product. What is particular to a tool lives in an extension.
+- An extension may not write to the workspace on its own. Its results go
+  through the same review as everything else.
+- A new connection starts off and read-only. It turns on after a passed test and
+  your yes. Changing anything in a tool needs a separate yes each time.
+- No password, key or token belongs in an extension.
 
-## Non-goals
+## Where things live
 
-- Extensions are not peer replacements for core TARS skills.
-- Extensions do not get automatic workspace write privileges.
-- Extensions do not add slash commands in the first version.
-- Extensions do not alter the core router directly.
-- Extensions are not loaded from arbitrary paths.
-
-## Core Idea
-
-TARS should treat extensions as subordinate capability modules loaded by core
-skills at explicit extension points.
-
-Core skills still own workflow authority:
-
-- `maintain` owns inbox, sync, archive, gaps, and review queues.
-- `meeting` owns meeting ingestion and durable meeting persistence.
-- `create` owns artifact planning, review, and companion-note creation.
-- `answer` owns retrieval ordering and evidence standards.
-- `briefing` owns schedule, tasks, memory, and re-entry synthesis.
-
-Extensions provide provider-specific or domain-specific instructions that a core
-skill may consult after it has already selected the workflow.
-
-## Path Model
-
-TARS must distinguish three roots at all times.
-
-| Root | Meaning | Example contents |
+| Root | Meaning | Contents |
 |---|---|---|
-| Plugin root | Installed TARS framework package | `skills/`, `commands/`, `mcp/tars-vault/`, hooks |
-| Workspace root | User's local Markdown workspace | `memory/`, `journal/`, `_system/`, `extensions/` |
-| Runtime cwd | Current Claude session folder | May equal workspace root, but must not be trusted by itself |
+| Plugin root | The installed TARS package | `skills/`, `commands/`, `mcp/tars-vault/`, hooks |
+| Workspace root | Your Markdown workspace | `memory/`, `journal/`, `_system/`, `extensions/` |
+| Runtime cwd | The folder of the current Claude session | May be the workspace; never trusted by itself |
 
-The active workspace root is the path recorded in `_system/install.yaml` as
-`workspace_path`. TARS should never search the local machine to guess this
-path after setup.
+- Extensions load only from `<workspace-root>/extensions/`, and are recorded in
+  `<workspace-root>/_system/extensions.yaml`. Core skills load only from the
+  plugin. Neither root is guessed from the other.
+- The workspace root is `workspace_path` in `_system/install.yaml`. TARS never
+  searches the computer for it.
+- Claude exposes the plugin's location as `${CLAUDE_PLUGIN_ROOT}`. It changes
+  between versions and is never used for extensions.
+- When the workspace path is unclear or does not match, loading fails closed.
 
-Claude exposes the current plugin install location through
-`${CLAUDE_PLUGIN_ROOT}`. TARS may use this environment variable only for core
-framework files such as hooks, command wrappers, scripts, and the local helper.
-The plugin root is dynamic across Claude starts and must not be treated as
-extension state.
+## Building a connection
 
-Neither root should be inferred from the other.
+Setup and `/welcome --connect` use these steps. The helper does the parts that
+must be exact.
 
-Recommended extension locations:
+1. **Read the tool.** Claude reads the tool's own descriptions, or a command's
+   help text: what lists, what opens one item, how dates and paging work, and
+   which calls change something. The last kind is left out.
+2. **Write it, off.** `scaffold_extension` with a `capability` and `tools` (and
+   `scope` for chats) creates the folder, a valid manifest, the skills that
+   should load it, and an instruction outline for that capability. It refuses to
+   turn a connection on at this point.
 
-```text
-# Installed into the user's workspace and controlled by the user.
-<workspace-root>/extensions/
+   ```text
+   scaffold_extension(extension_id="tidepost", name="Tidepost",
+     capability="email", tools=["*__tidepost_list", "*__tidepost_open"])
+   ```
+3. **Complete the instructions.** The outline has five parts: Tools, Listing,
+   Scope, Test, Never. Claude fills in the exact arguments, the date format and
+   what a cut-off answer looks like.
+4. **Test it.** One small read, such as "count today's messages, headers only".
+   You see the count and say whether it is right.
+5. **Record the result and turn it on.** `validate_extension` with
+   `test_result="passed"` and `enable=true`. Without a passed test it refuses.
+   The registry keeps the time and the outcome, never what was read.
 
-# Runtime registry and enablement state.
-<workspace-root>/_system/extensions.yaml
-```
+A later failed test is recorded and shown by `/doctor` and the board. It does
+not switch a working connection off: you decide.
 
-Rules:
+`scaffold_extension` without `tools` writes an empty extension of any type, for
+the playbooks and packs below.
 
-- Core skills are loaded only from `<plugin-root>/skills/`.
-- Extensions are loaded only from `<workspace-root>/extensions/`.
-- Extension state is stored only in `<workspace-root>/_system/extensions.yaml`.
-- The TARS GitHub repository may host curated extensions, but installing one
-  copies it into the workspace extension root.
-- Plugin releases must not rely on runtime extensions living under the plugin
-  root.
-- Workspace writes still go through `mcp__tars_vault__*`.
-- Extension discovery must fail closed if workspace path resolution is
-  ambiguous or mismatched.
+### Capabilities with an outline
 
-## Extension Types
+`calendar`, `tasks`, `focus-areas`, `email`, `messages`, `meeting-recording`,
+`documents`, `project-tracker`, `wiki`, `people-directory`.
 
-### Provider Adapter
+## Extension types
 
-Provider adapters translate a broad TARS capability into provider-specific tool
-usage.
+| Type | What it adds | Examples |
+|---|---|---|
+| `provider-adapter` | How one tool serves a capability: detection, arguments, limits, what to do when it fails | `meeting-recording.demo`, `tasks.acme` |
+| `workflow` | Rules, checklists and extraction guidance for one kind of work inside a core skill | `meeting.sales-discovery` |
+| `template-pack` | Structures for `/create`, `/communicate` or `/meeting` | board memo, incident review |
+| `retrieval-pack` | Which tags, folders and sources matter for one kind of question | release readiness |
+| `validation-pack` | Extra checks that `/lint` or the weekly review can report; never fixes by itself | launch checklist drift |
 
-Examples:
+An adapter never bypasses capability resolution or review, and never writes
+workspace files. Example ids in this repository are always fictional (`acme`,
+`demo`, `tidepost`). Real product names belong only in your own workspace.
 
-- `meeting-recording.demo`
-- `meeting-recording.acme-notes`
-- `calendar.acme`
-- `tasks.acme`
-- `wiki.acme`
+## Manifest
 
-Example ids in this repository always use fictional providers (`acme`,
-`demo`). Real provider names belong only in your own workspace extensions.
-
-Provider adapters may describe:
-
-- tool detection signals
-- required and optional MCP tools
-- argument conventions
-- API limitations
-- review-queue shape
-- degradation behavior
-- safety constraints
-
-Provider adapters must not:
-
-- bypass capability resolution
-- bypass review gates
-- directly write workspace files
-- rename, create, update, or delete external provider data unless the core skill
-  explicitly requested that side effect and the user approved it
-
-### Workflow Extension
-
-Workflow extensions add domain-specific playbooks under an existing core skill.
-
-Examples:
-
-- `maintain.inbox.meeting-notes-enrichment`
-- `meeting.sales-discovery`
-- `briefing.exec-weekly-review`
-- `answer.customer-escalation-research`
-
-Workflow extensions may add classification rules, review checklist items, and
-specialized extraction guidance. They do not replace the parent workflow.
-
-### Output Template Pack
-
-Template packs add structures that `/create`, `/communicate`, or `/meeting` can
-use when generating reviewed output.
-
-Examples:
-
-- board memo pack
-- customer escalation pack
-- product launch pack
-- incident postmortem pack
-
-Template packs may include markdown templates, style guidance, and companion
-frontmatter defaults. Rendered artifacts still follow `/create`'s core review
-and filing flow.
-
-### Retrieval Pack
-
-Retrieval packs provide scoped search bundles for domains that need consistent
-evidence gathering.
-
-Examples:
-
-- customer health lookup
-- release readiness lookup
-- hiring-loop lookup
-
-Retrieval packs describe which workspace tags, folders, capabilities, and
-external sources are relevant. They do not change the global retrieval order
-unless the parent core skill adopts the pack for the current request.
-
-### Validation Pack
-
-Validation packs add checks that `/lint` or `/maintain weekly` can surface as
-review items.
-
-Examples:
-
-- CRM note completeness
-- launch checklist drift
-- support escalation hygiene
-
-Validation packs produce findings. They do not auto-fix.
-
-## Extension Manifest
-
-Each extension directory should contain `extension.yaml`.
-
-Example:
+Each extension folder holds an `extension.yaml`:
 
 ```yaml
 id: meeting-recording.demo
@@ -283,9 +184,10 @@ Other optional fields:
     The proposed view must be visible to the owner only.
   - `supports_heartbeat: true` (tasks): the sweep records a heartbeat there
     after each run.
-  - `scope: [conversations]` (messages, required): the only conversations the
-    sweep may read. A messages provider without a scope fails validation, and
-    the sweep skips anything outside it. The extension's instructions must say
+  - `scope: [conversations]` (messages, required): conversations the sweep may
+    read. A messages provider without a scope fails validation. The
+    `messages.scope` setting adds to this list; the sweep skips anything that is
+    in neither, and with both empty it reads no chats. The extension's instructions must say
     how to scope the provider's search to those conversations: a message
     search is never called without at least one scoping filter. When the
     search cannot name a conversation, scope by participants (for the owner's
@@ -334,12 +236,16 @@ extensions:
     root: workspace
     path: extensions/provider-adapters/meeting-recording.acme-notes
     installed_version: "0.1.0"
+    last_test: passed
+    last_test_at: "2027-03-04T09:12:00+00:00"
 ```
 
-The registry stores workspace-relative paths only. It must never store
+`last_test` and `last_test_at` come from `validate_extension`. Whether an
+extension is on is decided here, not by `status` in its manifest. The registry
+stores workspace-relative paths only. It must never store
 plugin-root paths as extension paths.
 
-## Mandatory Loading Pre-Flight
+## Loading pre-flight
 
 Core routing and direct slash-command execution must surface applicable
 extensions before a target skill's main workflow begins. Extension loading is a
@@ -374,7 +280,7 @@ This pre-flight keeps token cost bounded: resolver calls use compact registry
 and manifest metadata, and full extension instructions are loaded only for
 matched extensions.
 
-## Capability Resolution
+## Capability resolution
 
 `mcp__tars_vault__resolve_capability` answers "which tools serve capability X
 in this session?" in this order:
@@ -389,7 +295,9 @@ in this session?" in this order:
    connected server for a capability is `ambiguous`.
 
 Results keep `status: ok|error` and add `resolution`, plus any declared
-provider flags (`supports_proposed`, `supports_heartbeat`, `scope`). With no
+provider flags (`supports_proposed`, `supports_heartbeat`, `scope`). For
+`messages`, `scope` is the extension's list and the `messages.scope` setting
+together. With no
 extension, `sessions` resolves to the helper's built-in `session_digest`
 (hooks mark every session). `scheduler` follows the same order; there is no
 host-specific fallback or expiry timer, and jobs come from the `schedule`
@@ -411,7 +319,10 @@ zone being read, items due while away flagged (never rescheduled), 1:1 clashes
 suggested, preparation before departure and catch-up after return, half
 capacity on travel days. The sweep never turns trip logistics into tasks.
 
-## Session Digest
+A capability that resolves is reachable, not proved. `setup_status` keeps the
+two apart: it calls a connection working only after a successful test or read.
+
+## Session digest
 
 `SessionStart` adds a digest of at most 1,200 characters: the workspace path,
 each `activation: always` extension with its summary, the pre-flight rule, and
@@ -420,7 +331,7 @@ any hook errors recorded since the last session. Lines for `required` and
 last session are counted, and a missing or stale install pointer prompts
 `/doctor`. It no longer runs integration discovery.
 
-## Install Pointer
+## Install pointer
 
 When `/welcome` scaffolds a workspace with `register_install=true`, the helper
 writes `~/.tars/install.json` (override with `TARS_INSTALL_POINTER`). It holds
@@ -503,88 +414,47 @@ Extensions should be invisible in normal user interaction unless:
 - an extension requests a side effect requiring approval,
 - or the user asks to inspect/manage extensions.
 
-## Resolver Contract
+## Helper tools
 
-The local helper exposes extension-aware tools:
+| Tool | What it does |
+|---|---|
+| `list_extensions` | Every extension, whether it is valid and on, and its last test |
+| `resolve_extension` | Which extensions a skill and mode should load |
+| `read_extension` | One extension's instructions, or another file it declares, in pages |
+| `scaffold_extension` | Creates a new one, off |
+| `validate_extension` | Checks the manifest, records a test, turns it on |
+| `install_extension` | Copies an existing extension folder into the workspace |
+| `uninstall_extension` | Needs `approved=true`. Removes the registry entry, moves the folder to `archive/extensions/<id>-<date>/`, and drops its fail-closed tool patterns from the install pointer at once |
+| `setup_status` | Each connection's state, with the phrase to say next |
 
-- `list_extensions`
-- `resolve_extension`
-- `read_extension`
-- `validate_extension`
-- `install_extension`
-- `uninstall_extension` (needs `approved=true`): removes the registry entry,
-  moves the folder to `archive/extensions/<id>-<date>/`, removes directories
-  left empty, and drops the extension's fail-closed tool patterns from the
-  install pointer at once
-- `scaffold_extension`
-
-These tools are owned by `tars-vault` because path safety is the central risk.
+These live in the helper because path safety is the central risk. Skills never
+walk extension folders themselves.
 
 `resolve_extension` loads every match in `load`; several matches for a skill
 are normal. `ambiguous` is true only for a `capability` or `provider` lookup
-whose top two candidates tie, where one answer is needed. Its `always_on`
-lists the enabled `activation: always` extensions with their summaries, the
-same lines the SessionStart digest carries, for hosts that do not show hook
-context.
-Skills should not manually walk plugin and workspace extension folders.
+whose top two candidates tie, where one answer is needed. Its `always_on` lists
+the enabled `activation: always` extensions with their summaries, for hosts
+that do not show hook context.
 
-`resolve_extension` should return only metadata plus safe relative entrypoint
-references. `read_extension` should read a single approved file from one
-resolved extension id.
+## Sharing an extension
 
-## Creating Extensions On The Fly
+An extension folder can be kept in a repository and copied with
+`install_extension`. The copy in your workspace is the one that runs, and it is
+yours to change. Remove anything private first: chat names, people, addresses.
 
-When the user asks Claude to build an extension:
+## Conflicts
 
-1. Core TARS routes to a future extension-authoring workflow.
-2. Claude reads the provided tool specs or vendor docs.
-3. Claude scaffolds a workspace extension under
-   `<workspace-root>/extensions/<type>/<provider-or-domain>/`.
-4. Claude writes an `extension.yaml`, `instructions.md`, and any optional
-   contract files.
-5. TARS validates the manifest and path boundaries.
-6. The extension is disabled by default if validation has warnings, enabled if
-   validation is clean and the user approves.
-7. TARS records it in `_system/extensions.yaml`.
-
-The first version can implement authoring as a `/maintain` or `/welcome`
-subflow. A later version may add a dedicated extension command.
-
-## Extension Catalog
-
-The TARS GitHub repository can host reviewed extension sources under:
-
-```text
-extensions/
-  provider-adapters/
-  workflow/
-  templates/
-  retrieval/
-  validators/
-```
-
-These are catalog sources, not plugin-runtime extensions. Installing one copies
-or syncs it into `<workspace-root>/extensions/` and records it in
-`_system/extensions.yaml`. Users can customize an installed extension in the
-workspace, or install a second extension with a different id.
-
-## Conflict Rules
-
-| Conflict | Resolution |
+| Conflict | What happens |
 |---|---|
-| Same extension id installed twice in the workspace registry | Validation fails until one registry entry is disabled or removed |
-| Two enabled workspace extensions match same provider with same confidence | Ask user to choose once and persist preference |
-| Extension requests side effect disallowed by parent skill | Parent skill wins; side effect is blocked |
-| Extension references a missing MCP tool | Degrade and surface missing capability |
-| Extension path escapes allowed root | Validation fails |
-| Extension tries to redefine a core command | Validation fails |
-| Extension tries to replace a core skill | Validation fails |
+| Two enabled extensions serve one capability | Resolution is `ambiguous`; you are asked which to use |
+| An extension asks for a side effect its skill does not allow | The skill wins; the effect is blocked |
+| A tool it names is missing | The source is reported as not read, and the work goes on |
+| Its path leaves `extensions/` | Validation fails |
+| Its folder is there but not registered | It is listed as invalid until you install it |
 
-## Review Queue Shape
+## What an extension hands back
 
-Extensions should emit structured proposals, not final mutations.
-
-Generic proposal fields:
+Proposals, not finished changes:
 
 ```yaml
 extension_id: meeting-recording.demo
@@ -599,62 +469,4 @@ blocked_by: []
 manual_steps: []
 ```
 
-The parent skill decides how to display, approve, persist, or discard the
-proposal.
-
-## Migration Plan
-
-Phase 1: Architecture and registry
-
-- Done: add this architecture.
-- Done: add workspace-only extension path conventions.
-- Done: add `_system/extensions.yaml` seed in new workspaces.
-- Done: add extension directory validation.
-
-Phase 2: Resolver
-
-- Done: add `tars-vault` tools for listing, resolving, reading, validating,
-  scaffolding, and installing extensions.
-- Done: ensure resolver responses include root type: `workspace`.
-- Done: add tests proving extension registry paths are workspace-relative and
-  plugin-root paths are rejected.
-
-Phase 3: Core skill integration
-
-- Done: make extension pre-flight mandatory in core routing.
-- Done: make maintain inbox/sync references explicitly run extension pre-flight
-  before file scans or external drift checks.
-- Done: add direct slash-command pre-flight reminders so command execution does
-  not rely only on core routing.
-- Done: add generic ownership enforcement for fail-closed workspace paths/tags
-  and required/fail-closed provider tool bypass prevention.
-- Update additional skill references as extension use cases emerge, but do not
-  rely on individual skills for discovery.
-- Keep extension loading behind mode-specific references to protect baseline
-  context size.
-
-Phase 4: Authoring workflow
-
-- Add extension scaffolding and validation.
-- Let users build workspace extensions from vendor specs or tool docs.
-- Keep generated extensions disabled until validation and approval pass.
-
-Phase 5: Catalog installation
-
-- Publish first catalog extensions from the repository.
-- Add catalog docs and release validation.
-- Add install/update semantics that copy catalog extensions into the workspace.
-
-## First Pilot
-
-The first pilot should be a provider adapter under `meeting-recording`. It
-should prove:
-
-- provider-specific tools can be used without core skill vendor coupling,
-- default commands discover the adapter automatically,
-- output is review-only,
-- workspace and plugin roots never collide,
-- catalog-installed extensions behave the same as locally authored extensions.
-
-A meeting-recording provider adapter is a good pilot after the extension
-foundation exists, but this architecture should remain provider-neutral.
+The skill that loaded it shows, saves or drops each one.

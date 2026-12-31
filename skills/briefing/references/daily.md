@@ -1,5 +1,20 @@
 # Daily Briefing Reference
 
+## When the day is already prepared
+
+With a connected board (`board(action="status")`), the board run writes the day
+once and the helper makes the note from it. Do not gather or write it again.
+
+1. In a morning board run, `board(action="prepare")` holds the headline,
+   meetings, items, people and sources. On the first work day of the week also
+   prepare the week (`weekly.md`).
+2. `board(action="briefing")` returns the note's `body`. Save it
+   unchanged as "Save" below describes.
+3. When it returns no body, that day was not prepared: use the steps below.
+
+Light runs write no briefing. Asked for a briefing later in the day, show the
+note, then what changed since. Without a board, start here:
+
 ## Gather
 
 Briefs for parallel gathering are in `gather.md`.
@@ -13,7 +28,8 @@ Briefs for parallel gathering are in `gather.md`.
   per group and the top three items, `counts.picked_up` and any `notices`.
   Tracked tasks (`proposals(action="list", status="tracked")`) are ranked with
   the other tasks; one with a date stays listed until it is closed.
-- `context_gaps`, the last sweep (`sweep_state(action="status")`), inbox count.
+- `context_gaps` (what to ask or say about a gap:
+  `skills/core/references/context.md`), the last sweep (`sweep_state(action="status")`), inbox count.
 - For each meeting's main attendees and subject: `context_bundle` for current
   state, `entity_timeline` for what changed since the last meeting.
 

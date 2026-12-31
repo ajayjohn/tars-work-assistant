@@ -17,6 +17,9 @@ Arguments:
                  accepted as aliases.
   session_tools: optional list of tool names visible in this session.
 
+For ``messages`` the result carries ``scope``: the chats TARS may read, from the
+extension and the ``messages.scope`` setting together. Empty means read none.
+
 ``sessions`` resolves to the helper's built-in ``session_digest`` when no
 extension provides it. ``scheduler`` follows the same order as every other
 capability; scheduled jobs come from the ``schedule`` setting
@@ -29,6 +32,7 @@ from typing import Any
 
 from .. import _common
 from .. import integrations
+from . import extension_common as ext
 
 
 def resolve_capability(**kwargs: Any) -> dict:
@@ -48,4 +52,6 @@ def resolve_capability(**kwargs: Any) -> dict:
 
     cap = integrations.canonical_capability(str(capability))
     result = integrations.resolve(vault_p, cap, [str(t) for t in session_tools])
+    if cap == "messages" and result.get("resolution") == integrations.RESOLVED:
+        result["scope"] = ext.message_scope(vault_p)
     return _common.ok(**result)

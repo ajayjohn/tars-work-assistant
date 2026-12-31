@@ -40,7 +40,9 @@ showing the change.
 
 **Context gaps** (gaps mode, or `--comprehensive`). `context_gaps` reports
 disuse, overdue tasks, sparse transcripts and inbox backlog. Report each with
-the workflow that closes it.
+the workflow that closes it. Its `typed_gaps` are things TARS cannot see: pass
+what this run already listed in `seen`, and ask only those with `may_ask: true`,
+as `skills/core/references/context.md` describes.
 
 "Run maintenance" runs calendar gaps and task drift only.
 

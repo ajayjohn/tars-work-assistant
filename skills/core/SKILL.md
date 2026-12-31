@@ -120,8 +120,6 @@ Common natural-language routes:
 | Install/helper failure | `skills/doctor/` |
 | Help or discovery | this skill's Help routing below |
 
-Detailed routing examples live in `references/routing.md`.
-
 ## Review gates and autonomy tiers
 
 Every proposed write is classified `NEW`, `UPDATE`, `REDUNDANT` or
@@ -231,3 +229,4 @@ Load these only when needed:
 - `references/harness.md`: budgets, write discipline, harness review
 - `references/preflight.md`: canonical pre-flight block
 - `references/pending.md`: the owner queue, `/pending` and answering in one reply
+- `references/context.md`: what TARS cannot see, and when to ask

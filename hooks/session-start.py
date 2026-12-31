@@ -182,28 +182,32 @@ def _claude_home_workspace_notice(vault: Path | None) -> str:
 
 
 def _schedule_notice(vault: Path) -> str:
-    """Jobs in the `schedule` setting that are not registered (or changed since)."""
+    """Jobs in the `schedule` setting the scheduler does not have, has in an older
+    form (time or stored prompt), or still runs after they were taken out."""
     try:
         _helper_repair()
-        from tars_vault.tools.scheduled_jobs import jobs_from_settings, pending_count
+        from tars_vault.tools.scheduled_jobs import jobs_from_settings, pending
         jobs, _problems = jobs_from_settings(vault)
-        pending = pending_count(vault) if jobs else 0
+        counts = pending(vault)
     except Exception:
         return ""
-    if not jobs:
+    if not jobs and not counts["removed"]:
         # Nothing scheduled: the sweep and briefing preparation never run unattended.
         if is_notice_suppressed(vault, "schedules_not_configured"):
             return ""
         mark_notice_acknowledged(vault, "schedules_not_configured")
         return ("No TARS jobs are scheduled, so the sweep and briefing preparation only run when you ask. "
                 "Say \"set up my schedules\" to choose times.")
-    if not pending:
+    said = [f"{counts[key]} {text}" for key, text in (
+        ("new", "not registered yet"), ("changed", "changed since they were registered"),
+        ("removed", "removed from your settings but still registered")) if counts[key]]
+    if not said:
         return ""
     if is_notice_suppressed(vault, "schedules_not_registered"):
         return ""
     mark_notice_acknowledged(vault, "schedules_not_registered")
-    return (f"{pending} scheduled TARS job(s) in your settings are not registered yet. "
-            "Say \"set up my schedules\" to register them.")
+    return (f"Scheduled TARS jobs need an update: {', '.join(said)}. "
+            "Say \"set up my schedules\" to bring them in line.")
 
 
 def _live_plugin_version() -> str:

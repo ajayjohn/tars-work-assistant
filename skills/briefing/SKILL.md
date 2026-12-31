@@ -84,6 +84,8 @@ Subagents are for independent read-heavy gathering only; their briefs are in
   with workspace data. Never fabricate meetings, tasks, or people context.
 - **Wikilinks** in the briefing body come from `format_wikilink`, per core →
   "Wikilink discipline"; hand-formed links are rejected.
+- **What TARS cannot see**: ask, word and assume as
+  `skills/core/references/context.md` says. No reply seen is not "no reply".
 - **Dates** are absolute (`YYYY-MM-DD`) before any calendar query and in the
   output.
 - **Scheduling** belongs to the `schedule` setting and `scheduled_jobs`. A

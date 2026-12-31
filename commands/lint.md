@@ -14,4 +14,4 @@ Skill: `lint`.
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/lint/SKILL.md` with the Read tool and follow it.
 
-The third TARS operation alongside `ingest` and `query`. Applies safe repairs at once and offers every other deterministic fix in one numbered review (unattended runs hold them instead). Runs on a schedule when the `schedule` setting has a `lint` job.
+The third TARS operation alongside `ingest` and `query`. Applies safe repairs at once and offers every other deterministic fix in one numbered review (unattended runs hold them instead). Also runs as the first part of the scheduled weekly maintenance.

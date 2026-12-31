@@ -55,6 +55,9 @@ record in `journal/`.
 - **Hard read budget.** Before opening a body the sweep asks
   `sweep_state(action="spend")`; one read per conversation per run, and per-run
   and per-day limits from `mail.read_budget`. When it says no, reading stops.
+- **Light runs.** A light board run reads at most `sweep.light_reads` (5) bodies,
+  skips old sessions, and lists recordings only for meetings that ended since the
+  last run. What it did not get to is reported as partial and stays new.
 - **Declared scope.** A messages provider must list the conversations the sweep
   may read; nothing outside that list is read. A message search always carries
   at least one scoping filter, and an unattended run never calls one without.
@@ -172,6 +175,17 @@ the queue with one filtered call; an open question or confirmation about it
 is named in the answer as unsettled. Nothing about the queue is loaded on
 other turns.
 
+**What TARS cannot see.** Calls and talks in person leave no trace. `context_gaps`
+lists the few gaps that matter (a meeting with no notes, a passed date with no
+sign of the work, a change with no reason, a matter gone quiet, sources that
+disagree, a focus area close to its date), from data already loaded. Each
+question says what TARS will assume. Without an answer it closes on its date as
+`assumed`, which is never treated as a fact or written to a note. There are at
+most `questions.per_day` (3) a day and one per person or subject. After two
+ignored in a row, that kind is asked at most once a week, then less; you can turn
+a kind off or reset it. "Worth knowing" notes are capped by `insights.per_day`
+(2), and each needs evidence from two places and a next step.
+
 **Aging.** After `queue.stale_days` (30) an unanswered item is asked again once
 with its default; after as long again it closes as "no answer". A default is
 applied on its own only when it is silent-tier; a confirmation never is.
@@ -214,6 +228,13 @@ Jobs and times live only in the `schedule` setting. `scheduled_jobs` generates
 each job's prompt (with the extension pre-flight and the unattended contract)
 and tracks registrations in `_system/schedule-state.json`. Jobs are registered
 through the `scheduler` capability; there is no expiry timer to renew.
+With a board, two jobs are enough: `board-refresh` several times a work day and
+`weekly-maintenance`, which includes the lint check. The plan lists older jobs
+that repeat the same work and suggests a schedule; nothing changes without your
+yes.
+
+The weekly review lists runs, minutes and tokens per job when Claude's
+transcripts are on the computer. Tokens are never estimated.
 
 ## Telemetry
 

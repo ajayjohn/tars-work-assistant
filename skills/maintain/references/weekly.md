@@ -6,6 +6,10 @@ nothing. Usually unattended: follow core → "Unattended runs". Proposal
 triage, the "still relevant?" batch and the understanding check belong to the
 weekly briefing, not here.
 
+Lint runs first, inside this job: follow the lint skill's unattended variant.
+It skips itself when it already ran in the last 12 hours. A separate `lint`
+job is no longer needed.
+
 ## Three groups
 
 Every finding falls into exactly one group:
@@ -31,7 +35,9 @@ Gather each section; a section with nothing to report keeps its heading with
 "None", so the file shape stays predictable for lint.
 
 1. **Telemetry rollup.** `telemetry_rollup(days=7, format="text")` (read-only,
-   inside the helper, no shell needed).
+   inside the helper, no shell needed). `scheduled runs` lists runs, minutes and
+   tokens per job. When it is missing, say "no run records on this computer";
+   never estimate tokens.
 2. **Harness review.** Group `_system/backlog/issues/` by issue type and
    originating skill; anything seen three or more times in 14 days is "skill X
    is failing repeatedly". Add routing misses, stale aliases, skill cards over
@@ -55,7 +61,17 @@ Gather each section; a section with nothing to report keeps its heading with
    deleted; report the counts and list unknown provider items. Then
    `proposals(action="duplicates")`: report only its pairs, both sides of which
    still exist.
-5. **Context gaps.** `context_gaps` (see `sync.md`).
+   Then **what light updates missed**: compare the whole open list (queue,
+   task notes, the tasks provider) with the sources for the last seven days.
+   List mail, messages, calendar and recordings by metadata only, and look for
+   items no run recorded (`triage` with `source` returns the known ones as
+   `seen`), open items a source shows as finished, and dates that differ. Report
+   each with its source, stage what needs the owner, and name any source that
+   could not be listed in full. "Nothing was missed" only when all were.
+5. **Context gaps.** `context_gaps` (see `sync.md`). For `typed_gaps` follow
+   `skills/core/references/context.md`. Add one line from
+   `proposals(action="asks")`: questions asked, answered and ignored this week,
+   and which kinds are now asked less.
 6. **Archive candidates.** As `archive.md`, unattended variant: listed with a
    recommended default, not applied.
 7. **User-model and workflow proposals.** The learn skill's pattern review
@@ -71,6 +87,10 @@ Gather each section; a section with nothing to report keeps its heading with
    the check date whether or not anything is proposed, with
    `housekeeping_state(action="record", section="last_run", values={persona_drift_check: "today"})`. A switch happens only
    on the owner's approval.
+
+9. **Schedule.** `scheduled_jobs(action="plan")`. When `suggested.offer` is
+   there, stage it once with `proposals(action="stage", items=[offer])`; the
+   queue refuses it after the owner has answered. Never change the schedule here.
 
 ## Output
 
@@ -98,6 +118,7 @@ Done silently this week: <one line, e.g. "3 stubs moved, health counts refreshed
 ## Archive candidates
 ## User-model and workflow proposals
 ## Persona drift
+## Schedule
 
 ## How to act
 Reply with item numbers to approve, "approve all" (takes each recommended

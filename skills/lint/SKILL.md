@@ -99,9 +99,9 @@ prompt, or the run says it is unattended); follow that contract.
 
 ## Scheduling
 
-Lint runs on a schedule only when the `schedule` setting has a `lint` job;
-`scheduled_jobs` generates and registers it through the `scheduler`
-capability. Change the time in the setting, not here. A scheduled run skips
+The weekly job (`weekly-maintenance`) runs lint first. A separate `lint` job in
+the `schedule` setting still works, but does the same work twice;
+`scheduled_jobs` reports it as an overlap. A scheduled run skips
 itself when `housekeeping_state` shows a `last_health_check` in the last 12
 hours.
 

@@ -48,6 +48,7 @@ MUTATING_ACTIONS = {
     "board",
     "session_digest",
     "session_log",
+    "setup_status",
     "uninstall_extension",
     "write_setting",
 }
@@ -55,6 +56,7 @@ MUTATING_ACTIONS = {
 WRITE_ACTIONS_OF = {"proposals": {"stage", "resolve", "age"},
                     "board": {"connect", "disconnect", "prepare", "build", "published", "apply", "settle", "refresh"},
                     "session_digest": {"record", "checked"},
+                    "setup_status": {"skip", "dismiss", "reset", "tested"},
                     "session_log": {"start", "append", "close"}}
 
 

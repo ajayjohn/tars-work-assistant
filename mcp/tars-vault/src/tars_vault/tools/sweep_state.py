@@ -2,14 +2,17 @@
 triage and health. The skill decides what matters; this tool enforces limits.
 
 Actions:
-  start    {mode?: attended|unattended, sources?: [..], acknowledge_active?: bool}
+  start    {mode?: attended|unattended, sources?: [..], acknowledge_active?: bool, light?: bool}
            -> run_id, watermarks per source, caps, read budget left (per run,
-           per day), declared message scopes, default_window_days. A run claims
+           per day), the chats it may read (extension scope and
+           ``messages.scope`` together), default_window_days. A run claims
            its sources: while another run on a shared source (a run that names
            no sources shares all) started within ``sweep.run_ttl_minutes``
            (default 60) is unfinished, start refuses (``started: false`` with
            ``active_runs``) unless ``acknowledge_active=true``; then it starts and
-           still returns ``active_runs`` as a warning.
+           still returns ``active_runs`` as a warning. A ``light`` run (also any
+           sweep inside an open light board run) reads at most
+           ``sweep.light_reads`` bodies.
   triage   {kind: message|chat|intake, items: [...], source?, run_id?} -> a decision per item.
            With ``source``, items whose ``id`` that source already recorded come
            back as ``seen`` (drop them before spending tokens), and ``skip``
@@ -18,6 +21,7 @@ Actions:
            sender/subject/snippet only), or ``skip`` (bulk, notification,
            announcement, copy-only, outside a declared scope). Sender relevance
            comes from settings (internal domains, manager, one-to-one people)
+           (direct reports too)
            and from ``recent_correspondents`` the caller passes in.
            intake: ``note`` (short; extract facts and proposals),
            ``transcript`` (hand the whole item to the meeting workflow) or
@@ -175,13 +179,19 @@ def _active_runs(vault: Path, data: dict[str, Any], sources: list[str] | None = 
     return sorted(out, key=lambda r: r["age_minutes"])
 
 
-def message_scopes(vault: Path) -> list[str]:
-    scopes: list[str] = []
-    for manifest in ext.enabled_extension_manifests(vault):
-        provides = manifest.get("provides")
-        if isinstance(provides, dict) and isinstance(provides.get("messages"), dict):
-            scopes.extend(str(s) for s in ext._list(provides["messages"].get("scope")))
-    return scopes
+def _is_light(vault: Path, kwargs: dict[str, Any]) -> bool:
+    """A light run says so, or belongs to the light board run that is open now."""
+    from . import board_runs
+
+    if kwargs.get("light") is not None:
+        return kwargs["light"] is True
+    board = state.load(vault / "_system" / "board.json")
+    return isinstance(board, dict) and (board.get("refresh") or {}).get("mode") == "light" and board_runs.is_running(board)
+
+
+def _run_limit(vault: Path, run: dict[str, Any] | None) -> int:
+    limit = int(_setting(vault, "mail.read_budget.per_run") or 0)
+    return min(limit, max(0, int(_setting(vault, "sweep.light_reads") or 0))) if (run or {}).get("light") else limit
 
 
 def _start(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -203,17 +213,18 @@ def _start(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     run_id = uuid.uuid4().hex[:12]
     mode = str(kwargs.get("mode") or "unattended")
     data["runs"][run_id] = {"started_at": state.now_iso(), "mode": mode, "reads": 0, "conversations": [], "staged": 0,
-                            "sources": sources}
+                            "sources": sources, **({"light": True} if _is_light(vault, kwargs) else {})}
     if active:
         data["runs"][run_id]["acknowledged_active"] = [r["run_id"] for r in active]
     budget = _budget(vault, data)
     state.save(vault / STATE_REL, data)
-    per_run = int(_setting(vault, "mail.read_budget.per_run") or 0)
+    per_run = _run_limit(vault, data["runs"][run_id])
     per_day = int(_setting(vault, "mail.read_budget.per_day") or 0)
     return _common.ok(
         started=True,
         run_id=run_id,
         mode=mode,
+        light=bool(data["runs"][run_id].get("light")),
         active_runs=active,
         default_window_days=int(_setting(vault, "sweep.default_window_days") or 7),
         watermarks=data["watermarks"],
@@ -221,7 +232,7 @@ def _start(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
               "per_run": int(_setting(vault, "sweep.caps.per_run") or 0)},
         read_budget={"per_run": per_run, "per_day": per_day, "left_today": max(0, per_day - int(budget.get("reads", 0))),
                      "reserve": int(_setting(vault, "mail.read_budget.reserve") or 0)},
-        message_scopes=message_scopes(vault),
+        message_scopes=ext.message_scope(vault),
         profile={name: (vault / "_system" / f"{name}.md").is_file() for name in ("user-model", "working-agreement")},
     )
 
@@ -242,7 +253,7 @@ def _name_match(name: str, wanted: list[str]) -> bool:
 
 
 def triage_message(item: dict[str, Any], *, internal: list[str], manager: str, one_on_one: list[str],
-                   recent: list[str], owner: list[str], scopes: list[str] | None) -> dict[str, Any]:
+                   recent: list[str], owner: list[str], scopes: list[str] | None, reports: list[str] | None = None) -> dict[str, Any]:
     sender = _addr(item.get("sender") or item.get("from"))
     sender_name = str(item.get("sender_name") or "")
     headers = {str(k).lower(): str(v).lower() for k, v in (item.get("headers") or {}).items()}
@@ -273,6 +284,8 @@ def triage_message(item: dict[str, Any], *, internal: list[str], manager: str, o
         signals.append("manager")
     if any(_name_match(sender_name, [p]) for p in one_on_one):
         signals.append("one-to-one")
+    if any(_name_match(sender_name, [p]) for p in reports or []):
+        signals.append("direct-report")
     if sender and sender in recent:
         signals.append("recent-correspondent")
     if item.get("direct_question") or item.get("mentions_owner"):
@@ -363,9 +376,10 @@ def _triage_fresh(vault: Path, kind: str, items: list[Any], kwargs: dict[str, An
     internal = [str(d).lower().lstrip("@") for d in (_setting(vault, "org.internal_domains") or [])]
     manager = str(_setting(vault, "org.manager") or "")
     one_on_one = [str(p) for p in (_setting(vault, "people.one_on_one") or [])]
+    reports = [str(p) for p in (_setting(vault, "people.direct_reports") or [])]
     recent = [_addr(a) for a in (kwargs.get("recent_correspondents") or [])]
     owner = [_addr(a) for a in (kwargs.get("owner_addresses") or [])]
-    scopes = message_scopes(vault) if kind == "chat" else None
+    scopes = ext.message_scope(vault) if kind == "chat" else None
     allow = kwargs.get("allow")
     allow_set = {str(a) for a in allow} if kind == "chat" and isinstance(allow, list) else None
     results = []
@@ -379,7 +393,7 @@ def _triage_fresh(vault: Path, kind: str, items: list[Any], kwargs: dict[str, An
                                 "reason": "not_allowed: chat is not in the allow list"})
                 continue
         results.append(triage_message(i, internal=internal, manager=manager, one_on_one=one_on_one,
-                                      recent=recent, owner=owner, scopes=scopes))
+                                      recent=recent, owner=owner, scopes=scopes, reports=reports))
     counts = {}
     for r in results:
         counts[r["decision"]] = counts.get(r["decision"], 0) + 1
@@ -435,7 +449,7 @@ def _spend(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         return _common.ok(allowed=False, reason="unknown run_id")
     budget = _budget(vault, data)
     ledger = budget.setdefault("ledger", [])
-    per_run = int(_setting(vault, "mail.read_budget.per_run") or 0)
+    per_run = _run_limit(vault, run)
     per_day = int(_setting(vault, "mail.read_budget.per_day") or 0)
     reserve = max(0, int(_setting(vault, "mail.read_budget.reserve") or 0))
     override_max = max(0, int(_setting(vault, "mail.read_budget.override_max") or 0))
@@ -563,8 +577,14 @@ def _finish(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     for source in sources:
         if source in stale:
             continue
-        entry: dict[str, Any] = {"status": str(health.get(source) or data["health"].get(source, {}).get("status") or "ok"),
-                                 "at": stamp}
+        before = data["health"].get(source, {})
+        entry: dict[str, Any] = {"status": str(health.get(source) or before.get("status") or "ok"), "at": stamp}
+        # The last read that worked stays on record while later ones fail.
+        good = ("ok", "partial")
+        last_ok = stamp if entry["status"] in good else before.get("last_ok") or (
+            before.get("at") if before.get("status") in good else None)
+        if last_ok:
+            entry["last_ok"] = last_ok
         recorded = data["recorded"].get(source, {})
         undecided = [i for i in run.get("triaged", {}).get(source, []) if i not in recorded]
         try:

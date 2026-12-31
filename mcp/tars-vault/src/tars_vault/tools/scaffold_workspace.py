@@ -110,6 +110,7 @@ Slash commands are optional shortcuts. You can type natural-language requests an
 | What you want | Shortcut | Natural-language example |
 |---|---|---|
 | See your day on one page | `/board` | "Set up my board" |
+| Connect a tool | `/welcome --connect` | "Connect my calendar to TARS" |
 | Try TARS with a paste | `/meeting` | "Process this meeting transcript" |
 | Process raw files | `/maintain inbox` | "Process everything in my inbox" |
 | Process a meeting | `/meeting` | "Process this meeting transcript" |

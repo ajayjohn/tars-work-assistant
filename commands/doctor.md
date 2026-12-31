@@ -1,5 +1,5 @@
 ---
-description: Check whether the local TARS helper and workspace are ready
+description: Check the local TARS helper, your workspace and your connections
 argument-hint: "[workspace path — optional]"
 ---
 

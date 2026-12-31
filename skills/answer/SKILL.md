@@ -137,6 +137,9 @@ Unresolved or ambiguous capabilities follow core →
   `proposals(action="list", query=<subject>)` call. An open `confirm` or
   `question` on it means TARS already knows the fact is in doubt: answer, then
   add one line, "Unsettled: <title> (waiting on you in `/pending`)".
+- **What TARS cannot see.** Calls and talks in person leave no trace: say "I see
+  no reply", never "they did not reply", and name what the answer rests on. An
+  `assumed` queue entry is a guess, not a fact (`skills/core/references/context.md`).
 - **Web search is last.** Never answer an internal question from the web
   alone.
 

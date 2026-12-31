@@ -5,6 +5,10 @@
 Briefs for parallel gathering are in `gather.md`. The week is Monday through
 Sunday; last week is the seven days before it.
 
+With a connected board, start from what its morning run already loaded and
+prepared: do not list the calendar or tasks a second time. Everything below
+still applies to what is missing.
+
 - Calendar for the week: priority meetings and open slots of 60 minutes or
   more. Tasks due, overdue and delegated.
 - Focus areas and tasks through `freshness(mode="weekly")` (workspace focus

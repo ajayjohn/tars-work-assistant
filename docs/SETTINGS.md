@@ -37,6 +37,8 @@ template when it is missing, backs up the old file and logs the change.
 | `org.internal_domains` | list | empty | Email domains treated as internal (a priority signal, never a filter) |
 | `org.manager` | string | empty | Your manager's people-note title |
 | `people.one_on_one` | list | empty | People you meet one-to-one, or a pointer to where that list lives |
+| `people.direct_reports` | list | empty | People who report to you (people-note titles); their messages count as worth reading |
+| `messages.scope` | list | empty | Chats TARS may read, added to the ones an enabled extension lists. With none in either place, TARS reads no chats |
 | `mail.read_budget.per_run` | int | 15 | Message bodies read per sweep run |
 | `mail.read_budget.per_day` | int | 40 | Message bodies read per day |
 | `mail.read_budget.reserve` | int | 0 | Reads at the end of each day kept for the sweep; ad hoc reads (not `purpose=sweep`) cannot take them |
@@ -50,6 +52,12 @@ template when it is missing, backs up the old file and logs the change.
 | `queue.stale_days` | int | 30 | Days an open question or confirmation waits before it is asked again once; after as many days again it closes as "no answer". 0 turns aging off |
 | `queue.caps.per_run` | int | 10 | New questions and confirmations one run may add to the owner queue (separate from `sweep.caps`) |
 | `queue.caps.open` | int | 50 | Open questions and confirmations the queue holds in all; 0 means no limit |
+| `questions.per_day` | int | 3 | Questions a day about things TARS cannot see, such as a call or a meeting without notes; 0 asks none |
+| `insights.per_day` | int | 2 | "Worth knowing" notes a day; 0 shows none |
+| `questions.ask_at` | string | `16:00` | Time of day, in your time zone, from which the end-of-day questions are shown |
+| `questions.outside` | string | empty | Where things happen that never get written down (calls, site visits), in your own words |
+| `sweep.light_reads` | int | 5 | Message bodies read in one light board run, within the sweep budget |
+| `board.auto_runs_per_day` | int | 6 | Runs a schedule or the page may start in a day; your own Refresh is never limited |
 | `sessions.excluded_projects` | list | empty | Working directories whose sessions are never digested |
 | `staleness.fresh_days` | int | 30 | Items active within this many days are fresh |
 | `staleness.aging_days` | int | 60 | Upper bound for aging |
@@ -92,6 +100,9 @@ template when it is missing, backs up the old file and logs the change.
   schedule, so a question gets a month before it is asked again and another
   month before it closes as "no answer". Ten new questions per run and fifty
   open keep a runaway run from burying the owner; repeats never count.
+- **Questions and notes.** Three questions a day fit one end-of-day look, and
+  every one is safe to ignore. Two notes a day keep "worth knowing" rare enough
+  to be read.
 - **Staleness.** 30/60/90 days follows the usual aging buckets and a monthly
   review cadence. Evidence on task decay is thin, so treat these as a starting
   point and tune them from your own weekly reviews.
@@ -122,8 +133,19 @@ to name the run or session) is listed in `sweep_state` status as
 `schedule` is the only place jobs and times live. Each entry is a five-field
 cron string for a known job (`sweep`, `briefing-prepare`, `weekly-prepare`,
 `weekly-maintenance`, `lint`, `board-refresh`) or `{cron, run}` for your own command.
-`board-refresh` runs the sweep, the briefing draft and the board in one run, so
-it replaces `sweep` and `briefing-prepare` at the same times.
+With a board, two jobs are enough:
+
+```yaml
+schedule:
+  board-refresh: "30 7,12,15 * * 1-5"
+  weekly-maintenance: "0 18 * * 0"
+```
+
+The first `board-refresh` of the day prepares it (and the week, on the first
+work day); later ones are light and stop when nothing is new. It replaces
+`sweep`, `briefing-prepare` and `weekly-prepare`. `weekly-maintenance` includes
+the lint check, so it replaces `lint`. `scheduled_jobs(action="plan")` lists jobs
+that overlap and suggests a schedule; yours changes only after your yes.
 `/welcome --setup-schedules` (or "set up my schedules") registers them
 through the `scheduler` capability; while nothing is scheduled, SessionStart
 says so once; change a time here and run it again.

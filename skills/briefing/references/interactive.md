@@ -7,7 +7,9 @@ pass.
 
 ## Prepare
 
-Follow `daily.md` or `weekly.md` to gather. Write the draft briefing record
+When a board run has prepared the day, the helper renders the draft
+(`daily.md`, "When the day is already prepared"): save it and stop. Otherwise
+follow `daily.md` or `weekly.md` to gather. Write the draft briefing record
 (`tars-briefing-status: draft`) and stop. The draft lists, for the next pass:
 the assistant's read, the proposals waiting, and (weekly) the still-relevant
 batch and the understanding check.
@@ -15,7 +17,9 @@ batch and the understanding check.
 ## Converse
 
 1. **The read.** Show the draft's bottom line and the day or week as you see
-   it. Ask one question: what is wrong or missing?
+   it. Ask one question: what is wrong or missing? Say
+   which sources were not read, and what a conclusion rests on when one was
+   missing (`skills/core/references/context.md`).
 2. **Corrections and additions.** Apply what the owner says by tier (direct
    statements are silent-tier). Then show the proposals (and, weekly, the
    still-relevant batch and one belief at a time from the understanding check)

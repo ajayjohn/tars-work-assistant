@@ -38,6 +38,17 @@ back only when a different source asks again, and then says how it was closed
 task from the same source that is only worded differently from a closed one is
 rejected with ``similar_to``; pass ``distinct: true`` when it is another ask.
 
+A ``question`` about something TARS cannot see (a *context question*) also says
+which ``gap`` it is (``GAPS``), what TARS will ``assume`` without an answer, its
+``subject``, and when it ``expires`` (a date in the owner's zone; tomorrow when
+left out, at most 14 days). One may be open per subject, ``questions.per_day`` may
+be asked in a day, and a kind whose questions are ignored is asked less often.
+At expiry it closes as ``assumed`` with that text in ``assumed``: a working
+guess, never an answer and never written to a note.
+
+A ``confirm`` may carry ``old`` and ``new`` values with ``old_at``, ``new_at``
+(dates) and ``old_source``, ``new_source``, so the owner sees both side by side.
+
 Every change keeps a copy under ``_system/backups/state/``; a damaged or missing
 queue is restored from the newest good copy and reported as ``recovered``.
 
@@ -77,13 +88,22 @@ Actions:
             to create in the tasks provider. ``answer`` (questions and
             confirmations) records the owner's answer text and returns each
             entry's route: the owning skill, which applies it through its own
-            review gates.
+            review gates. "Nothing to add" closes a context question with no route.
+            ``answer`` and ``handled`` also work on an ``assumed`` question.
+  asks     {gap?, ask?: less|normal|off|reset} -> per kind of context question: asked,
+            answered and ignored counts, whether it is asked ``less`` or is
+            ``off``, and what is left today. With ``ask`` it changes one kind, or
+            (``reset`` or ``normal`` without ``gap``) all of them.
+  insights {items?: [{title, evidence: [{text, source, at?, link?}], next, subject?}],
+            dismiss?: [ids], days?} -> "worth knowing" notes. Each needs evidence from
+            two places and a next step; ``insights.per_day`` caps new ones and a
+            subject is not repeated within 14 days. Returns today's notes.
 """
 from __future__ import annotations
 
 import hashlib
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -103,7 +123,21 @@ ACTIVE = {"open", "tracked"}
 SETTLED = {"done", "handled", "dismissed", "discussed"}
 # Closed as far as staging goes: approved tasks live in the task system now.
 DECIDED = SETTLED | {"promoted"}
-REOPENABLE = SETTLED | {"answered", "no-answer", "defaulted"}
+REOPENABLE = SETTLED | {"answered", "no-answer", "defaulted", "assumed"}
+# What TARS cannot see -> the skill that uses the answer.
+GAPS = {"meeting_no_notes": "meeting", "overdue_no_evidence": "tasks", "unexplained_change": "learn",
+        "gone_quiet": "learn", "sources_disagree": "learn", "area_at_risk": "initiative"}
+NOTHING = "Nothing to add"
+GAP_OPTIONS = [NOTHING, "It's handled", "Still open"]
+GAP_DAYS_MAX = 14       # longest a context question may wait
+GAP_REPEAT_DAYS = 30    # a subject asked about once is left alone this long
+IGNORED_LIMIT = 2       # this many ignored in a row: ask that kind less
+LESS_DAYS = 7           # then at most one a week, and rarer after two more
+INSIGHT_REPEAT_DAYS = 14
+# TARS reports what it saw; it cannot know what the owner did.
+ACCUSES = re.compile(r"\byou(?:'ve| have)? (?:did not|didn't|haven't|have not|not|never|forgot|failed|missed|ignored)\b"
+                     r"|\b(?:did|have) you (?:not|forget|miss|ignore)\b|\b(?:didn't|haven't) you\b", re.I)
+SIDES = ("old", "new", "old_source", "new_source")
 REASONS = {"not-mine": "someone else owns it", "not-worth-it": "not worth tracking", "duplicate": "already tracked",
            "wrong": "TARS misread it", "too-late": "no longer matters", "other": "see the note"}
 TRACKING_NOTICE = ("TARS now tracks items that are clearly yours without asking first. Anything unclear, or that involves "
@@ -132,6 +166,8 @@ def _store(vault: Path) -> dict[str, Any]:
         _save(vault, data)
         append_event(vault, {"event": "queue_recovered", "problem": recovery["problem"],
                              "restored": bool(recovery["restored_from"])})
+    if _expire(vault, data):
+        _save(vault, data)
     return data
 
 
@@ -303,6 +339,211 @@ def _stage(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
                       repeated=repeated, queue_open=open_queue)
 
 
+# --- questions about what TARS cannot see ------------------------------------------
+
+def _on_day(stamp: Any, now: datetime) -> date | None:
+    """The owner's calendar day of an ISO time."""
+    try:
+        then = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return None
+    return then.astimezone(now.tzinfo).date()
+
+
+def _names(item: dict[str, Any]) -> set[str]:
+    """Everything a context question is about, for "one per subject"."""
+    named = {" ".join(str(item.get(k) or "").strip("[]").lower().split()) for k in ("subject", "target", "person")} - {""}
+    return named or {" ".join(sorted(_words(item.get("title", ""))))}
+
+
+def _subject(item: dict[str, Any]) -> str:
+    return " ".join(str(item.get("subject") or item.get("target") or item.get("person") or item.get("title") or "").lower().split())
+
+
+def _asks(data: dict[str, Any], gap: str) -> dict[str, Any]:
+    row = data.setdefault("asks", {}).setdefault(gap, {})
+    for key in ("asked", "answered", "ignored", "ignored_in_a_row"):
+        row.setdefault(key, 0)
+    return row
+
+
+def _wait_days(row: dict[str, Any]) -> int:
+    """Days to leave between two questions of a kind the owner ignores."""
+    return min(LESS_DAYS * (int(row.get("ignored_in_a_row") or 0) // IGNORED_LIMIT), 28)
+
+
+def _count_ask(data: dict[str, Any], item: dict[str, Any], what: str) -> None:
+    if not item.get("gap"):
+        return
+    row = _asks(data, item["gap"])
+    row[what] += 1
+    row["ignored_in_a_row"] = row["ignored_in_a_row"] + 1 if what == "ignored" else 0
+
+
+def _uncount_ask(data: dict[str, Any], item: dict[str, Any], what: str) -> None:
+    """A tap taken back, or a late answer: the earlier count was wrong."""
+    row = _asks(data, item["gap"])
+    row[what] = max(0, row[what] - 1)
+    if what == "ignored":
+        row["ignored_in_a_row"] = max(0, row["ignored_in_a_row"] - 1)
+
+
+def _expire(vault: Path, data: dict[str, Any]) -> list[str]:
+    """Close context questions whose day has passed, on their stated assumption."""
+    waiting = [i for i in data["items"] if i.get("gap") and i.get("status") == "open" and i.get("expires")]
+    if not waiting:
+        return []
+    today, out = settings.owner_now(vault).date().isoformat(), []
+    for item in waiting:
+        if item["expires"] >= today:
+            continue
+        item.update(was="open", status="assumed", assumed=item["assume"], resolved_at=state.now_iso())
+        _count_ask(data, item, "ignored")
+        out.append(item["id"])
+    if out:
+        append_event(vault, {"event": "questions_assumed", "count": len(out)})
+    return out
+
+
+def _asked_on(data: dict[str, Any], now: datetime) -> int:
+    return sum(1 for i in data["items"] if i.get("gap") and _on_day(i.get("staged_at"), now) == now.date())
+
+
+def why_not_ask(vault: Path, data: dict[str, Any], item: dict[str, Any], again: bool = False) -> str:
+    """Why this context question must not be asked now, or "". Reads only."""
+    now, gap, about = settings.owner_now(vault), str(item.get("gap") or ""), _names(item)
+    row = (data.get("asks") or {}).get(gap) or {}
+    if row.get("off"):
+        return "the owner turned this kind of question off"
+    for other in data["items"]:
+        if not other.get("gap"):
+            continue
+        if other.get("status") == "open" and about & _names(other):
+            return f"already asking about this: \"{other['title']}\""
+        if again or other.get("status") == "open" or _subject(other) != _subject(item):
+            continue
+        if _since(other.get("staged_at")) < GAP_REPEAT_DAYS:
+            return f"asked about this on {str(other.get('staged_at') or '')[:10]}"
+    wait, last = _wait_days(row), _on_day(row.get("last"), now)
+    if wait and last and (now.date() - last).days < wait:
+        return f"this kind was ignored {row['ignored_in_a_row']} times, so it is asked at most once in {wait} days"
+    limit = int(settings.get(vault, "questions.per_day").get("value") or 0)
+    if _asked_on(data, now) >= limit:
+        return f"daily limit of context questions ({limit}) reached"
+    return ""
+
+
+def _gap_fields(vault: Path, raw: dict[str, Any]) -> dict[str, Any] | str:
+    """The extra fields of a context question, or what is wrong with it."""
+    gap, assume = str(raw.get("gap")), " ".join(str(raw.get("assume") or "").split())[:300]
+    if gap not in GAPS:
+        return "gap must be one of: " + ", ".join(GAPS)
+    if not assume:
+        return "a context question says what TARS will assume without an answer ('assume')"
+    if ACCUSES.search(" ".join(str(raw.get(k) or "") for k in ("title", "context", "assume")).replace("\u2019", "'")):
+        return "say what was seen (\"I see no reply\"), never what the owner did or did not do"
+    today = settings.owner_now(vault).date()
+    last = today + timedelta(days=1)
+    if raw.get("expires"):
+        try:
+            last = date.fromisoformat(str(raw["expires"])[:10])
+        except ValueError:
+            return "'expires' must be an ISO date"
+        if last < today:
+            return "'expires' is in the past"
+    return {"gap": gap, "assume": assume, "subject": " ".join(str(raw.get("subject") or "").split())[:300],
+            "expires": min(last, today + timedelta(days=GAP_DAYS_MAX)).isoformat()}
+
+
+def _side_fields(raw: dict[str, Any]) -> dict[str, str]:
+    """Old and new value of a correction, with where and when each was seen."""
+    out = {k: clip(raw[k], 300) for k in SIDES if str(raw.get(k) or "").strip()}
+    for key in ("old_at", "new_at"):
+        try:
+            out[key] = date.fromisoformat(str(raw.get(key) or "")[:10]).isoformat()
+        except ValueError:
+            continue
+    return out
+
+
+def _asks_view(vault: Path, data: dict[str, Any]) -> dict[str, Any]:
+    now, kinds = settings.owner_now(vault), {}
+    for gap in GAPS:
+        row = (data.get("asks") or {}).get(gap) or {}
+        kinds[gap] = {**{k: int(row.get(k) or 0) for k in ("asked", "answered", "ignored")},
+                      "less": _wait_days(row) > 0, "at_most_every_days": _wait_days(row), "off": row.get("off") is True}
+    week = [i for i in data["items"] if i.get("gap") and _since(i.get("staged_at")) < 7]
+    limit = int(settings.get(vault, "questions.per_day").get("value") or 0)
+    used = _asked_on(data, now)
+    return {"kinds": kinds, "today": {"day": now.date().isoformat(), "asked": used, "limit": limit, "left": max(0, limit - used)},
+            "week": {"asked": len(week), "answered": sum(1 for i in week if i["status"] in ("answered", "handled")),
+                     "ignored": sum(1 for i in week if i["status"] in ("assumed", "dismissed"))},
+            "ask_at": settings.get(vault, "questions.ask_at").get("value"),
+            "outside": settings.get(vault, "questions.outside").get("value")}
+
+
+def _asks_action(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[str, Any]:
+    gap, ask = str(kwargs.get("gap") or ""), str(kwargs.get("ask") or "")
+    if gap and gap not in GAPS:
+        return _common.error("gap must be one of: " + ", ".join(GAPS))
+    if ask not in ("", "less", "normal", "off", "reset"):
+        return _common.error("ask must be less, normal, off or reset")
+    if ask in ("less", "off") and not gap:
+        return _common.error(f"ask={ask} needs the 'gap' it is about")
+    for name in ([gap] if gap else list(GAPS)) if ask else []:
+        row = _asks(data, name)
+        if ask == "reset":
+            data["asks"].pop(name)
+        else:
+            row["off"] = ask == "off"
+            if ask != "off":
+                row["ignored_in_a_row"] = max(IGNORED_LIMIT, row["ignored_in_a_row"]) if ask == "less" else 0
+    if ask:
+        _save(vault, data)
+    return _common.ok(**_asks_view(vault, data), visibility="owner only")
+
+
+def _insights(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[str, Any]:
+    now, rows, rejected, added = settings.owner_now(vault), data.setdefault("insights", []), [], []
+    items, dismiss = kwargs.get("items") or [], {str(i) for i in kwargs.get("dismiss") or []}
+    if not isinstance(items, list):
+        return _common.error("'items' must be a list")
+    limit = int(settings.get(vault, "insights.per_day").get("value") or 0)
+    today = now.date().isoformat()
+    for row in rows:
+        if row["id"] in dismiss:
+            row["dismissed_at"] = state.now_iso()
+    for raw in items:
+        raw = raw if isinstance(raw, dict) else {}
+        title, step = clip(raw.get("title"), 200), clip(raw.get("next"), 200)
+        given = raw.get("evidence") if isinstance(raw.get("evidence"), list) else []
+        proof = [{k: clip(e[k], 300) for k in ("text", "source", "at", "link") if e.get(k)} for e in given
+                 if isinstance(e, dict) and str(e.get("text") or "").strip() and str(e.get("source") or "").strip()][:5]
+        subject = _subject({"subject": raw.get("subject"), "title": title})
+        why = ""
+        if not title or not step:
+            why = "a note needs a title and a next step ('next')"
+        elif len({(e["source"], e.get("link") or e["text"]) for e in proof}) < 2:
+            why = "a note joins at least two pieces of evidence, each with text and source"
+        elif ACCUSES.search(f"{title} {step}".replace("\u2019", "'")):
+            why = "say what was seen (\"I see no reply\"), never what the owner did or did not do"
+        elif any((r["subject"] == subject or _similar(r["title"], title)) and _since(r["at"]) < INSIGHT_REPEAT_DAYS for r in rows):
+            why = "already noted recently"
+        elif sum(1 for r in rows if r["day"] == today) >= limit:
+            why = f"daily limit of notes ({limit}) reached"
+        if why:
+            rejected.append({"title": title, "reason": why})
+            continue
+        rows.append({"id": hashlib.sha1(f"insight|{today}|{title}".encode()).hexdigest()[:12], "title": title, "next": step,
+                     "evidence": proof, "subject": subject, "day": today, "at": state.now_iso()})
+        added.append(rows[-1]["id"])
+    data["insights"] = rows[-100:]
+    if items or dismiss:
+        _save(vault, data)
+    shown = [r for r in data["insights"] if r["day"] == today and not r.get("dismissed_at")]
+    return _common.ok(added=added, rejected=rejected, insights=shown, limit=limit, visibility="owner only")
+
+
 def _clean_options(raw: Any) -> list[str]:
     if not isinstance(raw, list):
         return []
@@ -343,6 +584,11 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
         if not title:
             rejected.append({"title": "", "reason": "a question or confirmation needs a title (the question itself)"})
             continue
+        gap: dict[str, Any] | str = _gap_fields(vault, raw) if kind == "question" and raw.get("gap") else {}
+        if isinstance(gap, str):
+            rejected.append({"title": title, "reason": gap})
+            continue
+        sides = _side_fields(raw) if kind == "confirm" else {}
         key = _key({**raw, "kind": kind, "title": title})
         anchor = str(raw.get("target") or raw.get("source_link") or "")
         match = next((e for e in open_rows if _same_question(e, kind, key, title, anchor)), None)
@@ -354,6 +600,8 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
             told = clip(raw.get("context") or raw.get("evidence"), CONTEXT_LIMIT)
             if told and len(str(match.get("context") or "")) == 600:  # an older version cut it here
                 match["context"] = told
+            for field, value in sides.items():
+                match.setdefault(field, value)
             repeated.append({"id": match["id"], "title": match["title"], "seen_count": match["seen_count"]})
             continue
         previous = next((e for e in reversed(closed_rows) if _same_question(e, kind, key, title, anchor)), None)
@@ -366,6 +614,10 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
                 rejected.append({"title": title, "reason": f"already {previous['status']} on "
                                  f"{str(previous.get('resolved_at') or '')[:10]}{said}, and nothing new asks for it"})
                 continue
+        held = why_not_ask(vault, data, {**raw, "title": title}, raw.get("asked_again") is True) if gap else ""
+        if held:
+            rejected.append({"title": title, "reason": held})
+            continue
         if max_open and len(open_rows) >= max_open:
             rejected.append({"title": title, "reason": f"queue full ({max_open} open): ask the owner to clear /pending"})
             continue
@@ -373,22 +625,26 @@ def _stage_queue(vault: Path, data: dict[str, Any], raw_items: list[dict[str, An
             rejected.append({"title": title, "reason": f"queue per-run cap ({per_run}) reached"})
             continue
         tier = str(raw.get("default_tier") or "confirm")
-        if kind == "confirm" or tier not in ("silent", "confirm"):
+        if kind == "confirm" or gap or tier not in ("silent", "confirm"):
             tier = "confirm"  # a held fact is confirm-tier by definition
         options = _clean_options(raw.get("options"))
         if kind == "confirm" and not options:
             options = ["yes", "no"]
+        if gap and not options:
+            options = list(GAP_OPTIONS)
         entry = {
             "id": _new_id(data, key), "key": key, "kind": kind, "title": title[:300],
             "person": raw.get("person") or "", "context": clip(raw.get("context") or raw.get("evidence"), CONTEXT_LIMIT),
             "source": raw.get("source") or "", "source_link": raw.get("source_link") or "",
             "target": raw.get("target") or "", "on_answer": str(raw.get("on_answer") or "")[:300],
             "options": options, "recommended": " ".join(str(raw.get("recommended") or "").split())[:200],
-            "default_tier": tier, "skill": str(raw.get("skill") or DEFAULT_SKILL[kind]),
-            "run_id": run_id, "runs": [run_id] if run_id else [], "source_item": source_item,
+            "default_tier": tier, "skill": str(raw.get("skill") or (GAPS[gap["gap"]] if gap else DEFAULT_SKILL[kind])),
+            "run_id": run_id, "runs": [run_id] if run_id else [], "source_item": source_item or str(raw.get("source_item") or ""),
             "first_seen": stamp, "last_seen": stamp, "seen_count": 1, "staged_at": stamp,
-            "aging_from": stamp, "status": "open",
+            "aging_from": stamp, "status": "open", **gap, **sides,
         }
+        if gap:
+            _asks(data, entry["gap"]).update(asked=_asks(data, entry["gap"])["asked"] + 1, last=stamp)
         if previous is not None:
             entry["previously"] = {"status": previous["status"], "at": str(previous.get("resolved_at") or "")[:10],
                                    "reason": previous.get("reason") or ""}
@@ -519,8 +775,8 @@ def _age(vault: Path, data: dict[str, Any]) -> dict[str, Any]:
         return {"reask": reask, "closed": closed, "apply_default": apply_default, "stale_days": stale}
     stamp = state.now_iso()
     for item in data["items"]:
-        if item.get("status") != "open" or item.get("kind") not in QUEUE_KINDS:
-            continue
+        if item.get("status") != "open" or item.get("kind") not in QUEUE_KINDS or item.get("gap"):
+            continue  # a context question ends on its own date
         if not item.get("reasked_at"):
             if _since(item.get("aging_from") or item.get("first_seen")) >= stale:
                 item["reasked_at"] = stamp
@@ -574,6 +830,9 @@ def _view(item: dict[str, Any], n: int, stale: int) -> dict[str, Any]:
                    seen_count=int(item.get("seen_count") or 1), last_seen=str(item.get("last_seen") or "")[:10],
                    skill=item.get("skill") or "", default_tier=item.get("default_tier") or "confirm",
                    asked_again=bool(item.get("reasked_at")))
+        for field in ("gap", "assume", "expires", *SIDES, "old_at", "new_at"):
+            if item.get(field):
+                row[field] = item[field]
         if item.get("reasked_at") and stale > 0:
             row["closes_after_days"] = stale
     else:
@@ -635,6 +894,12 @@ def _markdown(groups: list[dict[str, Any]], total: int, day: str, picked: list[d
                                ("With your answer", "on_answer")):
                 if row.get(key):
                     lines.append(f"   - {label}: " + str(row[key]).replace("\n", "\n     "))
+            for label, side in (("Now", "old"), ("New", "new")):
+                if row.get(side):
+                    seen = ", ".join(v for v in (row.get(f"{side}_source"), row.get(f"{side}_at")) if v)
+                    lines.append(f"   - {label}: {row[side]}" + (f" ({seen})" if seen else ""))
+            if row.get("assume"):
+                lines.append(f"   - With no answer by {row['expires']} TARS assumes: {row['assume']}")
             if row.get("options"):
                 rec = f" (recommended: {row['recommended']})" if row.get("recommended") else ""
                 lines.append(f"   - Options: {' / '.join(row['options'])}{rec}")
@@ -738,7 +1003,7 @@ def _resolve(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
     stamp = state.now_iso()
     for item_id in ids:
         item = by_id.get(item_id)
-        wanted = REOPENABLE if decision == "reopen" else ACTIVE
+        wanted = REOPENABLE if decision == "reopen" else ACTIVE | {"assumed"} if decision in ("answer", "handled") else ACTIVE
         if item is None or item.get("status") not in wanted:
             not_open.append(item_id)
             continue
@@ -769,19 +1034,30 @@ def _resolve(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
             item["aging_from"] = stamp
             item.pop("reasked_at", None)
             item["deferred_at"] = stamp
+            if item.get("gap"):
+                item["expires"] = (settings.owner_now(vault).date() + timedelta(days=1)).isoformat()
         elif decision == "track":
             item["status"] = "tracked"
             item["shown_at"] = stamp  # the owner just decided it
         elif decision == "reopen":
+            if item.get("gap"):
+                _uncount_ask(data, item, "answered" if item["status"] in ("answered", "handled") else "ignored")
             item["status"] = item.pop("was", "open")
-            for field in ("resolved_at", "reason", "note", "answer", "reasked_at", "closed_by"):
+            for field in ("resolved_at", "reason", "note", "answer", "reasked_at", "closed_by", "assumed"):
                 item.pop(field, None)
+            if item.get("gap"):
+                item["expires"] = (settings.owner_now(vault).date() + timedelta(days=1)).isoformat()
             if item.get("external_id"):
                 item["reopened_at"] = stamp
             if kind in QUEUE_KINDS:
                 item["aging_from"] = stamp
         else:
-            item["was"] = item["status"]
+            if item["status"] == "assumed":
+                item.pop("assumed", None)  # the owner's word replaces the guess
+                _uncount_ask(data, item, "ignored")
+            else:
+                item["was"] = item["status"]
+            _count_ask(data, item, "ignored" if DECISIONS[decision] == "dismissed" else "answered")
             item["status"] = DECISIONS[decision]
             item["resolved_at"] = stamp
             if reason:
@@ -789,7 +1065,7 @@ def _resolve(vault: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
             if kwargs.get("note"):
                 item["note"] = " ".join(str(kwargs["note"]).split())[:300]
         view = {k: v for k, v in item.items() if k != "key"}
-        if decision == "answer":
+        if decision == "answer" and not (item.get("gap") and item["answer"].strip(" .").lower() == NOTHING.lower()):
             view["route"] = _route(item)
         done.append(view)
     _save(vault, data)
@@ -829,6 +1105,10 @@ def _run(vault_p: Path, kwargs: dict[str, Any]) -> dict:
         return _reconcile(vault_p, kwargs)
     if action == "duplicates":
         return _duplicates(vault_p)
+    if action == "asks":
+        return _asks_action(vault_p, _store(vault_p), kwargs)
+    if action == "insights":
+        return _insights(vault_p, _store(vault_p), kwargs)
     if action in ("pending", "age"):
         data = _store(vault_p)
         if action == "pending":
@@ -837,4 +1117,4 @@ def _run(vault_p: Path, kwargs: dict[str, Any]) -> dict:
             result = _age(vault_p, data)
         _save(vault_p, data)
         return _common.ok(**result, visibility="owner only")
-    return _common.error("action must be stage, list, pending, resolve, age, reconcile or duplicates")
+    return _common.error("action must be stage, list, pending, resolve, age, reconcile, duplicates, asks or insights")

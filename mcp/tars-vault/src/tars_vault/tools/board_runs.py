@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from .. import _common, settings, state
+from . import board_review as review
 
 FULL_STEPS = ["Applying your taps", "Checking your calendar", "Reading mail and messages",
               "Closing what is finished", "Writing briefs and drafts"]
@@ -60,8 +62,58 @@ def auto_view(vault: Path, data: dict[str, Any]) -> dict[str, Any]:
     limit = int(settings.get(vault, "board.auto_runs_per_day").get("value") or 0)
     used = sum(1 for r in _today_runs(data) if r.get("auto"))
     good = [r for r in data["runs"] if r.get("state") in ("done", "partial") and r.get("mode") in SOURCE_MODES]
-    return {"day": date.today().isoformat(), "limit": limit, "used": used,
+    took = {}
+    for mode in ("morning", "light"):
+        times = sorted(r["seconds"] for r in good[-20:] if r.get("mode") == mode and r.get("seconds"))
+        if times:
+            took[mode] = times[len(times) // 2]
+    from .board import _runs_ahead
+
+    # Runs still to come today keep their place: questions wait for them, catch-ups for both.
+    left = sum(1 for t in _runs_ahead(vault) if t[:10] == date.today().isoformat())
+    return {"day": date.today().isoformat(), "limit": limit, "used": used, "scheduled": left, "away": away_today(data), "took": took,
             "last_ok": good[-1].get("finished_at", "") if good else ""}
+
+
+def opening_hours(data: dict[str, Any], opened: Any, planned: list[int]) -> dict[str, Any] | None:
+    """After two weeks, offer once to run just before the owner usually looks."""
+    seen = [str(o)[:13] for o in opened if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d.*", str(o))] if isinstance(opened, list) else []
+    if seen:
+        data["opened"] = sorted(set(data["opened"]) | set(seen))[-200:]
+    days: dict[str, list[int]] = {}
+    for stamp in data["opened"]:
+        days.setdefault(stamp[:10], []).append(int(stamp[11:13]))
+    if data["offered"].get("times") or not planned or len(days) < 8 or \
+            (date.fromisoformat(max(days)) - date.fromisoformat(min(days))).days < 14:
+        return None
+    firsts = sorted(min(h) for h in days.values())
+    first = firsts[len(firsts) // 2]
+    again = sorted(h for hours in days.values() for h in hours if h >= first + 3)
+    usual = [first] + ([again[len(again) // 2]] if len(again) >= len(days) // 2 else [])
+    if all(any(0 <= u - p <= 1 for p in planned) for u in usual):
+        return None  # already well placed
+    data["offered"]["times"] = date.today().isoformat()
+    opens, better = [f"{h:02d}:00" for h in usual], [f"{max(0, h - 1):02d}:40" for h in usual]
+    return {"kind": "question", "title": "Run TARS just before you usually open the board?", "source": "when you open the board",
+            "source_item": "board-times", "skill": "welcome", "options": ["Yes, change the times", "Keep them"],
+            "context": f"You usually open it around {' and '.join(opens)}. The runs start in the hours {', '.join(str(h) for h in planned)}.",
+            "recommended": "Yes, change the times",
+            "on_answer": f"On yes, move the board-refresh times to {' and '.join(better)} and register the job again"}
+
+
+def _offers(vault: Path, data: dict[str, Any], opened: Any) -> list[str]:
+    """Put a better schedule to the owner once, as an ordinary question."""
+    from . import board as page
+    from .proposals import _run as queue
+    from .scheduled_jobs import _plan
+
+    rows = [opening_hours(data, opened, page._run_hours(vault))]
+    if not data["offered"].get("schedule") and (data.get("page") or {}).get("slug"):
+        offer = (_plan(vault).get("suggested") or {}).get("offer")
+        if offer:
+            data["offered"]["schedule"] = date.today().isoformat()
+            rows.append(offer)
+    return [i for row in rows if row for i in queue(vault, {"action": "stage", "items": [row], "source_item": row["source_item"]}).get("staged") or []]
 
 
 def away_today(data: dict[str, Any]) -> bool:
@@ -95,7 +147,19 @@ def begin(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[str
     from . import board as page
     from .sweep_state import sweep_state
 
-    mode, auto = str(kwargs.get("mode") or ""), kwargs.get("auto") is True
+    mode, auto, item, ask = str(kwargs.get("mode") or ""), kwargs.get("auto") is True, "", kwargs.get("request")
+    from_page = False
+    if isinstance(ask, dict):  # the page's refresh/request document, as read
+        asked = _when(str(ask.get("at") or "").replace("Z", "+00:00"))
+        last = data.get("refresh") or {}
+        fresh = asked is not None and asked.tzinfo is not None and ask.get("id") and str(ask["id"]) != last.get("request") \
+            and datetime.now().astimezone() - asked < timedelta(hours=12)
+        from_page = bool(fresh and ask.get("auto") is True)
+        if fresh:
+            mode = mode or (str(ask.get("mode") or "") if ask.get("mode") in MODES else "")
+            item, auto = str(ask.get("item") or ""), ask.get("auto") is True
+            kwargs = {**kwargs, "again": kwargs.get("again") is True or ask.get("again") is True}
+        kwargs = {**kwargs, "request": str(ask.get("id") or "") if fresh else ""}
     if mode and mode not in MODES:
         return _common.error(f"mode must be one of {', '.join(MODES)}")
     mode = mode or _pick_mode(data)
@@ -105,8 +169,8 @@ def begin(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[str
         stop = "running"
     elif auto and away_today(data):
         stop = "away"
-    elif auto and view["used"] >= view["limit"]:
-        stop = "daily_limit"
+    elif auto and view["limit"] - view["used"] < 1 + (view["scheduled"] if from_page else 0) + (from_page and mode in SOURCE_MODES):
+        stop = "daily_limit"  # scheduled runs come first, then the owner's questions, then catching up
     if stop:
         return _common.ok(started=False, reason=stop, mode=mode, auto=view,
                           next="end the run here: write nothing and read no source")
@@ -122,6 +186,13 @@ def begin(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[str
                   **({"key": i["key"]} if i.get("key") else {}),
                   **({"print": prepared[i["key"]]["print"]} if (prepared.get(i.get("key")) or {}).get("print") else {})}
                  for i in items.values()]}
+    if mode in SOURCE_MODES:
+        out["offered"] = _offers(vault, data, kwargs.get("opened"))
+    if mode == "check":
+        wanted = data["alias"].get(item, item)
+        out["item"] = next((i for i in items.values() if wanted == i["id"] or wanted in i.get("names", ())), None)
+        if out["item"]:
+            out["item"] = {k: sorted(v) if isinstance(v, set) else v for k, v in out["item"].items()}
     if mode in SOURCE_MODES:
         found = settings.get(vault).get("value") or {}
         out["settings"] = {k: found.get(k) for k in ("timezone", "user.name", "org.manager", "org.internal_domains",
@@ -172,10 +243,13 @@ def decide(vault: Path, data: dict[str, Any], kwargs: dict[str, Any]) -> dict[st
             left = [i for i, row in before.items() if i not in now and row.get("at", "") >= today]
             if left:
                 gone[source] = left
+        review.note_source(data, source, "partial" if source in partial else "ok", "Not everything could be listed" if source in partial else "")
         data["listing"][source] = {"items": now, "gone": gone.get(source, [])}
     partial = sorted(set(partial))
     work = bool(new or changed or gone or data["routes"])
     nothing_new = not work and mode not in EVERY_ITEM
+    if nothing_new:
+        current["quiet"] = True  # the page says "nothing new" instead of "updated"
     page._save(vault, data)
     ending = "partial" if partial else "done"
     return _common.ok(

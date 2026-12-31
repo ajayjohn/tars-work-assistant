@@ -6,22 +6,28 @@ runs. There is no other scheduler state to maintain: no expiry, no renewal.
 
 ## Sequence
 
-1. Read the setting (`read_setting(key="schedule")`). If it is empty, offer
-   these defaults once and write the ones the owner accepts into
-   `_system/settings.yaml` (cron, local time):
-   `briefing-prepare: "0 8 * * 1-5"`, `weekly-prepare: "0 7 * * 1"`,
-   `weekly-maintenance: "0 18 * * 0"`, `lint: "0 9 * * 6"`, written with
-   `write_setting(key="schedule", value={...})`. Times are in the owner's
-   `timezone` setting. Ask how often the sweep should run; add `sweep` only
-   with the owner's cadence. `briefing-prepare` drafts from the last sweep and
-   does not run one, so suggest a sweep shortly before it. When the owner has
-   a board, offer one `board-refresh` job instead (for example
-   `"45 7,12 * * 1-5"`): it runs the sweep, the briefing draft and the board together.
+1. `scheduled_jobs(action="plan")` and look at `suggested`. When `needed` is
+   true, show `summary` in plain words, including any run the owner would lose
+   (`lost`), and ask once: change it, or keep it? Only after a yes, write the
+   whole `suggested.schedule` with `write_setting(key="schedule", value=...)`.
+   On a no, leave every job as it is and go on with step 2. Never change an
+   existing schedule without that yes; unattended, stage `suggested.offer`
+   instead. The owner may change any time first (their `timezone` setting).
+   - **With a board**, two jobs do everything. `board-refresh` runs several
+     times a work day: the first run prepares the day (on the first work day
+     also the week), later ones are light and stop when nothing is new.
+     `weekly-maintenance` does the weekly upkeep and the lint check.
+     Older `sweep`, `briefing-prepare`, `weekly-prepare` and `lint` jobs are
+     listed in `overlaps`: they repeat the same work.
+   - **Without a board**, the briefing jobs stay. `briefing-prepare` drafts from
+     the last sweep and does not run one, so ask how often the sweep should
+     run, and suggest one shortly before the briefing.
 2. `scheduled_jobs(action="plan", scheduler_timezone=<the computer's IANA zone
    when you know it>)` returns every job with its stable name, its `cron` (owner's
    zone), `scheduler_cron` (the scheduler's zone), a `title_note`, the generated
    prompt (it carries the extension pre-flight and the unattended contract),
-   and what to `register`, `update` or `remove`. Raise any `problems` with the
+   and what to `register`, `update` (its time or stored prompt changed) or
+   `remove`. Raise any `problems` with the
    owner.
 3. `resolve_capability(capability="scheduler")`. When it is unresolved, say
    once: "Scheduled runs need a scheduler connection. Everything still works on

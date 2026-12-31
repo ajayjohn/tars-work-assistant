@@ -164,6 +164,7 @@ def validate_required_tool_surface() -> None:
         "extract_text",
         "lint_scan",
         "housekeeping_state",
+        "setup_status",
         "methods",
         "session_log",
         "write_note_from_content",

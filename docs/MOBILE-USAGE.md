@@ -41,8 +41,8 @@ session, starting from that draft.
 2. Make the workspace folder reachable from your phone if you want to drop files
    into `inbox/pending/` or read drafts; any file-sync service works because
    TARS only needs the files.
-3. Connect the providers you capture into, and declare the messages scope
-   ([EXTENSIONS.md](EXTENSIONS.md)).
+3. Connect the providers you capture into, and name the chats TARS may read
+   ([CONNECT-YOUR-TOOLS.md](CONNECT-YOUR-TOOLS.md)).
 
 ## Limits
 

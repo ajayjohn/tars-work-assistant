@@ -19,7 +19,7 @@ direct slash-command execution cannot bypass workspace-installed extensions.
 | `/briefing` | [skills/briefing/](../skills/briefing/SKILL.md) | Adaptive daily / weekly / re-entry briefing | "What should I focus on today?" |
 | `/communicate` | [skills/communicate/](../skills/communicate/SKILL.md) | Stakeholder drafting with RASCI | "Draft a follow-up to Sam from this call" |
 | `/create` | [skills/create/](../skills/create/SKILL.md) | Decks, documents, and the requirements family (brief, requirements document, PR/FAQ, options paper, distillate) | "Write an options paper for the EU entry" |
-| `/doctor` | [skills/doctor/](../skills/doctor/SKILL.md) | Install and workspace health check | "Check my TARS install" |
+| `/doctor` | [skills/doctor/](../skills/doctor/SKILL.md) | Install, workspace and connection check | "Check my TARS install" |
 | `/ideate` | [skills/ideate/](../skills/ideate/SKILL.md) | Ideation: techniques by catalog, diverge then converge | "I need surprising angles for positioning this feature" |
 | `/initiative` | [skills/initiative/](../skills/initiative/SKILL.md) | Focus-area plan, status, course correction, retrospective, performance | "Where are we on the onboarding focus area?" |
 | `/learn` | [skills/learn/](../skills/learn/SKILL.md) | Memory save or wisdom extraction | "Remember Sarah owns onboarding" |
@@ -29,7 +29,7 @@ direct slash-command execution cannot bypass workspace-installed extensions.
 | `/meeting` | [skills/meeting/](../skills/meeting/SKILL.md) | Meeting transcript pipeline | "Process this meeting transcript" |
 | `/tasks` | [skills/tasks/](../skills/tasks/SKILL.md) | Task extraction / manage | "Extract the action items from this" |
 | `/think` | [skills/think/](../skills/think/SKILL.md) | Analysis, pressure test, room, forge, review lenses | "Stress-test this roadmap decision" |
-| `/welcome` | [skills/welcome/](../skills/welcome/SKILL.md) | First-run and continued setup | "Continue TARS setup" |
+| `/welcome` | [skills/welcome/](../skills/welcome/SKILL.md) | Setup, connecting tools, continued setup | "Connect my calendar to TARS" |
 
 ## Why wrappers remain
 

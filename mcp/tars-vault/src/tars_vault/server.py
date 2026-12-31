@@ -206,6 +206,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "advance_exhausted": {"type": "boolean",
                                       "description": "finish: move each exhausted source's watermark to its newest recorded item."},
                 "sources": {"type": "array", "items": {"type": "string"}, "description": "start: the sources this run will sweep."},
+                "light": {"type": "boolean", "description": "start: a light run, at most sweep.light_reads bodies (automatic inside a light board run)."},
                 "acknowledge_active": {"type": "boolean", "description": "start: run even though another run is active."},
                 "purpose": {"type": "string", "description": "spend: what the read is for (sweep, answer, briefing, ...)."},
                 "override": {"type": "boolean", "description": "spend: go past the budget, up to the override cap; needs reason."},
@@ -216,13 +217,13 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "proposals": {
-        "description": "The owner's private queue: tasks TARS tracks, task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count; a task that is clearly the owner's is tracked without asking when tasks.tracking is auto), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; track, done, handled, dismiss with a reason, skip, discussed, defer, reopen; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), reconcile (against provider items the agent read: finished ones close here too, vanished ids are marked orphaned, never deleted) or duplicates (pairs among open entries, run after reconcile). Never sent to the tasks provider except promoted tasks.",
+        "description": "The owner's private queue: tasks TARS tracks, task proposals, discussion points, questions and confirmations (held facts). stage (capped, de-duplicated; a repeated question bumps seen_count; a task that is clearly the owner's is tracked without asking when tasks.tracking is auto), list, pending (all open items grouped and numbered, oldest first, with a Markdown rendering), resolve (promote needs approved=true after the user's reply; answer records answer text and returns the owning skill's route; track, done, handled, dismiss with a reason, skip, discussed, defer, reopen; ids or numbers from the last pending listing), age (re-ask once after queue.stale_days, then close as no answer; only silent-tier defaults apply), reconcile (against provider items the agent read: finished ones close here too, vanished ids are marked orphaned, never deleted), duplicates (pairs among open entries, run after reconcile), asks (how often each kind of context question was asked, answered and ignored; change or reset one) or insights (today's \"worth knowing\" notes; add or dismiss). Never sent to the tasks provider except promoted tasks.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
                 "action": {"type": "string", "enum": ["stage", "list", "pending", "resolve", "age", "reconcile",
-                                                      "duplicates"]},
+                                                      "duplicates", "asks", "insights"]},
                 "provider_items": {"type": "array", "items": {"type": "object"},
                                    "description": ("reconcile: [{id, title?, status?, done?}] as read from the tasks provider; "
                                                    "done: true closes the entry here too.")},
@@ -237,12 +238,22 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                                           "different ask from a similar closed one), owed_by (them when the person owes it "
                                           "to the owner), area (its focus area). question/confirm: context (what prompted it), source, "
                                           "source_link?, target?, on_answer (what TARS does with the answer), options?, "
-                                          "recommended?, default_tier? (silent|confirm), skill? (owning skill), person?.")},
+                                          "recommended?, default_tier? (silent|confirm), skill? (owning skill), person?. "
+                                          "question about something TARS cannot see: gap, assume (what TARS does without an "
+                                          "answer), subject?, expires? (ISO date). confirm: old?, new?, old_at?, new_at?, "
+                                          "old_source?, new_source?. insights: [{title, evidence: [{text, source, at?, link?}] "
+                                          "(two or more), next, subject?}].")},
+                "gap": {"type": "string", "enum": ["meeting_no_notes", "overdue_no_evidence", "unexplained_change",
+                                                   "gone_quiet", "sources_disagree", "area_at_risk"],
+                        "description": "asks: the kind to change."},
+                "ask": {"type": "string", "enum": ["less", "normal", "off", "reset"],
+                        "description": "asks: how often to ask this kind, only when the owner said so; reset forgets the counts."},
+                "dismiss": {"type": "array", "items": {"type": "string"}, "description": "insights: ids to take off today's notes."},
                 "run_id": {"type": "string",
                            "description": "stage: the sweep run id for tasks; any run label for questions and confirmations."},
                 "source_item": {"type": "string"},
                 "status": {"type": "string", "enum": ["open", "tracked", "active", "done", "handled", "promoted",
-                                                      "dismissed", "discussed", "orphaned", "answered", "no-answer", "defaulted", "all"]},
+                                                      "dismissed", "discussed", "orphaned", "answered", "no-answer", "defaulted", "assumed", "all"]},
                 "kind": {"type": "string", "enum": ["task", "discussion", "question", "confirm"]},
                 "person": {"type": "string"},
                 "query": {"type": "string", "description": "list: keep entries whose title, context, target or person contain every word."},
@@ -263,13 +274,13 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "board": {
-        "description": "The owner's day board (a private page). status (connected page, whether a newer page ships, open routes), connect, begin (open a run: its mode, steps and everything it needs from the workspace, or started false when it must stop), decide (compare source listings with the last finished run: the ids that are new, or nothing_new), prepare (save the headline, meetings, briefs, drafts and suggestions a run wrote; what the owner closed stays closed and comes back in skipped), build (compose the page's documents from the owner queue, task notes, focus areas and what was prepared; returns only changed files, each with ifVersion), published (record the versions written), apply (the owner's taps, each once; returns routes for skills), settle (routes finished, or failed with a note) and refresh (progress shown on the page). Makes no network calls: the board skill moves the files.",
+        "description": "The owner's day board (a private page). status (connected page, whether a newer page ships, open routes), connect, begin (open a run: its mode, steps and everything it needs from the workspace, or started false when it must stop), decide (compare source listings with the last finished run: the ids that are new, or nothing_new), prepare (save the headline, meetings, briefs, drafts and suggestions a run wrote; what the owner closed stays closed and comes back in skipped), build (compose the page's documents from the owner queue, task notes, focus areas and what was prepared; returns only changed files, each with ifVersion), published (record the versions written), apply (the owner's taps, each once; returns routes for skills), settle (routes finished, with the reply to show, or failed with a note), result (keep what a workflow made, so the owner finds it again), refresh (progress shown on the page) and briefing (the prepared day as the text of the daily briefing note, with the day it is for). Makes no network calls: the board skill moves the files.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
                 "action": {"type": "string", "enum": ["status", "connect", "disconnect", "begin", "decide", "prepare", "build", "published",
-                                                      "apply", "settle", "refresh"]},
+                                                      "apply", "settle", "result", "refresh", "briefing"]},
                 "slug": {"type": "string"},
                 "url": {"type": "string"},
                 "trigger": {"type": ["object", "null"],
@@ -283,7 +294,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                                           "meeting|personal|task|person, title, sub, why, who, body: [paragraph], facts: [[label, text]], "
                                           "options: [{label, note, suggested}], draft, draft_kind: email|document, links: [{label, url}], "
                                           "people, time, due, area, section: first|later|ahead|meeting, until, asked_again (true only "
-                                          "when someone newly asked for something the owner closed), evidence (what the text rests on: message ids and dates; unchanged evidence keeps the text)}].")},
+                                          "when someone newly asked for something the owner closed), evidence (what the text rests on: message ids and dates; unchanged evidence keeps the text), change (one line on what is new; needs evidence), blocks (what a wait holds up), next_check (date), run_link; "
+                                          "meetings also: event, purpose, last_agreed, talk: [text], moved_from}].")},
                 "mode": {"type": "string", "enum": ["morning", "light", "taps", "check", "rebuild"],
                          "description": "begin: leave out to let the helper choose (first run of the day: morning, later: light)."},
                 "auto": {"type": "boolean", "description": "begin: true when a schedule or the page started this run, not the owner. Counts against board.auto_runs_per_day."},
@@ -294,9 +306,9 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "away": {"type": "array", "items": {"type": "object"}, "description": "prepare: [{start, end}] days the owner is away; automatic runs stop on them."},
                 "remove": {"type": "array", "items": {"type": "string"},
                            "description": "prepare: keys, refs or item ids of prepared items to take back."},
-                "people": {"type": "array", "items": {"type": "object"}, "description": "prepare: [{name, line, raise: [text]}]."},
+                "people": {"type": "array", "items": {"type": "object"}, "description": "prepare: [{name, line, raise: [text], next (date of the next meeting with them)}]."},
                 "work": {"type": "object", "description": ("prepare: {suggested: [{key, name, why, line, items}], "
-                                                           "left_out: [{title, why}], sees: {focus-area path or id: [line]}, "
+                                                           "left_out: [{title, why}], sees: {focus-area path or id: [line]}, plan: {path or id: {next, blockers, decisions: [{text, date?, from: you|tasks|tars}]}}, "
                                                            "areas: [{id, name, owner, delegated, summary, due}] only when another system holds them}.")},
                 "log": {"type": "array", "items": {"type": "object"}, "description": "prepare: [{source, line}] what this run did."},
                 "versions": {"type": "object", "description": "published: {document path: version returned by the write}."},
@@ -304,11 +316,20 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                                   "description": "published: correct the versions after a conflict without marking anything written."},
                 "taps": {"type": "array", "items": {"type": "object"}, "description": "apply: the tap documents read from the page."},
                 "ids": {"type": "array", "items": {"type": "string"}, "description": "settle: route ids the skill finished."},
+                "replies": {"type": "object",
+                            "description": "settle: {route id: {text, links: [{label, url}], run_link?}} the answer the owner sees on the item; it also settles the route."},
+                "kind": {"type": "string", "enum": ["meeting", "briefing", "create", "initiative", "maintain", "answer"], "description": "result: what made it."},
+                "title": {"type": "string", "description": "result: what it is, in one line."},
+                "line": {"type": "string", "description": "result: what came of it, in a few sentences."},
+                "person": {"type": "string"}, "area": {"type": "string"}, "item": {"type": "string"},
+                "run_link": {"type": "string", "description": "result: the https://claude.ai address of the chat that made it, when known."},
+                "opened": {"type": "array", "items": {"type": "string"}, "description": "begin: prefs/opened from the page, as read (hours the owner opened it)."},
+                "sources_failed": {"type": "object", "description": "refresh: {source: why it could not be read}."},
                 "failed": {"type": "object",
                            "description": "settle: {route id: one plain sentence on what went wrong}; the route stays open and the owner sees it."},
                 "state": {"type": "string", "enum": ["start", "step", "done", "partial", "failed"]},
                 "step": {"type": "integer", "minimum": 1, "maximum": 5},
-                "request": {"type": "string", "description": "refresh start: the id of the request the page wrote, if any."},
+                "request": {"type": ["object", "string"], "description": "begin: the page's refresh/request document as read; the helper takes its mode and drops an old one. refresh start: its id."},
                 "note": {"type": "string", "description": "refresh: one plain sentence for the owner, e.g. which source failed."},
             },
         },
@@ -345,7 +366,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "scheduled_jobs": {
-        "description": "Scheduled runs from the single 'schedule' setting: plan returns each job's cron, name and generated prompt (with the extension pre-flight) and what to register, update or remove; record stores a registration after the scheduler call succeeded.",
+        "description": "Scheduled runs from the single 'schedule' setting: plan returns each job's cron, name and generated prompt (with the extension pre-flight), what to register, update or remove, which jobs overlap, and a suggested schedule for the owner to accept or refuse; record stores a registration after the scheduler call succeeded.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -356,6 +377,19 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "scheduler": {"type": "string"},
                 "id": {"type": "string"},
                 "remove": {"type": "boolean"},
+            },
+        },
+    },
+    "setup_status": {
+        "description": "How far setup is, worked out from evidence (settings, extensions, last test or read, notes, board, schedule): each step done, skipped or open with the phrase to say, each connection's state, and the one next step. skip, dismiss and reset keep the owner's choice; tested records how one small read through a ready-made connection went (time and outcome, no content).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                **_COMMON_VAULT,
+                "action": {"type": "string", "enum": ["status", "skip", "dismiss", "reset", "tested"]},
+                "step": {"type": "string", "description": "tools, people, areas, unseen, board, schedule, or tools.<capability> for one tool the owner does not use."},
+                "capability": {"type": "string", "description": "For tested: calendar, email, messages, tasks, meeting-recording, documents, ..."},
+                "result": {"type": "string", "enum": ["passed", "failed"]},
             },
         },
     },
@@ -796,7 +830,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "telemetry_rollup": {
-        "description": "Roll up the workspace's telemetry inside the helper (no shell needed): skill and tool use, errors and trends over the last days.",
+        "description": "Roll up the workspace's telemetry inside the helper (no shell needed): skill and tool use, errors and trends over the last days, and tokens and duration of each scheduled run whose transcript is on this computer.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -865,13 +899,18 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "context_gaps": {
-        "description": "Detect time-aware context gaps: disuse, overdue tasks, sparse transcripts, and inbox backlog.",
+        "description": "Detect time-aware context gaps: disuse, overdue tasks, sparse transcripts, and inbox backlog. typed_gaps lists what TARS cannot see and could ask about, each with evidence, what an answer changes and what is assumed without one; an entry with may_ask true can be passed as it is to proposals(action=stage).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 **_COMMON_VAULT,
                 "days_without_transcript": {"type": "integer"},
                 "stale_days": {"type": "integer"},
+                "seen": {"type": "object",
+                         "description": ("What this run already read, never message text: {meetings: [{id, title, start, end, people}], "
+                                         "tasks: [{id, title, due, done}], changes: [{subject, title, field, old, new, at, source, "
+                                         "link?, person?, reason?}], conflicts: [{subject, title, person?, claims: [{text, source, at, link?}]}], "
+                                         "activity: {subject: last ISO time}}.")},
             },
         },
     },

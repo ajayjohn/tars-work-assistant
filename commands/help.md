@@ -15,8 +15,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/core/SKILL.md` with the Read tool and follow 
 If an argument is supplied, scope the response to commands relevant to that topic.
 Otherwise, list workflows first, not commands: open my board, prepare my day, catch me up,
 process a meeting, remember this, draft a message, create an artifact, and
-clean up my workspace. Include one "Recommended next workflow" based on
-`_system/maturity.yaml`; if deferred setup is incomplete, recommend
-`/welcome --continue-setup` or "continue TARS setup".
+clean up my workspace. Include one "Recommended next step": call `mcp__tars_vault__setup_status`, and when
+it returns a `next`, recommend that step with its exact phrase (`say`) and what it
+gives. When setup is finished, recommend one workflow from what the workspace
+already holds. For "connect", "setup" or "what can TARS see", show each connection
+as Working, Needs you or Not used.
 
 End with: "Tip: slash commands are shortcuts. You can also type natural-language requests like 'process everything in my inbox' or 'what should I focus on today.'"

@@ -122,4 +122,6 @@ only write path.
 - consolidate and migrate-memory take a `snapshot_notes` first, work one
   cluster per session, and write nothing without approval. They are
   attended-only: unattended, report the candidates and stop.
+- Questions about what no source shows follow
+  `skills/core/references/context.md`: few, each with a safe assumption.
 - Heavy scans belong here, not in SessionStart.

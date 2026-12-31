@@ -67,7 +67,11 @@ mcp__tars_vault__proposals(action="stage", run_id=<sweep run id or a run label>,
 - `recommended` is the default. `default_tier` is `silent` only when applying
   the default would be a silent-tier write on its own (core → "Review gates
   and autonomy tiers"); a `confirm` item is always confirm tier.
-- A `confirm` item names the note in `target` and the new fact in `title`.
+- A `confirm` item names the note in `target` and the new fact in `title`. When
+  one value replaces another, give `old` and `new`, each with its date
+  (`old_at`, `new_at`) and source (`old_source`, `new_source`).
+- A question about something TARS cannot see also carries `gap`, `assume` and
+  `expires`: follow `context.md`. It closes on its own date as `assumed`.
 - Staging the same question again (another sweep, another wording) bumps
   `seen_count` and `last_seen` instead of adding an entry (`repeated`).
 - Something the owner closed does not come back from the same source. When a

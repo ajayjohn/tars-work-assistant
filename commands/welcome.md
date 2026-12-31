@@ -1,6 +1,6 @@
 ---
-description: Deterministic first-run TARS workspace setup and context gathering
-argument-hint: "[--continue-setup | --enable-obsidian | --disable-obsidian | --relocate | --change-persona | --setup-schedules]"
+description: Set up TARS, connect your tools, or continue where you stopped
+argument-hint: "[--connect | --continue-setup | --enable-obsidian | --disable-obsidian | --relocate | --change-persona | --setup-schedules]"
 ---
 
 # /welcome
@@ -28,13 +28,16 @@ self-contained fallback contract instead:
    - name
    - role/title
    - company/team
+   - time zone (default: this computer's)
    - persona
-   - Claude-first vs Obsidian browsing mode
 3. Use the bundled local TARS helper to create the workspace. Internally this
    means `mcp__tars_vault__scaffold_workspace` exactly once.
 4. Verify `index.md`, `_system/install.yaml`, `_system/config.md`, `memory/`,
    and `inbox/pending/` before saying setup is complete.
-5. If the local helper is unavailable or verification fails, stop. Do not create
+5. Then offer to connect tools, or to try TARS with a paste. A connection counts
+   as working only after one small real read the user confirmed.
+   `mcp__tars_vault__setup_status` says what is done and what is next.
+6. If the local helper is unavailable or verification fails, stop. Do not create
    files or folders manually. Use this user-facing recovery text:
 
    > I can't safely finish TARS setup because the local TARS helper is not connected.
@@ -59,6 +62,9 @@ Hard rules:
 - Do not recommend `/briefing` as a starter action in a brand-new workspace.
   Briefings become useful after the workspace has memory, meetings, tasks, or
   connected calendar/task integrations.
+- Never take a password, key or token in chat or write one to the workspace.
+- Never redo a finished step or change a setting, note, extension or schedule
+  that is already there.
 - Do not end by asking an open-ended "what's on your mind?" question. End by
   guiding the user into the first demo.
 
@@ -71,29 +77,25 @@ TARS is set up in `{workspace_path}`.
 
 - `index.md`: cheat sheet created
 - `memory/`: durable context folders ready
-- `inbox/pending/`: drop-zone ready for transcripts, PDFs, reports, email threads, decks, screenshots, exports, and rough notes
+- `inbox/pending/`: drop-zone ready for transcripts, reports, email threads and notes
 
-Slash commands are optional. You do not need to remember them; natural language works just as well.
+How do you want to go on?
+
+1. **Connect my tools** (recommended): calendar, mail and the rest, then a board with your real day.
+2. **Try this now**, without tools. Paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes.
+   I will preview what TARS can extract into memory candidates, journal notes, and
+tasks before saving anything. Or drop files into `inbox/pending/` and say "process inbox".
+
+You can stop here and say "continue TARS setup" any time. Plain words always
+work; slash commands are optional.
+```
+
+Slash commands are optional. When the user asks for them, show:
 
 | Shortcut | Natural-language example |
 |---|---|
-| `/maintain inbox` | "Process everything in my inbox" |
+| `/welcome --connect` | "Connect my calendar to TARS" |
+| `/board` | "Set up my board" |
 | `/meeting` | "Process this meeting transcript" |
-| `/learn` | "Remember that Alex owns onboarding" |
+| `/maintain inbox` | "Process everything in my inbox" |
 | `/help` | "What can TARS do?" |
-
-### See it on your board
-
-I can keep a private page with your day, who is waiting on you and what you
-promised. It works on your phone. Say "set up my board".
-
-### Try this now
-
-Paste or upload a meeting transcript, PDF/report excerpt, email thread, or rough notes. I will preview what TARS can extract into memory candidates, journal notes, and tasks before saving anything.
-
-Or drop files into `inbox/pending/` and say: "process inbox".
-
-You can continue setup later with `/welcome --continue-setup` or by saying "continue TARS setup".
-
-TARS is ready whenever you want to process something.
-```

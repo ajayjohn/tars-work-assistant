@@ -1,18 +1,20 @@
 ---
 name: doctor
-description: 'Checks and repairs the TARS install and workspace. Use when the user says "check TARS install", "diagnose TARS", "TARS setup is not working", "local TARS helper", "/doctor".'
+description: 'Checks and repairs the TARS install and workspace. Use when the user says "check TARS install", "diagnose TARS", "TARS setup is not working", "test my connections", "local TARS helper", "/doctor".'
 user-invocable: true
 triggers:
   - "/doctor"
   - "check TARS install"
   - "diagnose TARS"
   - "TARS setup is not working"
+  - "test my connections"
   - "local TARS helper"
 help:
   purpose: |-
-    Run a nontechnical install check for the required local TARS helper, workspace path, write permission, and optional search enhancements.
+    Run a nontechnical install check for the required local TARS helper, workspace path, write permission, connections, and optional search enhancements.
   use_cases:
     - "Check whether TARS is installed correctly"
+    - "Find the connection that broke"
     - "Recover from a failed welcome setup"
     - "Confirm a moved workspace still works"
   scope: setup,diagnostics,recovery
@@ -49,10 +51,31 @@ Missing `fastembed` or `sqlite-vec` is never a setup blocker.
 
 When the helper is connected and a workspace is known, summarise: the active
 workspace path, whether `_system/install.yaml` exists, whether the workspace is
-writable, and whether setup looks complete.
+writable, and how far setup is (below).
 
 When a board is connected (`board(action="status")`), add one line: when it was
 last built, and "say 'refresh my board'" when that is older than a day.
+
+## Connections and setup
+
+Call `setup_status`. It is the same answer the board, `/help` and `/welcome` use.
+
+1. **Re-test** each connection that is `working`, `connected`, `needs_you` or
+   `broken`: follow "Re-test" in `skills/welcome/references/connections.md` (one
+   small read each, time and outcome recorded, no content shown or kept).
+2. **Say what broke first**: "Your mail stopped working. It last worked on
+   2027-03-04. Open Claude's connector settings and reconnect it, then say 'test my
+   connections'." Take the repair step from "When a read fails" there. Working
+   ones share one line.
+3. An extension whose check fails is named with its error from
+   `list_extensions`. Repair its files only after a yes; never switch it off or
+   rewrite it on your own.
+4. Name the one `next` step with its phrase. A skipped step is not a problem.
+
+A tool that was never connected is not a fault, and never makes the install
+unhealthy.
+
+## Checks that need an answer
 
 Two checks need one answer from the user, in the same turn:
 
