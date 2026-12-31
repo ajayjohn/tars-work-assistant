@@ -231,6 +231,18 @@ class Scope(SetupCase):
         self.assertEqual(self.triage("launch-room"), "read")
 
 
+class Zone(unittest.TestCase):
+    def test_the_zone_is_the_one_the_clock_uses(self) -> None:
+        from unittest import mock
+
+        from tars_vault import settings
+        for given, zone in (("UTC", "UTC"), (":Pacific/Auckland", "Pacific/Auckland")):
+            with mock.patch.dict("os.environ", {"TZ": given}):
+                self.assertEqual(settings.system_timezone(), zone)
+        with mock.patch.dict("os.environ", {"TZ": "Not/AZone"}):
+            self.assertNotEqual(settings.system_timezone(), "Not/AZone")
+
+
 class Words(unittest.TestCase):
     """The phrases TARS tells people to say have to lead somewhere."""
 

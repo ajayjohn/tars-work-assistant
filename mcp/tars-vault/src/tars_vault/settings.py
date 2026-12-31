@@ -69,9 +69,15 @@ TOP_LEVEL_KEYS = sorted({k.split(".")[0] for k in SCHEMA})
 
 
 def system_timezone() -> str:
-    tz = os.environ.get("TZ", "").strip()
-    if tz and "/" in tz:
-        return tz.lstrip(":")
+    from zoneinfo import ZoneInfo
+
+    tz = os.environ.get("TZ", "").strip().lstrip(":")
+    try:
+        if tz and not tz.startswith("/"):
+            ZoneInfo(tz)  # the clock follows TZ, so a short name such as UTC counts too
+            return tz
+    except (KeyError, ValueError, OSError):
+        pass
     try:
         target = os.path.realpath("/etc/localtime")
         marker = "zoneinfo/"
