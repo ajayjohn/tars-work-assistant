@@ -45,6 +45,8 @@ one step at a time.
 
 ### Fixed
 
+- `/welcome` did not read its own setup instructions and worked from a short summary, so
+  setup skipped steps. It now reads the guide for each step first.
 - Setting TARS up in the evening could count as the next day in the check for days
   without notes.
 - A later run could wipe suggestions and people the first run had prepared.

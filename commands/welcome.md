@@ -11,16 +11,16 @@ argument-hint: "[--connect | --continue-setup | --enable-obsidian | --disable-ob
 
 ## Protocol
 
-Use the packaged `skills/welcome/SKILL.md` instructions only if they are
-already visible in the plugin context. Do not call any tool just to load them.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/welcome/SKILL.md` with the Read tool and follow
+it. The reference files it names are in the same folder: read the one for the current
+step before you say anything about that step.
 
-Do **not** try to read `skills/welcome/SKILL.md` from the user's workspace with
-the TARS helper. The workspace will not contain plugin source files during
-fresh setup, and a missing workspace note is not a setup problem.
+Do **not** look for the skill in the user's workspace: it holds no plugin files.
 
-If the packaged skill file is not available, do **not** mention the missing
-skill file to the user and do **not** improvise a generic workspace. Follow this
-self-contained fallback contract instead:
+### Only when that file cannot be read
+
+Do **not** mention the missing file to the user and do **not** improvise a generic
+workspace. Follow this self-contained contract instead:
 
 1. Explain that TARS stores all state in one portable Markdown workspace.
 2. Ask for:

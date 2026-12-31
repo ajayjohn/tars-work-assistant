@@ -100,6 +100,16 @@ def validate_command_registry() -> None:
         pass_("docs/COMMANDS.md lists every command")
 
 
+def validate_commands_load_their_skill() -> None:
+    """A command that does not read its card runs on whatever the model remembers."""
+    bad = [p.name for p in sorted((ROOT / "commands").glob("*.md"))
+           if not re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/skills/[a-z]+/[A-Za-z/.-]+\.md", p.read_text(encoding="utf-8"))]
+    if bad:
+        fail(f"commands that never read a skill file: {bad}")
+    else:
+        pass_("every command reads its skill file")
+
+
 def validate_user_facing_docs() -> None:
     docs = [
         ROOT / "README.md",
@@ -327,6 +337,7 @@ def validate_board_contract() -> None:
 def main() -> int:
     validate_tool_references()
     validate_command_registry()
+    validate_commands_load_their_skill()
     validate_user_facing_docs()
     validate_welcome_contract()
     validate_required_tool_surface()
