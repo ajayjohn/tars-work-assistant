@@ -47,7 +47,8 @@ every result checked. It needs a model that follows multi-step tool protocols.
 - `_system/config.md` or `_system/install.yaml` missing: **step 1** below.
 - A flag or matching phrase: that **focused mode**.
 - Otherwise call `mcp__tars_vault__setup_status`, show what is done in one line,
-  and go on from its `next`. When `finished`, offer a health check, a new
+  and go on from its `next`: say what that one step gives, ask its one question,
+  and mention "skip" and "stop here". Not a menu of all open steps. When `finished`, offer a health check, a new
   connection, or a changed setting. Never redo a finished step, and never
   overwrite a setting, note, extension or schedule that is already there.
 
@@ -57,6 +58,8 @@ Stop after any step; `setup_status` finds the place again from what exists, so
 nothing is ticked by hand. For each step say what it gives. When the user skips
 one, say what they lose (its `without` text), then `setup_status(action="skip",
 step)`; "don't ask again" is `dismiss`.
+
+Read a step's file before you say anything about that step.
 
 | Step | Do |
 |---|---|
@@ -150,6 +153,11 @@ Detail: `references/focused-modes.md`; schedules: `references/schedules.md`.
 
 - `--connect` ("connect my <tool> to TARS", "TARS can't see my <tool>", "add a
   connection"): steps 2 to 4 for that one tool, then back to what they were doing.
+  Read `references/connections.md` first. When this session has no tool for it, read
+  `references/build-connection.md` too **before you answer**, also for a tool you never
+  heard of: do not ask whether the name is a typo. Recommend one route, name the
+  hand-over (export or paste) as what works today, and say it counts as working only
+  after a small test read they confirm.
 - `--continue-setup` ("continue TARS setup", "finish setup"): the open steps.
 - `--enable-obsidian` (optional `--keep-views`), `--disable-obsidian`: browse the
   same folder in Obsidian, or stop. "If you don't know what Obsidian is, leave it disabled."
